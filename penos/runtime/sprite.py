@@ -131,7 +131,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                         )
                     b.replace_item(state.proc_active, rt_pslot, 1)
                     with b.if_(vm.proc_pc_init[rt_pslot] > 0):
-                        b.call(vm_exec.run_from, vm.proc_pc_init[rt_pslot], VM_MAX_STEPS_GUI)
+                        b.call(vm_exec.run_from, vm.proc_pc_init[rt_pslot], VM_MAX_STEPS_CLI)
                     b.replace_item(state.proc_dirty, rt_pslot, DIRTY_FULL)
                 with is_cli:
                     b.call(comp.compile_src, state.vfs_res_data, 0)

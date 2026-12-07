@@ -46,8 +46,8 @@ SYS_VAR_NAMES = frozenset(
     }
 )
 
-CODE_STRIDE_LIMIT = 4096
-VAR_STRIDE_LIMIT = 1024
+CODE_STRIDE_LIMIT = 32768
+VAR_STRIDE_LIMIT = 4096
 
 
 class CompileError(Exception):

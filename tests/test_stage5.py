@@ -1,4 +1,4 @@
-"""Automated tests for PenOS Stage 5 (v0.5.0): multitasking Runtime v2, syscalls, apps."""
+"""Automated tests for PenOS Stage 5 (v0.5.1): multitasking Runtime v2, extended TurboWarp limits, syscalls, apps."""
 from __future__ import annotations
 
 import os
@@ -6,15 +6,27 @@ import tempfile
 import unittest
 
 from build import build_penos
-from penos.config import OS_VERSION, VM_MAX_STEPS_CLI, VM_MAX_STEPS_GUI
+from penos.config import (
+    OS_VERSION,
+    VM_ARR_STRIDE,
+    VM_CODE_STRIDE,
+    VM_CSTK_STRIDE,
+    VM_MAX_STEPS_CLI,
+    VM_MAX_STEPS_GUI,
+    VM_VAR_STRIDE,
+)
 from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.5.0")
-        self.assertEqual(VM_MAX_STEPS_GUI, 20000)
-        self.assertEqual(VM_MAX_STEPS_CLI, 100000)
+        self.assertEqual(OS_VERSION, "0.5.1")
+        self.assertEqual(VM_MAX_STEPS_GUI, 250000)
+        self.assertEqual(VM_MAX_STEPS_CLI, 500000)
+        self.assertEqual(VM_CODE_STRIDE, 32768)
+        self.assertEqual(VM_VAR_STRIDE, 4096)
+        self.assertEqual(VM_ARR_STRIDE, 65536)
+        self.assertEqual(VM_CSTK_STRIDE, 256)
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")

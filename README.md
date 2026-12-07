@@ -9,8 +9,8 @@
 - **100% совместимость со Scratch 3.0**: `project.json` = `2.13 МБ` (`40.60%` от лимита 5 МБ), списки ≤ `200 000`, только стандартные блоки + расширение Pen.
 
 ## Быстрый запуск в TurboWarp
-1. Скачайте `penos-v0.5.0.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.5.0.sb3`).
-2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.5.0.sb3` и нажмите зелёный флаг.
+1. Скачайте `penos-v0.5.1.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.5.1.sb3`).
+2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.5.1.sb3` и нажмите зелёный флаг.
 3. Попробуйте в терминале:
    ```text
    pkg install desktop
@@ -40,7 +40,7 @@ python tools/py2ps.py apps/cube3d.py --oneliner
 - `penos/gfx/` — 100% Pen-движок (векторный ASCII-шрифт, клиппинг Лианга–Барски, `fill_rect`, `fill_circle`, clip-safe `fill_tri`, кеш сцены `SC_*` и `damage_replay`).
 - `penos/input/`, `penos/fs/`, `penos/shell/`, `penos/pkg/` — клавиатура (2-key rollover, `Shift`), мышь, inode-VFS, Shell с автопоиском `/bin/<cmd>.ps`, пакетный менеджер.
 - `penos/wm/`, `penos/files/`, `penos/editor/` — `Session` (`tilewm` / `desktop`), файловый менеджер `Files`, текстовый редактор `Editor`.
-- `penos/runtime/` — **Runtime v2**: 4 одновременных GUI-слота (`pid = 1..4`) + выделенный CLI-слот (`pid = 0`), сегментированные байткод/переменные/стек/куча `VM_ARR`, лимиты `20 000` (GUI) / `100 000` (CLI) шагов, syscalls `kdown`, `tri`, `atan2`, `randf`, `arr_pop`, `arr_resize`.
+- `penos/runtime/` — **Runtime v2**: 4 одновременных GUI-слота (`pid = 1..4`) + выделенный CLI-слот (`pid = 0`), сегментированные байткод (`32 768` инстр.) / переменные (`4 096`) / стек (`256`) / куча `VM_ARR` (`65 536` ячеек на процесс), лимиты `250 000` (GUI) / `500 000` (CLI и `init`) шагов, syscalls `kdown`, `tri`, `atan2`, `randf`, `arr_pop`, `arr_resize`.
 - `apps/` — встроенные PenPy-приложения (`cube3d.py`, `paint.py`), автоматически компилируемые в `/bin/*.ps` при сборке.
 - `tests/` — автотесты пайплайна, валидатора, `py2ps` (включая референсную VM) и подсистем Этапов 1–5.
 

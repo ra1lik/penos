@@ -71,7 +71,7 @@ class RefPenScriptVM:
         self.vfs: dict[str, str] = {}
         self.kdown_set: set[str] = set()
         self.steps = 0
-        self.max_steps = 20000
+        self.max_steps = 250000
         self.subs: dict[str, int] = {}
         self.code: list[tuple[Any, ...]] = []
         self._compile(ps_text)
@@ -512,8 +512,8 @@ for i in range(3):
             path = os.path.join(root, "apps", name)
             ps, stats = compile_file(path)
             self.assertTrue(stats.is_gui)
-            self.assertLess(stats.instructions, 4096)
-            self.assertLess(stats.variables, 1024)
+            self.assertLess(stats.instructions, 32768)
+            self.assertLess(stats.variables, 4096)
 
             vm = RefPenScriptVM(ps)
             vm.run("init")
@@ -524,7 +524,7 @@ for i in range(3):
             for _ in range(10):
                 s_tick = vm.run("tick")
                 s_draw = vm.run("draw")
-                self.assertLess(s_tick + s_draw, 20000)
+                self.assertLess(s_tick + s_draw, 250000)
 
             # Zero per-frame heap growth!
             self.assertEqual(len(vm.arr), heap_after_init)

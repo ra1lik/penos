@@ -1,6 +1,6 @@
 # PenPy Specification (`tools/py2ps.py`)
 
-PenPy is a strictly-checked Python subset compiled ahead-of-time to PenScript (`.ps`) for **PenOS v0.5.0+**.
+PenPy is a strictly-checked Python subset compiled ahead-of-time to PenScript (`.ps`) for **PenOS v0.5.1+**.
 
 ```bash
 python tools/py2ps.py my_app.py -o my_app.ps
@@ -12,13 +12,14 @@ python tools/py2ps.py my_app.py --oneliner   # single-line ';' output for PenOS 
 ## 1. Limits & Memory Rule (CRITICAL)
 
 Each running PenOS process has an isolated segment in the VM:
-- **Code**: `4,096` VM instructions max (`20,000` steps/frame for GUI, `100,000` steps for CLI)
-- **Variables**: `1,024` variables max (including 26 system vars and temporaries)
-- **Heap (`VM_ARR`)**: **`16,384` cells** per process, managed by a **bump allocator**
+- **Code**: `32,768` VM instructions max (`250,000` steps/frame for GUI, `500,000` steps for CLI & `init`)
+- **Variables**: `4,096` variables max (including 26 system vars and temporaries)
+- **Call stack**: `256` nested calls max
+- **Heap (`VM_ARR`)**: **`65,536` cells** per process, managed by a **bump allocator**
 
 **Mandatory Memory Rule:**
 > Allocate persistent lists (`[]`, `[0] * N`) and class instances (`Entity(...)`) **in `init()`** (or module top-level), and **reuse them across frames in `tick()`/`draw()`** via `lst.clear()` + `lst.append(...)` or in-place slot updates (`lst[i] = ...`, `obj.x = ...`).
-> **NEVER** allocate new lists or `Entity(...)` objects on every frame in `tick()`/`draw()`, or the 16,384-cell bump heap will eventually fill up!
+> **NEVER** allocate new lists or `Entity(...)` objects on every frame in `tick()`/`draw()`, or the 65,536-cell bump heap will eventually fill up!
 > Note: `lst.clear()` resets length to `0` in O(1) while **keeping** the already-allocated capacity buffer, so `clear()` + `append()` up to that capacity allocates **zero** new heap cells.
 
 ---
