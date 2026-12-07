@@ -235,7 +235,7 @@ def build_shell_procs(
         # help
         with b.if_(cmd.eq("help")):
             cw.write("Builtins: help clear pwd ls cd mkdir touch rm cat echo", COL_TERM_CYAN)
-            cw.write("          uname sysinfo gfxtest pkg startx files edit import run", COL_TERM_CYAN)
+            cw.write("          uname sysinfo gfxtest pkg startx files edit import export run", COL_TERM_CYAN)
             cw.write("Tips: Shift+Enter to paste, '>' or '>>' to redirect,", COL_TERM_MUTED)
             cw.write("      Up/Down history, Shift+Up/Down scroll, 'pkg list'.", COL_TERM_MUTED)
             b.stop_this_script()
@@ -468,6 +468,24 @@ def build_shell_procs(
                     (state.imp_pending, 1),
                 ]
             )
+            b.stop_this_script()
+
+        # export <path|close>
+        with b.if_(cmd.eq("export")):
+            with b.if_(ex_argc < 2):
+                cw.write("Usage: export <path> | export close", COL_TERM_CYAN)
+                b.stop_this_script()
+            b.set_var(sh_arg, state.cmd_args[2])
+            with b.if_((sh_arg.eq("close")).or_(sh_arg.eq("hide"))):
+                b.broadcast_and_wait("os:export_close")
+                cw.write("[export] closed", COL_TERM_MUTED)
+                b.stop_this_script()
+            _emit_vfs_call(b, state, VFS_OP_READ, state.sh_cwd_id, sh_arg)
+            with b.if_(state.vfs_res_err.ne(VFS_OK)):
+                b.call(vfs_err_proc, join("export: ", sh_arg))
+                b.stop_this_script()
+            b.set_vars([(state.exp_title, sh_arg), (state.exp_data, state.vfs_res_data)])
+            b.broadcast_and_wait("os:export")
             b.stop_this_script()
 
         # run <path> [args...]

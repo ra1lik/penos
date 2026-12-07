@@ -197,6 +197,12 @@ class OSState:
     paste_target: VarRef
     sh_ext_cmd: VarRef
     vm_args: ListRef
+    os_clipboard: VarRef
+    exp_active: VarRef
+    exp_title: VarRef
+    exp_data: VarRef
+    export_buf: ListRef
+    vm_spawn_q: ListRef
 
     # Z-ordered Window Table (1 = bottom, N = top)
     win_id: ListRef
@@ -331,6 +337,12 @@ class OSState:
             paste_target=stage.add_var("paste_target", ""),
             sh_ext_cmd=stage.add_var("sh_ext_cmd", ""),
             vm_args=stage.add_list("VM_ARGS"),
+            os_clipboard=stage.add_var("os_clipboard", ""),
+            exp_active=stage.add_var("exp_active", 0),
+            exp_title=stage.add_var("exp_title", ""),
+            exp_data=stage.add_var("exp_data", ""),
+            export_buf=stage.add_list("EXPORT_BUF"),
+            vm_spawn_q=stage.add_list("VM_SPAWN_Q"),
             win_id=stage.add_list("WIN_ID"),
             win_app=stage.add_list("WIN_APP"),
             win_title=stage.add_list("WIN_TITLE"),

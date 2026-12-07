@@ -19,6 +19,7 @@ from sb3gen import (
     join,
     key_pressed,
     letter_of,
+    not_,
     random_num,
     round_,
     sin,
@@ -31,8 +32,10 @@ from ..config import (
     COL_TERM_RED,
     DIRTY_PARTIAL,
     VFS_OK,
+    VFS_OP_CP,
     VFS_OP_LIST,
     VFS_OP_MKDIR,
+    VFS_OP_MV,
     VFS_OP_READ,
     VFS_OP_RM,
     VFS_OP_STAT,
@@ -53,6 +56,8 @@ from ..config import (
     VM_OP_CALL,
     VM_OP_CIRCLE,
     VM_OP_CLEAR,
+    VM_OP_CLIP_GET,
+    VM_OP_CLIP_SET,
     VM_OP_EXEC,
     VM_OP_HALT,
     VM_OP_JMP,
@@ -63,13 +68,21 @@ from ..config import (
     VM_OP_RECT,
     VM_OP_REDRAW,
     VM_OP_RET,
+    VM_OP_RGB,
     VM_OP_RING,
     VM_OP_SET,
+    VM_OP_STR_FIND,
+    VM_OP_STR_SUB,
+    VM_OP_SYS_EXPORT,
+    VM_OP_SYS_SPAWN,
     VM_OP_TEXT,
     VM_OP_TRI,
     VM_OP_UNOP,
+    VM_OP_VFS_CP,
     VM_OP_VFS_LIST,
+    VM_OP_VFS_LS,
     VM_OP_VFS_MKDIR,
+    VM_OP_VFS_MV,
     VM_OP_VFS_READ,
     VM_OP_VFS_RM,
     VM_OP_VFS_STAT,
@@ -128,6 +141,11 @@ def build_vm_procs(
     vg = sp.add_var("vm_vg", 0)
     vm_cond = sp.add_var("vm_cond", 0)
     vm_k = sp.add_var("vm_k", 0)
+    vm_str = sp.add_var("vm_str", "")
+    vm_sub = sp.add_var("vm_sub", "")
+    vm_j = sp.add_var("vm_j", 0)
+    vm_end = sp.add_var("vm_end", 0)
+    vm_ok = sp.add_var("vm_ok", 0)
 
     with b.def_proc("rt_bind_proc", ["pid"], warp=True) as (bind_proc, args):
         (pid_arg,) = args
@@ -686,11 +704,197 @@ def build_vm_procs(
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_VFS_STAT)):
-            _emit_vfs_call(b, state, VFS_OP_STAT)
-            b.replace_item(vm.vval, cur_var_base + 24, state.vfs_stat_dirs)
-            b.replace_item(vm.vval, cur_var_base + 25, state.vfs_stat_files)
-            b.replace_item(vm.vval, cur_var_base + 26, state.vfs_stat_bytes)
+            with b.if_else(vm.b[vm_pc] > 0) as (stat_path, stat_global):
+                with stat_path:
+                    b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+                    _emit_vfs_call(b, state, 2, state.sh_cwd_id, vm_ev)
+                    b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+                    with b.if_else(state.vfs_res_err.ne(VFS_OK)) as (st_none, st_found):
+                        with st_none:
+                            b.replace_item(vm.vval, vm.b[vm_pc], "none")
+                            b.replace_item(vm.vval, cur_var_base + 22, 0)
+                        with st_found:
+                            with b.if_else(state.vfs_type[state.vfs_res_id].eq("d")) as (st_d, st_f):
+                                with st_d:
+                                    b.replace_item(vm.vval, vm.b[vm_pc], "dir")
+                                    b.replace_item(vm.vval, cur_var_base + 22, 0)
+                                with st_f:
+                                    b.replace_item(vm.vval, vm.b[vm_pc], "file")
+                                    b.replace_item(
+                                        vm.vval,
+                                        cur_var_base + 22,
+                                        str_length(state.vfs_data[state.vfs_res_id]),
+                                    )
+                with stat_global:
+                    _emit_vfs_call(b, state, VFS_OP_STAT)
+                    b.replace_item(vm.vval, cur_var_base + 24, state.vfs_stat_dirs)
+                    b.replace_item(vm.vval, cur_var_base + 25, state.vfs_stat_files)
+                    b.replace_item(vm.vval, cur_var_base + 26, state.vfs_stat_bytes)
+                    b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_LS)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            _emit_vfs_call(b, state, 2, state.sh_cwd_id, vm_ev)
             b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.replace_item(vm.vval, vm.b[vm_pc], "")
+            with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                _emit_vfs_call(b, state, VFS_OP_LIST, state.vfs_res_id)
+                b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+                with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                    b.set_vars([(vm_str, ""), (vm_k, 1), (va, state.vfs_out_names.length())])
+                    with b.repeat_until(vm_k > va):
+                        b.set_var(vb, state.vfs_out_names[vm_k])
+                        with b.if_(state.vfs_out_types[vm_k].eq("d")):
+                            b.set_var(vb, join(vb, "/"))
+                        with b.if_else(vm_k.eq(1)) as (ls_first, ls_rest):
+                            with ls_first:
+                                b.set_var(vm_str, vb)
+                            with ls_rest:
+                                b.set_var(vm_str, join(vm_str, join("\n", vb)))
+                        b.change_var(vm_k, 1)
+                    b.replace_item(vm.vval, vm.b[vm_pc], vm_str)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_MV)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            _emit_vfs_call(b, state, VFS_OP_MV, state.sh_cwd_id, va, vm_ev)
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_CP)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            _emit_vfs_call(b, state, VFS_OP_CP, state.sh_cwd_id, va, vm_ev)
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        # 40-46. STRING, COLOR, CLIPBOARD, EXPORT & SPAWN SYSCALLS
+        with b.if_(vm_op_cur.eq(VM_OP_STR_SUB)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, floor(vm_ev))
+            with b.if_(vb < 0):
+                b.set_var(vb, 0)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, floor(vm_ev))
+            b.set_var(vd, str_length(va))
+            with b.if_((vc <= 0).or_(vb >= vd)):
+                b.replace_item(vm.vval, vm.d[vm_pc], "")
+                b.stop_this_script()
+            b.set_vars([(vm_k, vb + 1), (vm_end, vb + vc), (vm_str, "")])
+            with b.if_(vm_end > vd):
+                b.set_var(vm_end, vd)
+            with b.repeat_until(vm_k > vm_end):
+                b.set_var(vm_str, join(vm_str, letter_of(vm_k, va)))
+                b.change_var(vm_k, 1)
+            b.replace_item(vm.vval, vm.d[vm_pc], vm_str)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_STR_FIND)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vm_sub, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, floor(vm_ev))
+            with b.if_(vc < 0):
+                b.set_var(vc, 0)
+            b.set_vars([(vd, str_length(va)), (ve, str_length(vm_sub))])
+            with b.if_(ve <= 0):
+                with b.if_else(vc <= vd) as (emp_ok, emp_no):
+                    with emp_ok:
+                        b.replace_item(vm.vval, vm.d[vm_pc], vc)
+                    with emp_no:
+                        b.replace_item(vm.vval, vm.d[vm_pc], -1)
+                b.stop_this_script()
+            with b.if_((vc + ve > vd).or_(not_(contains(va, vm_sub)))):
+                b.replace_item(vm.vval, vm.d[vm_pc], -1)
+                b.stop_this_script()
+            b.set_vars([(vm_k, vc + 1), (vm_end, vd - ve + 1)])
+            with b.repeat_until(vm_k > vm_end):
+                b.set_vars([(vm_ok, 1), (vm_j, 1)])
+                with b.repeat_until((vm_j > ve).or_(vm_ok.eq(0))):
+                    with b.if_(
+                        join("_", letter_of(vm_k + vm_j - 1, va)).ne(
+                            join("_", letter_of(vm_j, vm_sub))
+                        )
+                    ):
+                        b.set_var(vm_ok, 0)
+                    b.change_var(vm_j, 1)
+                with b.if_(vm_ok.eq(1)):
+                    b.replace_item(vm.vval, vm.d[vm_pc], vm_k - 1)
+                    b.stop_this_script()
+                b.change_var(vm_k, 1)
+            b.replace_item(vm.vval, vm.d[vm_pc], -1)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_RGB)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, floor(vm_ev))
+            b.clamp_var(va, 0, 255)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, floor(vm_ev))
+            b.clamp_var(vb, 0, 255)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, floor(vm_ev))
+            b.clamp_var(vc, 0, 255)
+            hex_d = "0123456789abcdef"
+            b.set_var(
+                vm_str,
+                join(
+                    "#",
+                    join(
+                        letter_of(floor(va / 16) + 1, hex_d),
+                        join(
+                            letter_of((va % 16) + 1, hex_d),
+                            join(
+                                letter_of(floor(vb / 16) + 1, hex_d),
+                                join(
+                                    letter_of((vb % 16) + 1, hex_d),
+                                    join(
+                                        letter_of(floor(vc / 16) + 1, hex_d),
+                                        letter_of((vc % 16) + 1, hex_d),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            b.replace_item(vm.vval, vm.d[vm_pc], vm_str)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_CLIP_SET)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(state.os_clipboard, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_CLIP_GET)):
+            b.replace_item(vm.vval, vm.a[vm_pc], state.os_clipboard)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_EXPORT)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(state.exp_title, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(state.exp_data, vm_ev)
+            b.broadcast_and_wait("os:export")
+            b.replace_item(vm.vval, cur_var_base + 23, 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_SPAWN)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            with b.if_else(state.os_mode.eq("gui")) as (sp_ok, sp_no):
+                with sp_ok:
+                    b.add_to_list(state.vm_spawn_q, vm_ev)
+                    b.replace_item(vm.vval, cur_var_base + 23, 0)
+                with sp_no:
+                    b.replace_item(vm.vval, cur_var_base + 23, 1)
             b.stop_this_script()
 
         # 22-26. SYSTEM & WM SYSCALLS

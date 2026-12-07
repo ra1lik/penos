@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.5.1"
+OS_VERSION = "0.5.2"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -51,6 +51,8 @@ VFS_OP_READ = 7
 VFS_OP_WRITE = 8
 VFS_OP_RM = 9
 VFS_OP_STAT = 10
+VFS_OP_MV = 11
+VFS_OP_CP = 12
 
 # VFS error codes
 VFS_OK = 0
@@ -167,6 +169,16 @@ VM_OP_ARR_POP = 33
 VM_OP_ARR_RESIZE = 34
 VM_OP_KDOWN = 35
 VM_OP_TRI = 36
+VM_OP_VFS_LS = 37
+VM_OP_VFS_MV = 38
+VM_OP_VFS_CP = 39
+VM_OP_STR_SUB = 40
+VM_OP_STR_FIND = 41
+VM_OP_RGB = 42
+VM_OP_CLIP_SET = 43
+VM_OP_CLIP_GET = 44
+VM_OP_SYS_EXPORT = 45
+VM_OP_SYS_SPAWN = 46
 
 # Minimalist diagnostic Stage 1 palette (24-bit RGB)
 COL_BG = 0x0F141B

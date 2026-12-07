@@ -75,6 +75,7 @@ class FuncInfo:
 class ClassInfo:
     name: str
     fields: dict[str, int] = field(default_factory=dict)
+    field_types: dict[str, str] = field(default_factory=dict)
     methods: dict[str, FuncInfo] = field(default_factory=dict)
     node: ast.ClassDef | None = None
 
@@ -136,6 +137,7 @@ class PenPyCompiler:
 
         self.var_types: dict[str, str] = {}       # var_name -> "int"|"float"|"str"|"list"|<ClassName>
         self.list_elem_types: dict[str, str] = {} # list_var_name -> <ClassName>|"scalar"
+        self.func_ret_types: dict[str, str] = {}  # mangled_name -> "int"|"float"|"str"|"list"|<ClassName>
         self.used_vars: set[str] = set()
 
         self.uses_lists = False
@@ -226,6 +228,7 @@ class PenPyCompiler:
             self._validate_node(stmt, in_func=None)
 
         self._check_recursion()
+        self._prescan_top_types()
 
         # Pass 2: Emit PenScript
         # 1) Class methods & top-level functions
@@ -338,6 +341,19 @@ class PenPyCompiler:
             if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name) and sub.value.id == "self":
                 if sub.attr not in cls.fields:
                     cls.fields[sub.attr] = len(cls.fields)
+            if isinstance(sub, ast.AnnAssign) and isinstance(sub.target, ast.Attribute):
+                t_val = sub.target
+                if isinstance(t_val.value, ast.Name) and t_val.value.id == "self":
+                    ft = self._parse_type_ann(sub.annotation)
+                    if ft:
+                        cls.field_types[t_val.attr] = ft
+            elif isinstance(sub, ast.Assign) and len(sub.targets) == 1 and isinstance(sub.targets[0], ast.Attribute):
+                t_val = sub.targets[0]
+                if isinstance(t_val.value, ast.Name) and t_val.value.id == "self":
+                    if isinstance(sub.value, ast.Constant) and isinstance(sub.value.value, str):
+                        cls.field_types.setdefault(t_val.attr, "str")
+                    elif isinstance(sub.value, ast.List):
+                        cls.field_types.setdefault(t_val.attr, "list")
 
     def _collect_func(self, node: ast.FunctionDef, owner_class: str | None) -> None:
         if node.name in self.functions:
@@ -377,6 +393,10 @@ class PenPyCompiler:
                 if t:
                     k = f"_f_{fn.mangled_name}_{a.arg}"
                     self.var_types[k] = t
+        if node.returns:
+            rt = self._parse_type_ann(node.returns)
+            if rt:
+                self.func_ret_types[mangled] = rt
         return fn
 
     def _parse_type_ann(self, ann: ast.AST) -> str | None:
@@ -447,9 +467,9 @@ class PenPyCompiler:
                 raise self.err(f"unsupported Python construct: {type(sub).__name__}", sub)
             if isinstance(sub, (ast.Import, ast.ImportFrom)) and not _is_penos_import(sub):
                 raise self.err("imports inside functions are not supported", sub)
-            if isinstance(sub, ast.Slice):
-                raise self.err("list/string slicing is not supported", sub)
-            if isinstance(sub, (ast.List, ast.Subscript)):
+            if isinstance(sub, ast.Slice) and sub.step is not None:
+                raise self.err("slice step is not supported", sub)
+            if isinstance(sub, ast.List):
                 self.uses_lists = True
             if isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Pow):
                 self.uses_pow = True
@@ -506,6 +526,29 @@ class PenPyCompiler:
     # ------------------------------------------------------------------
     # Type inference helpers
     # ------------------------------------------------------------------
+    def _prescan_top_types(self) -> None:
+        for stmt in self.top_stmts:
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                t = self._parse_type_ann(stmt.annotation)
+                if t:
+                    self.var_types[stmt.target.id] = t
+                if isinstance(stmt.annotation, ast.Subscript) and isinstance(stmt.annotation.slice, ast.Name):
+                    if stmt.annotation.slice.id in self.classes:
+                        self.list_elem_types[stmt.target.id] = stmt.annotation.slice.id
+                if stmt.value is not None and stmt.target.id not in self.var_types:
+                    t_inf = self._infer_type(stmt.value)
+                    if t_inf:
+                        self.var_types[stmt.target.id] = t_inf
+            elif isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                name = stmt.targets[0].id
+                t_inf = self._infer_type(stmt.value)
+                if t_inf:
+                    self.var_types[name] = t_inf
+                if isinstance(stmt.value, ast.List) and stmt.value.elts:
+                    et = self._infer_type(stmt.value.elts[0])
+                    if et:
+                        self.list_elem_types[name] = et
+
     def _infer_type(self, node: ast.AST) -> str | None:
         if isinstance(node, ast.Constant):
             if isinstance(node.value, str):
@@ -531,25 +574,55 @@ class PenPyCompiler:
             chain = _extract_attr_chain(node)
             if chain in (["sys", "env"], ["sys", "cwd"], ["inp", "key"], ["sys", "arg1"], ["sys", "arg2"], ["sys", "arg3"], ["sys", "arg4"]):
                 return "str"
+            obj_t = self._infer_type(node.value)
+            if obj_t and obj_t in self.classes:
+                return self.classes[obj_t].field_types.get(node.attr)
             return None
-        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
-            m = self.mangle_var(node.value.id)
-            et = self.list_elem_types.get(m)
-            if et and et != "scalar":
-                return et
+        if isinstance(node, ast.Subscript):
+            val_t = self._infer_type(node.value)
+            if val_t == "str":
+                return "str"
+            if isinstance(node.value, ast.Name):
+                m = self.mangle_var(node.value.id)
+                et = self.list_elem_types.get(m)
+                if et and et != "scalar":
+                    return et
+            return None
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name):
                 if node.func.id in self.classes:
                     return node.func.id
-                if node.func.id == "str":
+                if node.func.id in ("str", "rgb"):
                     return "str"
+                if node.func.id in self.functions:
+                    return self.func_ret_types.get(self.functions[node.func.id].mangled_name)
             chain = _extract_attr_chain(node.func)
-            if chain == ["vfs", "read"]:
+            if chain in (["vfs", "read"], ["vfs", "ls"], ["clip", "get"], ["gfx", "rgb"]):
+                return "str"
+            if chain == ["vfs", "stat"] and len(node.args) >= 1:
                 return "str"
             if chain == ["vfs", "list"]:
                 return "list"
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-            if self._infer_type(node.left) == "str" or self._infer_type(node.right) == "str":
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "find":
+                if self._infer_type(node.func.value) == "str":
+                    return "int"
+        if isinstance(node, ast.IfExp):
+            tb = self._infer_type(node.body)
+            te = self._infer_type(node.orelse)
+            if tb and tb == te:
+                return tb
+            return None
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Mult) and (
+                isinstance(node.left, ast.List)
+                or isinstance(node.right, ast.List)
+                or self._infer_type(node.left) == "list"
+                or self._infer_type(node.right) == "list"
+            ):
+                return "list"
+            if isinstance(node.op, ast.Add) and (
+                self._infer_type(node.left) == "str" or self._infer_type(node.right) == "str"
+            ):
                 return "str"
         return None
 
@@ -663,6 +736,12 @@ class PenPyCompiler:
                 self.emit(f"set {res_v} {cur_v} {op_sym} {rhs}")
                 self.emit(f"arr_set {ptr_v} {res_v}")
             elif isinstance(stmt.target, ast.Subscript):
+                t_tgt = self._infer_type(stmt.target.value)
+                if t_tgt == "str":
+                    raise self.err("strings are immutable and cannot be assigned by index", stmt.target)
+                if t_tgt != "list":
+                    raise self.err("ambiguous subscript assignment target; annotate variable as ': list'", stmt.target)
+                self.uses_lists = True
                 lst_v = self._emit_expr(stmt.target.value)
                 idx_v = self._emit_expr(stmt.target.slice)
                 self._call_list_get(lst_v, idx_v)
@@ -774,6 +853,12 @@ class PenPyCompiler:
             return
 
         if isinstance(target, ast.Subscript):
+            t_tgt = self._infer_type(target.value)
+            if t_tgt == "str":
+                raise self.err("strings are immutable and cannot be assigned by index", target)
+            if t_tgt != "list":
+                raise self.err("ambiguous subscript assignment target; annotate variable as ': list'", target)
+            self.uses_lists = True
             lst_v = self._emit_expr(target.value)
             idx_v = self._emit_expr(target.slice)
             rhs = self._emit_expr(value)
@@ -974,6 +1059,8 @@ class PenPyCompiler:
             return
 
         # Case 2: for item in list_expr
+        if self._infer_type(stmt.iter) == "str":
+            raise self.err("iterating directly over str is not supported; use 'for i in range(len(s)):'", stmt.iter)
         self.uses_lists = True
         saved = self.tmp_depth
         lst_v = self._emit_expr(stmt.iter)
@@ -1161,12 +1248,77 @@ class PenPyCompiler:
             return self._emit_list_literal(node)
 
         if isinstance(node, ast.Subscript):
-            lst_v = self._emit_expr(node.value)
-            idx_v = self._emit_expr(node.slice)
-            self._call_list_get(lst_v, idx_v)
-            dst = self.alloc_tmp()
-            self.emit(f"set {dst} __ret")
-            return dst
+            val_t = self._infer_type(node.value)
+            if isinstance(node.slice, ast.Slice):
+                if node.slice.step is not None:
+                    raise self.err("slice step is not supported", node.slice)
+                if val_t == "list":
+                    raise self.err("list slicing is not supported (only string slicing s[a:b] is supported)", node)
+                if val_t != "str":
+                    raise self.err("ambiguous type for slicing; annotate variable as ': str'", node)
+                s_v = self._emit_expr(node.value)
+                slen = self.alloc_tmp()
+                self.emit(f"str_len {s_v} {slen}")
+                if node.slice.lower is None:
+                    lo = self.alloc_tmp()
+                    self.emit(f"set {lo} 0")
+                else:
+                    lo_raw = self._emit_expr(node.slice.lower)
+                    lo = self.alloc_tmp()
+                    self.emit(f"set {lo} {lo_raw}")
+                    self.emit(f"if {lo} < 0")
+                    self.indent_level += 1
+                    self.emit(f"set {lo} {slen} + {lo}")
+                    self.indent_level -= 1
+                    self.emit("end")
+                    self.emit(f"if {lo} < 0")
+                    self.indent_level += 1
+                    self.emit(f"set {lo} 0")
+                    self.indent_level -= 1
+                    self.emit("end")
+                if node.slice.upper is None:
+                    hi = slen
+                else:
+                    hi_raw = self._emit_expr(node.slice.upper)
+                    hi = self.alloc_tmp()
+                    self.emit(f"set {hi} {hi_raw}")
+                    self.emit(f"if {hi} < 0")
+                    self.indent_level += 1
+                    self.emit(f"set {hi} {slen} + {hi}")
+                    self.indent_level -= 1
+                    self.emit("end")
+                length = self.alloc_tmp()
+                self.emit(f"set {length} {hi} - {lo}")
+                dst = self.alloc_tmp()
+                self.emit(f"str_sub {s_v} {lo} {length} {dst}")
+                return dst
+
+            if val_t == "str":
+                s_v = self._emit_expr(node.value)
+                idx_raw = self._emit_expr(node.slice)
+                idx_r = self.alloc_tmp()
+                self.emit(f"set {idx_r} {idx_raw}")
+                self.emit(f"if {idx_r} < 0")
+                self.indent_level += 1
+                slen = self.alloc_tmp()
+                self.emit(f"str_len {s_v} {slen}")
+                self.emit(f"set {idx_r} {slen} + {idx_r}")
+                self.indent_level -= 1
+                self.emit("end")
+                dst = self.alloc_tmp()
+                self.emit(f"str_sub {s_v} {idx_r} 1 {dst}")
+                return dst
+
+            if val_t == "list":
+                self.uses_lists = True
+                lst_v = self._emit_expr(node.value)
+                idx_v = self._emit_expr(node.slice)
+                self._call_list_get(lst_v, idx_v)
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} __ret")
+                return dst
+
+            raise self.err("ambiguous subscript target; annotate variable as ': str' or ': list'", node)
 
         if isinstance(node, ast.Attribute):
             chain = _extract_attr_chain(node)
@@ -1387,16 +1539,25 @@ class PenPyCompiler:
         chain = _extract_attr_chain(node.func)
 
         # 1. PenOS module syscalls
-        if chain == ["app", "set_title"]:
+        if chain == ["app", "set_title"] or chain == ["win", "title"]:
             arg = self._emit_expr(node.args[0])
             self.emit(f"win_title {arg}")
             return "0"
-        if chain == ["app", "close"]:
+        if chain == ["app", "close"] or chain == ["win", "close"]:
             self.emit("win_close")
             return "0"
         if chain == ["app", "redraw"]:
             self.emit("redraw")
             return "0"
+
+        if chain == ["clip", "set"]:
+            arg = self._emit_expr(node.args[0])
+            self.emit(f"clip_set {arg}")
+            return "0"
+        if chain == ["clip", "get"]:
+            dst = self.alloc_tmp()
+            self.emit(f"clip_get {dst}")
+            return dst
 
         if chain == ["gfx", "clear"]:
             self.emit(f"clear {self._emit_expr(node.args[0])}")
@@ -1430,6 +1591,13 @@ class PenPyCompiler:
             a = [self._emit_expr(x) for x in node.args]
             self.emit(f"tri {a[0]} {a[1]} {a[2]} {a[3]} {a[4]} {a[5]} {a[6]}")
             return "0"
+        if chain == ["gfx", "rgb"]:
+            r_v = self._emit_expr(node.args[0])
+            g_v = self._emit_expr(node.args[1])
+            b_v = self._emit_expr(node.args[2])
+            dst = self.alloc_tmp()
+            self.emit(f"rgb {r_v} {g_v} {b_v} {dst}")
+            return dst
 
         if chain == ["inp", "kdown"]:
             k = self._emit_expr(node.args[0])
@@ -1453,6 +1621,15 @@ class PenPyCompiler:
             dst = self.alloc_tmp()
             self.emit(f"arr_len {dst}")
             return dst
+        if chain == ["sys", "export"]:
+            t_v = self._emit_expr(node.args[0])
+            c_v = self._emit_expr(node.args[1])
+            self.emit(f"sys_export {t_v} {c_v}")
+            return "0"
+        if chain == ["sys", "spawn"]:
+            p_v = self._emit_expr(node.args[0])
+            self.emit(f"sys_spawn {p_v}")
+            return "0"
 
         if chain == ["vfs", "read"]:
             p = self._emit_expr(node.args[0])
@@ -1466,6 +1643,26 @@ class PenPyCompiler:
             m = self._emit_expr(node.args[2]) if len(node.args) >= 3 else "0"
             self.emit(f"vfs_write {p} {d} {m}")
             return "0"
+        if chain == ["vfs", "append"]:
+            p = self._emit_expr(node.args[0])
+            d = self._emit_expr(node.args[1])
+            self.emit(f"vfs_append {p} {d}")
+            return "0"
+        if chain == ["vfs", "ls"]:
+            p = self._emit_expr(node.args[0]) if node.args else ps_quote(".")
+            dst = self.alloc_tmp()
+            self.emit(f"vfs_ls {p} {dst}")
+            return dst
+        if chain == ["vfs", "mv"]:
+            s_p = self._emit_expr(node.args[0])
+            d_p = self._emit_expr(node.args[1])
+            self.emit(f"vfs_mv {s_p} {d_p}")
+            return "0"
+        if chain == ["vfs", "cp"]:
+            s_p = self._emit_expr(node.args[0])
+            d_p = self._emit_expr(node.args[1])
+            self.emit(f"vfs_cp {s_p} {d_p}")
+            return "0"
         if chain == ["vfs", "mkdir"]:
             self.emit(f"vfs_mkdir {self._emit_expr(node.args[0])}")
             return "0"
@@ -1473,8 +1670,40 @@ class PenPyCompiler:
             self.emit(f"vfs_rm {self._emit_expr(node.args[0])}")
             return "0"
         if chain == ["vfs", "stat"]:
+            if node.args:
+                p = self._emit_expr(node.args[0])
+                dst = self.alloc_tmp()
+                self.emit(f"vfs_stat {p} {dst}")
+                return dst
             self.emit("vfs_stat")
             return "0"
+        if chain == ["vfs", "exists"]:
+            p = self._emit_expr(node.args[0])
+            st = self.alloc_tmp()
+            dst = self.alloc_tmp()
+            self.emit(f"vfs_stat {p} {st}")
+            self.emit(f'set {dst} {st} != "none"')
+            return dst
+        if chain == ["vfs", "isdir"]:
+            p = self._emit_expr(node.args[0])
+            st = self.alloc_tmp()
+            dst = self.alloc_tmp()
+            self.emit(f"vfs_stat {p} {st}")
+            self.emit(f'set {dst} {st} == "dir"')
+            return dst
+        if chain == ["vfs", "size"]:
+            p = self._emit_expr(node.args[0])
+            st = self.alloc_tmp()
+            dst = self.alloc_tmp()
+            self.used_vars.add("res")
+            self.emit(f"vfs_stat {p} {st}")
+            self.emit(f"set {dst} 0")
+            self.emit(f'if {st} == "file"')
+            self.indent_level += 1
+            self.emit(f"set {dst} res")
+            self.indent_level -= 1
+            self.emit("end")
+            return dst
         if chain == ["vfs", "list"]:
             p = self._emit_expr(node.args[0])
             self.used_vars.update(("__lp_path", "__ret"))
@@ -1534,13 +1763,8 @@ class PenPyCompiler:
                 r_v = self._emit_expr(node.args[0])
                 g_v = self._emit_expr(node.args[1])
                 b_v = self._emit_expr(node.args[2])
-                t1 = self.alloc_tmp()
-                t2 = self.alloc_tmp()
                 dst = self.alloc_tmp()
-                self.emit(f"set {t1} {r_v} * 65536")
-                self.emit(f"set {t2} {g_v} * 256")
-                self.emit(f"set {dst} {t1} + {t2}")
-                self.emit(f"set {dst} {dst} + {b_v}")
+                self.emit(f"rgb {r_v} {g_v} {b_v} {dst}")
                 return dst
             if fname == "min":
                 vals = [self._emit_expr(x) for x in node.args]
@@ -1567,14 +1791,18 @@ class PenPyCompiler:
             if fname == "len":
                 arg_node = node.args[0]
                 t = self._infer_type(arg_node)
-                arg = self._emit_expr(arg_node)
-                dst = self.alloc_tmp()
                 if t == "str":
-                    self.emit(f"set {dst} len {arg}")
-                else:
+                    arg = self._emit_expr(arg_node)
+                    dst = self.alloc_tmp()
+                    self.emit(f"str_len {arg} {dst}")
+                    return dst
+                if t == "list":
                     self.uses_lists = True
+                    arg = self._emit_expr(arg_node)
+                    dst = self.alloc_tmp()
                     self.emit(f"arr_get {arg} {dst}")
-                return dst
+                    return dst
+                raise self.err("ambiguous len() argument; annotate variable as ': str' or ': list'", node)
             if fname == "print":
                 msg = self._emit_expr(node.args[0])
                 self.emit(f"print {msg}")
@@ -1635,6 +1863,17 @@ class PenPyCompiler:
                 lst_v = self._emit_expr(node.func.value)
                 self.emit(f"arr_set {lst_v} 0")
                 return "0"
+            if attr == "find" and 1 <= len(node.args) <= 2:
+                recv_t = self._infer_type(node.func.value)
+                if recv_t == "str":
+                    s_v = self._emit_expr(node.func.value)
+                    sub_v = self._emit_expr(node.args[0])
+                    st_v = self._emit_expr(node.args[1]) if len(node.args) == 2 else "0"
+                    dst = self.alloc_tmp()
+                    self.emit(f"str_find {s_v} {sub_v} {st_v} {dst}")
+                    return dst
+                if recv_t is None and not any("find" in c.methods for c in self.classes.values()):
+                    raise self.err("ambiguous .find() target; annotate variable as ': str'", node)
 
             cls, _ = self._resolve_class_for_attr(node.func.value, attr, for_method=True)
             m = cls.methods[attr]

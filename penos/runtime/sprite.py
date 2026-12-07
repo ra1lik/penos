@@ -63,6 +63,74 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
     rt_foc = sp.add_var("rt_foc", 0)
     rt_i = sp.add_var("rt_i", 0)
     rt_target_pid = sp.add_var("rt_target_pid", 0)
+    rt_spawn_p = sp.add_var("rt_spawn_p", "")
+
+    with b.def_proc("rt_launch_file", ["path"], warp=True) as (launch_proc, args):
+        (path_arg,) = args
+        _emit_vfs_call(b, state, VFS_OP_READ, state.sh_cwd_id, path_arg)
+        with b.if_(state.vfs_res_err.ne(VFS_OK)):
+            _emit_vfs_call(b, state, VFS_OP_READ, 1, join("/bin/", join(path_arg, ".ps")))
+        with b.if_(state.vfs_res_err.ne(VFS_OK)):
+            cw.write(join("run: cannot read ", path_arg), COL_TERM_RED)
+            b.stop_this_script()
+
+        b.call(comp.detect_gui, state.vfs_res_data)
+        with b.if_else(comp.is_gui.eq(1)) as (is_gui, is_cli):
+            with is_gui:
+                with b.if_(state.os_mode.ne("gui")):
+                    cw.write(
+                        "run: GUI app requires 'startx tilewm' or 'startx desktop'",
+                        COL_TERM_RED,
+                    )
+                    b.stop_this_script()
+
+                # Find free GUI PID slot 1..4
+                b.set_vars([(rt_target_pid, 0), (rt_i, 1)])
+                with b.repeat_until((rt_i > VM_MAX_GUI_PROCS).or_(rt_target_pid > 0)):
+                    with b.if_(state.proc_active[rt_i + 1].eq(0)):
+                        b.set_var(rt_target_pid, rt_i)
+                    b.change_var(rt_i, 1)
+
+                with b.if_(rt_target_pid <= 0):
+                    cw.write(
+                        "[vm] max 4 GUI apps running (close one first)",
+                        COL_TERM_RED,
+                    )
+                    b.stop_this_script()
+
+                b.call(comp.compile_src, state.vfs_res_data, rt_target_pid)
+                b.set_var(rt_pslot, rt_target_pid + 1)
+                b.set_var(state.vm_req_pid, rt_target_pid)
+                b.set_vars(
+                    [
+                        (state.wm_req_op, "open"),
+                        (state.wm_req_arg, join("app", rt_target_pid)),
+                    ]
+                )
+                b.broadcast_and_wait("wm:cmd")
+
+                b.call(vm_exec.bind_proc, rt_target_pid)
+                b.set_var(rt_slot, state.win_app.item_num(join("app", rt_target_pid)))
+                with b.if_(rt_slot > 0):
+                    b.call(
+                        vm_exec.sync_sys,
+                        state.win_cx[rt_slot],
+                        state.win_cy[rt_slot],
+                        state.win_cw[rt_slot],
+                        state.win_ch[rt_slot],
+                        1,
+                        "",
+                    )
+                b.replace_item(state.proc_active, rt_pslot, 1)
+                with b.if_(vm.proc_pc_init[rt_pslot] > 0):
+                    b.call(vm_exec.run_from, vm.proc_pc_init[rt_pslot], VM_MAX_STEPS_CLI)
+                with b.if_(state.proc_active[rt_pslot].eq(1)):
+                    b.replace_item(state.proc_dirty, rt_pslot, DIRTY_FULL)
+            with is_cli:
+                b.call(comp.compile_src, state.vfs_res_data, 0)
+                b.call(vm_exec.bind_proc, 0)
+                b.call(vm_exec.sync_sys, 0, 0, state.vp_w, state.vp_h, 1, "")
+                b.call(vm_exec.run_from, 1, VM_MAX_STEPS_CLI)
 
     with b.def_proc("rt_handle_cmd", [], warp=True) as (cmd_proc, _):
         with b.if_(state.vm_in_exec.eq(1)):
@@ -77,67 +145,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
             b.stop_this_script()
 
         with b.if_(state.vm_req_op.eq("run_file")):
-            _emit_vfs_call(b, state, VFS_OP_READ, state.sh_cwd_id, state.vm_req_path)
-            with b.if_(state.vfs_res_err.ne(VFS_OK)):
-                cw.write(join("run: cannot read ", state.vm_req_path), COL_TERM_RED)
-                b.stop_this_script()
-
-            b.call(comp.detect_gui, state.vfs_res_data)
-            with b.if_else(comp.is_gui.eq(1)) as (is_gui, is_cli):
-                with is_gui:
-                    with b.if_(state.os_mode.ne("gui")):
-                        cw.write(
-                            "run: GUI app requires 'startx tilewm' or 'startx desktop'",
-                            COL_TERM_RED,
-                        )
-                        b.stop_this_script()
-
-                    # Find free GUI PID slot 1..4
-                    b.set_vars([(rt_target_pid, 0), (rt_i, 1)])
-                    with b.repeat_until((rt_i > VM_MAX_GUI_PROCS).or_(rt_target_pid > 0)):
-                        with b.if_(state.proc_active[rt_i + 1].eq(0)):
-                            b.set_var(rt_target_pid, rt_i)
-                        b.change_var(rt_i, 1)
-
-                    with b.if_(rt_target_pid <= 0):
-                        cw.write(
-                            "[vm] max 4 GUI apps running (close one first)",
-                            COL_TERM_RED,
-                        )
-                        b.stop_this_script()
-
-                    b.call(comp.compile_src, state.vfs_res_data, rt_target_pid)
-                    b.set_var(rt_pslot, rt_target_pid + 1)
-                    b.set_var(state.vm_req_pid, rt_target_pid)
-                    b.set_vars(
-                        [
-                            (state.wm_req_op, "open"),
-                            (state.wm_req_arg, join("app", rt_target_pid)),
-                        ]
-                    )
-                    b.broadcast_and_wait("wm:cmd")
-
-                    b.call(vm_exec.bind_proc, rt_target_pid)
-                    b.set_var(rt_slot, state.win_app.item_num(join("app", rt_target_pid)))
-                    with b.if_(rt_slot > 0):
-                        b.call(
-                            vm_exec.sync_sys,
-                            state.win_cx[rt_slot],
-                            state.win_cy[rt_slot],
-                            state.win_cw[rt_slot],
-                            state.win_ch[rt_slot],
-                            1,
-                            "",
-                        )
-                    b.replace_item(state.proc_active, rt_pslot, 1)
-                    with b.if_(vm.proc_pc_init[rt_pslot] > 0):
-                        b.call(vm_exec.run_from, vm.proc_pc_init[rt_pslot], VM_MAX_STEPS_CLI)
-                    b.replace_item(state.proc_dirty, rt_pslot, DIRTY_FULL)
-                with is_cli:
-                    b.call(comp.compile_src, state.vfs_res_data, 0)
-                    b.call(vm_exec.bind_proc, 0)
-                    b.call(vm_exec.sync_sys, 0, 0, state.vp_w, state.vp_h, 1, "")
-                    b.call(vm_exec.run_from, 1, VM_MAX_STEPS_CLI)
+            b.call(launch_proc, state.vm_req_path)
 
     with b.def_proc("rt_tick", [], warp=True) as (tick_proc, _):
         with b.if_(state.os_mode.ne("gui")):
@@ -180,6 +188,11 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                         with b.if_(vm.proc_pc_tick[rt_pslot] > 0):
                             b.call(vm_exec.run_from, vm.proc_pc_tick[rt_pslot], VM_MAX_STEPS_GUI)
             b.change_var(rt_pid, 1)
+
+        with b.repeat_until(state.vm_spawn_q.length() <= 0):
+            b.set_var(rt_spawn_p, state.vm_spawn_q[1])
+            b.delete_item(state.vm_spawn_q, 1)
+            b.call(launch_proc, rt_spawn_p)
 
     with b.def_proc("rt_draw", [], warp=True) as (draw_proc, _):
         b.set_var(rt_pid, letter_of(4, state.vp_app) + 0)

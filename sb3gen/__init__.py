@@ -1,5 +1,5 @@
 """Python-to-Scratch 3.0 (.sb3) compiler, optimizer, and validator."""
-from .project import Project, Target, Stage, Sprite, Costume, Monitor, TurboWarpConfig
+from .project import Project, Target, Stage, Sprite, Costume, Monitor, ListMonitor, TurboWarpConfig
 from .builder import (
     BlockBuilder,
     Expr,
@@ -55,6 +55,7 @@ __all__ = [
     "Sprite",
     "Costume",
     "Monitor",
+    "ListMonitor",
     "TurboWarpConfig",
     "BlockBuilder",
     "Expr",

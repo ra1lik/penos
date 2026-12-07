@@ -26,6 +26,23 @@ class _AppAPI:
         """Request a redraw of this window's client area on the current frame."""
 
 
+class _WinAPI:
+    def title(self, text: str) -> None:
+        """Update the current GUI window titlebar and taskbar label."""
+
+    def close(self) -> None:
+        """Close the current GUI window and free its process slot."""
+
+
+class _ClipAPI:
+    def set(self, text: str) -> None:
+        """Store text in the system-wide Stage clipboard."""
+
+    def get(self) -> str:
+        """Read the current text from the system-wide Stage clipboard."""
+        return ""
+
+
 class _GfxAPI:
     def clear(self, color: int) -> None:
         """Fill the entire window client area with 24-bit RGB color (e.g. 0x0B0F14)."""
@@ -56,9 +73,16 @@ class _GfxAPI:
         y1: float,
         x2: float,
         y2: float,
-        color: int,
+        color: int | str,
     ) -> None:
         """Draw a clip-safe filled triangle."""
+
+    def rgb(self, r: int, g: int, b: int) -> str:
+        """Clamp r, g, b to 0..255 and format as '#rrggbb' hex string."""
+        rc = max(0, min(255, int(r)))
+        gc = max(0, min(255, int(g)))
+        bc = max(0, min(255, int(b)))
+        return f"#{rc:02x}{gc:02x}{bc:02x}"
 
 
 class _InpAPI:
@@ -110,6 +134,12 @@ class _SysAPI:
         """Return number of cells currently allocated in this process's VM_ARR segment."""
         return 0
 
+    def export(self, title: str, content: str) -> None:
+        """Populate Stage EXPORT_BUF with lines from content and show it for host export."""
+
+    def spawn(self, path: str) -> None:
+        """Queue launch of another .ps GUI app in a free process slot."""
+
 
 class _VfsAPI:
     def read(self, path: str) -> str:
@@ -117,23 +147,51 @@ class _VfsAPI:
         return ""
 
     def write(self, path: str, data: str, append: int = 0) -> None:
-        """Write (append=0) or append (append=1) file data. Check sys.err."""
+        """Write (append=0), append line (append=1), or raw append (append=2). Check sys.err."""
+
+    def append(self, path: str, data: str) -> None:
+        """Append raw data to file (creates file if missing). Check sys.err."""
+
+    def ls(self, path: str = ".") -> str:
+        """Return newline-separated directory entries (dirs have trailing '/'). Check sys.err."""
+        return ""
 
     def list(self, path: str = ".") -> list[str]:
-        """Return directory entries as a list of filenames."""
+        """Return directory entries as a list of filenames (resets VM_ARR; prefer vfs.ls in PenPy)."""
         return []
 
     def mkdir(self, path: str) -> None:
-        """Create a directory."""
+        """Create a directory (supports nested paths)."""
 
     def rm(self, path: str) -> None:
-        """Remove a file or directory."""
+        """Remove a file or directory recursively."""
 
-    def stat(self) -> None:
-        """Populate sys.vfs_dirs, sys.vfs_files, sys.vfs_bytes."""
+    def mv(self, src: str, dst: str) -> None:
+        """Move or rename a file or directory. Check sys.err."""
+
+    def cp(self, src: str, dst: str) -> None:
+        """Copy a file to dst or into directory dst. Check sys.err."""
+
+    def stat(self, path: str | None = None) -> str:
+        """With path: return 'file', 'dir', or 'none' (and file size in sys.res). Without args: global stats."""
+        return "none"
+
+    def exists(self, path: str) -> int:
+        """Return 1 if path exists, else 0."""
+        return 0
+
+    def isdir(self, path: str) -> int:
+        """Return 1 if path is a directory, else 0."""
+        return 0
+
+    def size(self, path: str) -> int:
+        """Return file size in bytes (0 if missing or directory)."""
+        return 0
 
 
 app = _AppAPI()
+win = _WinAPI()
+clip = _ClipAPI()
 gfx = _GfxAPI()
 inp = _InpAPI()
 sys = _SysAPI()
@@ -190,6 +248,9 @@ def randint(a: int, b: int) -> int:
     return _random.randint(a, b)
 
 
-def rgb(r: int, g: int, b: int) -> int:
-    """Pack 0..255 RGB channels into a 24-bit color integer."""
-    return (int(r) << 16) | (int(g) << 8) | int(b)
+def rgb(r: int, g: int, b: int) -> str:
+    """Clamp r, g, b to 0..255 and format as '#rrggbb' hex string."""
+    rc = max(0, min(255, int(r)))
+    gc = max(0, min(255, int(g)))
+    bc = max(0, min(255, int(b)))
+    return f"#{rc:02x}{gc:02x}{bc:02x}"

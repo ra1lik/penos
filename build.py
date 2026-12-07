@@ -5,7 +5,7 @@ import argparse
 import os
 import sys
 
-from sb3gen import Project, TurboWarpConfig
+from sb3gen import ListMonitor, Project, TurboWarpConfig
 
 from penos.config import OS_VERSION, SCREEN_H, SCREEN_W, TARGET_FPS
 from penos.demo import build_stage1_demo
@@ -39,6 +39,17 @@ def build_penos(
     )
 
     state = OSState.create(project.stage)
+    project.add_monitor(
+        ListMonitor(
+            list_id=state.export_buf.lid,
+            list_name=state.export_buf.name,
+            x=140,
+            y=36,
+            width=360,
+            height=220,
+            visible=False,
+        )
+    )
     build_stage_boot(project, state)
     build_gfx_sprite(project, state)
     build_input_sprite(project, state)

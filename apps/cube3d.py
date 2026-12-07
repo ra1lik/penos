@@ -186,7 +186,7 @@ def draw():
         cy_p = py[f.c]
         # Screen-space cross product for back-face culling
         cross = (bx - ax) * (cy_p - ay) - (by - ay) * (cx_p - ax)
-        if cross < 0:
+        if cross > 0:
             vis_f[vcnt] = i
             vis_z[vcnt] = (pz[f.a] + pz[f.b] + pz[f.c]) * 0.3333
             # Simple depth-based shading

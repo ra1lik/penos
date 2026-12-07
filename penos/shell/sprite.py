@@ -242,6 +242,10 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     imp_ch = sp.add_var("imp_ch", "")
     imp_inq = sp.add_var("imp_inq", 0)
     imp_dst = sp.add_var("imp_dst", "")
+    exp_i = sp.add_var("exp_i", 0)
+    exp_len = sp.add_var("exp_len", 0)
+    exp_ch = sp.add_var("exp_ch", "")
+    exp_line = sp.add_var("exp_line", "")
 
     with b.def_proc("sh_decode_import", ["raw"], warp=True) as (dec_imp_proc, args):
         (raw_arg,) = args
@@ -331,6 +335,41 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.when_broadcast_received("sh:exec_ext"):
         b.call(sh_procs.execute, state.sh_ext_cmd)
+
+    with b.when_broadcast_received("os:export"):
+        b.delete_all(state.export_buf)
+        b.set_vars([(exp_len, str_length(state.exp_data)), (exp_i, 1), (exp_line, "")])
+        with b.if_(exp_len > 0):
+            with b.repeat_until(exp_i > exp_len):
+                b.set_var(exp_ch, letter_of(exp_i, state.exp_data))
+                with b.if_else(exp_ch.eq("\n")) as (is_enl, not_enl):
+                    with is_enl:
+                        b.add_to_list(state.export_buf, exp_line)
+                        b.set_var(exp_line, "")
+                    with not_enl:
+                        b.set_var(exp_line, join(exp_line, exp_ch))
+                b.change_var(exp_i, 1)
+            b.add_to_list(state.export_buf, exp_line)
+        b.show_list(state.export_buf)
+        b.set_var(state.exp_active, 1)
+        cw.write(
+            join("[export] ", join(state.exp_title, join(" (", join(state.export_buf.length(), " lines)")))),
+            COL_TERM_GREEN,
+        )
+        cw.write("RMB on EXPORT_BUF -> Export | hide: 'export close' or [Close]", COL_TERM_MUTED)
+        b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+        with b.if_(state.os_mode.eq("gui")):
+            b.set_vars([(state.wm_req_op, "redraw"), (state.wm_req_arg, "")])
+            b.broadcast_and_wait("wm:cmd")
+
+    with b.when_broadcast_received("os:export_close"):
+        b.hide_list(state.export_buf)
+        b.delete_all(state.export_buf)
+        b.set_var(state.exp_active, 0)
+        b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+        with b.if_(state.os_mode.eq("gui")):
+            b.set_vars([(state.wm_req_op, "redraw"), (state.wm_req_arg, "")])
+            b.broadcast_and_wait("wm:cmd")
 
     with b.when_broadcast_received("os:tick"):
         b.call(tick_proc)

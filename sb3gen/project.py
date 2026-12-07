@@ -154,6 +154,35 @@ class Monitor:
         }
 
 
+@dataclass
+class ListMonitor:
+    """Scratch Stage monitor widget for displaying a list on screen (with RMB -> Export)."""
+
+    list_id: str
+    list_name: str
+    x: int = 140
+    y: int = 36
+    width: int = 360
+    height: int = 220
+    visible: bool = False
+    sprite_name: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.list_id,
+            "mode": "list",
+            "opcode": "data_listcontents",
+            "params": {"LIST": self.list_name},
+            "spriteName": self.sprite_name,
+            "value": [],
+            "width": self.width,
+            "height": self.height,
+            "x": self.x,
+            "y": self.y,
+            "visible": self.visible,
+        }
+
+
 class Target:
     """Base class for Stage and Sprite targets."""
 
@@ -340,7 +369,7 @@ class Project:
 
     stage: Stage = field(default_factory=Stage)
     sprites: list[Sprite] = field(default_factory=list)
-    monitors: list[Monitor] = field(default_factory=list)
+    monitors: list[Monitor | ListMonitor] = field(default_factory=list)
     extensions: list[str] = field(default_factory=lambda: ["pen"])
     tw_config: TurboWarpConfig | None = None
     _tw_comment_id: str | None = None
@@ -377,7 +406,7 @@ class Project:
         self.sprites.append(sp)
         return sp
 
-    def add_monitor(self, monitor: Monitor) -> None:
+    def add_monitor(self, monitor: Monitor | ListMonitor) -> None:
         self.monitors.append(monitor)
 
     def to_dict(self) -> dict[str, Any]:

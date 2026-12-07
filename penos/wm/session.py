@@ -355,6 +355,18 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(state.os_fps_changed.eq(1)):
             b.set_var(wm_fps_dirty, 1)
 
+        with b.if_(
+            (state.exp_active.eq(1))
+            .and_(state.ms_pressed.eq(1))
+            .and_(state.ms_x >= 444)
+            .and_(state.ms_x < 498)
+            .and_(state.ms_y >= 6)
+            .and_(state.ms_y < 28)
+        ):
+            b.broadcast_and_wait("os:export_close")
+            b.set_var(wm_full_dirty, 1)
+            b.stop_this_script()
+
         # Shift+` (~) exits cleanly to TTY from any GUI environment (never Escape)
         with b.if_(
             (state.kb_evt_type.length() > 0)
@@ -695,6 +707,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.change_var(wm_i, 1)
             b.call(draw_bar_proc)
             dl.sc_stop()
+            with b.if_(state.exp_active.eq(1)):
+                dl.fill_rect(140, 6, 360, 22, COL_WM_HDR_FOCUS)
+                dl.stroke_rect(140, 6, 360, 22, 1, COL_WM_FOCUS)
+                dl.text(join("Export: ", state.exp_title), 148, 12, 10, COL_TERM_TEXT, 1)
+                dl.fill_rect(444, 9, 52, 16, COL_WM_CLOSE)
+                dl.text("Close", 453, 12, 9, COL_WHITE, 1)
             with b.if_(wm_n > 0):
                 b.call(draw_win_proc, wm_n, DIRTY_FULL)
             b.set_vars(
@@ -816,6 +834,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         b.change_var(wm_i, 1)
             b.call(draw_bar_proc)
             dl.sc_stop()
+            with b.if_(state.exp_active.eq(1)):
+                dl.fill_rect(140, 6, 360, 22, COL_WM_HDR_FOCUS)
+                dl.stroke_rect(140, 6, 360, 22, 1, COL_WM_FOCUS)
+                dl.text(join("Export: ", state.exp_title), 148, 12, 10, COL_TERM_TEXT, 1)
+                dl.fill_rect(444, 9, 52, 16, COL_WM_CLOSE)
+                dl.text("Close", 453, 12, 9, COL_WHITE, 1)
             b.set_vars(
                 [
                     (wm_full_dirty, 0),
@@ -942,6 +966,8 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.call(close_slot_proc, wm_slot)
         with b.if_(state.wm_req_op.eq("exit")):
             b.call(exit_tty_proc)
+        with b.if_(state.wm_req_op.eq("redraw")):
+            b.set_var(wm_full_dirty, 1)
         b.set_var(state.wm_req_op, "")
 
     with b.when_broadcast_received("os:wm_tick"):

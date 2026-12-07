@@ -21,6 +21,8 @@ from ..config import (
     VFS_OP_INIT,
     VFS_OP_LIST,
     VFS_OP_MKDIR,
+    VFS_OP_MV,
+    VFS_OP_CP,
     VFS_OP_READ,
     VFS_OP_RESOLVE,
     VFS_OP_RM,
@@ -86,6 +88,19 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
 
     st_i = sp.add_var("st_i", 0)
     st_n = sp.add_var("st_n", 0)
+
+    mk_created = sp.add_var("mk_created", 0)
+    mv_src = sp.add_var("mv_src", 0)
+    mv_dst = sp.add_var("mv_dst", 0)
+    mv_src_type = sp.add_var("mv_src_type", "")
+    mv_src_name = sp.add_var("mv_src_name", "")
+    mv_par = sp.add_var("mv_par", 0)
+    mv_leaf = sp.add_var("mv_leaf", "")
+    cp_src = sp.add_var("cp_src", 0)
+    cp_dst = sp.add_var("cp_dst", 0)
+    cp_name = sp.add_var("cp_name", "")
+    cp_data = sp.add_var("cp_data", "")
+    cp_meta = sp.add_var("cp_meta", "")
 
     # 1. Allocator (reuses tombstoned "" slots)
     with b.def_proc(
@@ -508,24 +523,74 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
 
     b.set_column("vfs_ops", header_note="VFS FILE/DIR MUTATION & STAT OPERATIONS")
 
-    # 7. mkdir
+    # 7. mkdir (supports nested paths like /a/b/c)
     with b.def_proc("vfs_mkdir", ["path", "cwd_id"], warp=True) as (mkdir_proc, args):
         path_arg, cwd_id = args
-        b.call(resolve_proc, path_arg, cwd_id)
-        with b.if_(state.vfs_res_err.eq(VFS_OK)):
+        b.set_var(vp_len, str_length(path_arg))
+        with b.if_(vp_len <= 0):
+            b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+            b.stop_this_script()
+
+        with b.if_else(letter_of(1, path_arg).eq("/")) as (mk_abs, mk_rel):
+            with mk_abs:
+                b.set_var(vp_cur, 1)
+            with mk_rel:
+                b.set_var(vp_cur, cwd_id)
+
+        b.delete_all(vp_segs)
+        b.set_vars([(vp_i, 1), (vp_tok, "")])
+        with b.repeat_until(vp_i > vp_len):
+            b.set_var(vp_ch, letter_of(vp_i, path_arg))
+            with b.if_else(vp_ch.eq("/")) as (is_sl, not_sl):
+                with is_sl:
+                    with b.if_(vp_tok.ne("")):
+                        b.add_to_list(vp_segs, vp_tok)
+                        b.set_var(vp_tok, "")
+                with not_sl:
+                    b.set_var(vp_tok, join(vp_tok, vp_ch))
+            b.change_var(vp_i, 1)
+        with b.if_(vp_tok.ne("")):
+            b.add_to_list(vp_segs, vp_tok)
+
+        b.set_vars([(vp_n, vp_segs.length()), (mk_created, 0)])
+        with b.if_(vp_n <= 0):
             b.set_var(state.vfs_res_err, VFS_ERR_EXISTS)
             b.stop_this_script()
-        with b.if_(
-            (state.vfs_res_parent <= 0)
-            .or_(state.vfs_res_leaf.eq(""))
-            .or_(state.vfs_res_leaf.eq("."))
-            .or_(state.vfs_res_leaf.eq(".."))
-        ):
-            with b.if_(state.vfs_res_err.eq(VFS_OK)):
-                b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+
+        b.set_var(vp_k, 1)
+        with b.repeat_until(vp_k > vp_n):
+            b.set_var(vp_seg, vp_segs[vp_k])
+            with b.if_else(vp_seg.eq(".")) as (mk_dot, mk_ndot):
+                with mk_dot:
+                    pass
+                with mk_ndot:
+                    with b.if_else(vp_seg.eq("..")) as (mk_dd, mk_nm):
+                        with mk_dd:
+                            with b.if_(state.vfs_parent[vp_cur] > 0):
+                                b.set_var(vp_cur, state.vfs_parent[vp_cur])
+                        with mk_nm:
+                            with b.if_(state.vfs_type[vp_cur].ne("d")):
+                                b.set_var(state.vfs_res_err, VFS_ERR_NOT_DIR)
+                                b.stop_this_script()
+                            b.call(find_child_proc, vp_cur, vp_seg)
+                            with b.if_else(vf_id > 0) as (mk_hit, mk_miss):
+                                with mk_hit:
+                                    with b.if_(vp_k.eq(vp_n)):
+                                        b.set_var(state.vfs_res_err, VFS_ERR_EXISTS)
+                                        b.stop_this_script()
+                                    with b.if_(state.vfs_type[vf_id].ne("d")):
+                                        b.set_var(state.vfs_res_err, VFS_ERR_NOT_DIR)
+                                        b.stop_this_script()
+                                    b.set_var(vp_cur, vf_id)
+                                with mk_miss:
+                                    b.call(alloc_proc, "d", vp_cur, vp_seg, "", "user")
+                                    b.set_vars([(vp_cur, va_id), (mk_created, 1)])
+            b.change_var(vp_k, 1)
+
+        with b.if_(mk_created.eq(0)):
+            b.set_var(state.vfs_res_err, VFS_ERR_EXISTS)
             b.stop_this_script()
-        b.call(alloc_proc, "d", state.vfs_res_parent, state.vfs_res_leaf, "", "user")
-        b.set_vars([(state.vfs_res_id, va_id), (state.vfs_res_err, VFS_OK)])
+        b.set_vars([(state.vfs_res_id, vp_cur), (state.vfs_res_err, VFS_OK)])
 
     # 8. touch
     with b.def_proc("vfs_touch", ["path", "cwd_id"], warp=True) as (touch_proc, args):
@@ -562,7 +627,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             ]
         )
 
-    # 10. write (mode 0 = overwrite, mode 1 = append line)
+    # 10. write (mode 0 = overwrite, mode 1 = append line, mode 2 = raw append)
     with b.def_proc(
         "vfs_write", ["path", "cwd_id", "data", "mode", "meta"], warp=True
     ) as (write_proc, args):
@@ -572,19 +637,27 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             with b.if_(state.vfs_type[state.vfs_res_id].eq("d")):
                 b.set_var(state.vfs_res_err, VFS_ERR_IS_DIR)
                 b.stop_this_script()
-            with b.if_else((mode_arg.eq(1)).and_(state.vfs_data[state.vfs_res_id].ne(""))) as (
-                app_b,
-                ovw_b,
-            ):
-                with app_b:
-                    with b.if_(data_arg.ne("")):
-                        b.replace_item(
-                            state.vfs_data,
-                            state.vfs_res_id,
-                            join(state.vfs_data[state.vfs_res_id], join("\n", data_arg)),
-                        )
-                with ovw_b:
-                    b.replace_item(state.vfs_data, state.vfs_res_id, data_arg)
+            with b.if_else(mode_arg.eq(2)) as (raw_app, not_raw_app):
+                with raw_app:
+                    b.replace_item(
+                        state.vfs_data,
+                        state.vfs_res_id,
+                        join(state.vfs_data[state.vfs_res_id], data_arg),
+                    )
+                with not_raw_app:
+                    with b.if_else((mode_arg.eq(1)).and_(state.vfs_data[state.vfs_res_id].ne(""))) as (
+                        app_b,
+                        ovw_b,
+                    ):
+                        with app_b:
+                            with b.if_(data_arg.ne("")):
+                                b.replace_item(
+                                    state.vfs_data,
+                                    state.vfs_res_id,
+                                    join(state.vfs_data[state.vfs_res_id], join("\n", data_arg)),
+                                )
+                        with ovw_b:
+                            b.replace_item(state.vfs_data, state.vfs_res_id, data_arg)
             with b.if_(meta_arg.ne("")):
                 b.replace_item(state.vfs_meta, state.vfs_res_id, meta_arg)
             b.set_var(state.vfs_res_err, VFS_OK)
@@ -666,6 +739,151 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             b.change_var(st_i, 1)
         b.set_var(state.vfs_res_err, VFS_OK)
 
+    # 13. mv (move/rename file or directory with cycle & cwd protection)
+    with b.def_proc("vfs_mv", ["src_path", "dst_path", "cwd_id"], warp=True) as (mv_proc, args):
+        src_p, dst_p, cwd_id = args
+        b.call(resolve_proc, src_p, cwd_id)
+        with b.if_(state.vfs_res_err.ne(VFS_OK)):
+            b.stop_this_script()
+        b.set_var(mv_src, state.vfs_res_id)
+        with b.if_(mv_src.eq(1)):
+            b.set_var(state.vfs_res_err, VFS_ERR_BUSY)
+            b.stop_this_script()
+
+        # Protect cwd and any ancestor of cwd
+        b.set_var(rm_tmp, cwd_id)
+        with b.repeat_until(rm_tmp <= 0):
+            with b.if_(rm_tmp.eq(mv_src)):
+                b.set_var(state.vfs_res_err, VFS_ERR_BUSY)
+                b.stop_this_script()
+            b.set_var(rm_tmp, state.vfs_parent[rm_tmp])
+
+        b.set_vars(
+            [
+                (mv_src_type, state.vfs_type[mv_src]),
+                (mv_src_name, state.vfs_name[mv_src]),
+            ]
+        )
+
+        b.call(resolve_proc, dst_p, cwd_id)
+        with b.if_(state.vfs_res_err.eq(VFS_OK)):
+            b.set_var(mv_dst, state.vfs_res_id)
+            with b.if_(mv_dst.eq(mv_src)):
+                b.set_vars([(state.vfs_res_id, mv_src), (state.vfs_res_err, VFS_OK)])
+                b.stop_this_script()
+            with b.if_else(state.vfs_type[mv_dst].eq("d")) as (dst_dir, dst_file):
+                with dst_dir:
+                    # Cycle check: dst cannot be mv_src or a descendant of mv_src
+                    b.set_var(rm_tmp, mv_dst)
+                    with b.repeat_until(rm_tmp <= 0):
+                        with b.if_(rm_tmp.eq(mv_src)):
+                            b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+                            b.stop_this_script()
+                        b.set_var(rm_tmp, state.vfs_parent[rm_tmp])
+                    b.call(find_child_proc, mv_dst, mv_src_name)
+                    with b.if_(vf_id > 0):
+                        b.set_var(state.vfs_res_err, VFS_ERR_EXISTS)
+                        b.stop_this_script()
+                    b.replace_item(state.vfs_parent, mv_src, mv_dst)
+                    b.set_vars([(state.vfs_res_id, mv_src), (state.vfs_res_err, VFS_OK)])
+                    b.stop_this_script()
+                with dst_file:
+                    with b.if_(mv_src_type.eq("d")):
+                        b.set_var(state.vfs_res_err, VFS_ERR_NOT_DIR)
+                        b.stop_this_script()
+                    b.set_vars([(mv_par, state.vfs_res_parent), (mv_leaf, state.vfs_res_leaf)])
+                    b.replace_item(state.vfs_type, mv_dst, "")
+                    b.replace_item(state.vfs_parent, mv_dst, 0)
+                    b.replace_item(state.vfs_name, mv_dst, "")
+                    b.replace_item(state.vfs_data, mv_dst, "")
+                    b.replace_item(state.vfs_meta, mv_dst, "")
+                    b.replace_item(state.vfs_parent, mv_src, mv_par)
+                    b.replace_item(state.vfs_name, mv_src, mv_leaf)
+                    b.set_vars([(state.vfs_res_id, mv_src), (state.vfs_res_err, VFS_OK)])
+                    b.stop_this_script()
+
+        with b.if_(
+            (state.vfs_res_parent <= 0)
+            .or_(state.vfs_res_leaf.eq(""))
+            .or_(state.vfs_res_leaf.eq("."))
+            .or_(state.vfs_res_leaf.eq(".."))
+        ):
+            with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+            b.stop_this_script()
+
+        b.set_vars([(mv_par, state.vfs_res_parent), (mv_leaf, state.vfs_res_leaf)])
+        with b.if_(mv_src_type.eq("d")):
+            b.set_var(rm_tmp, mv_par)
+            with b.repeat_until(rm_tmp <= 0):
+                with b.if_(rm_tmp.eq(mv_src)):
+                    b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+                    b.stop_this_script()
+                b.set_var(rm_tmp, state.vfs_parent[rm_tmp])
+        b.replace_item(state.vfs_parent, mv_src, mv_par)
+        b.replace_item(state.vfs_name, mv_src, mv_leaf)
+        b.set_vars([(state.vfs_res_id, mv_src), (state.vfs_res_err, VFS_OK)])
+
+    # 14. cp (copy file to path or into directory)
+    with b.def_proc("vfs_cp", ["src_path", "dst_path", "cwd_id"], warp=True) as (cp_proc, args):
+        src_p, dst_p, cwd_id = args
+        b.call(resolve_proc, src_p, cwd_id)
+        with b.if_(state.vfs_res_err.ne(VFS_OK)):
+            b.stop_this_script()
+        with b.if_(state.vfs_type[state.vfs_res_id].ne("f")):
+            b.set_var(state.vfs_res_err, VFS_ERR_IS_DIR)
+            b.stop_this_script()
+
+        b.set_vars(
+            [
+                (cp_src, state.vfs_res_id),
+                (cp_name, state.vfs_name[state.vfs_res_id]),
+                (cp_data, state.vfs_data[state.vfs_res_id]),
+                (cp_meta, state.vfs_meta[state.vfs_res_id]),
+            ]
+        )
+
+        b.call(resolve_proc, dst_p, cwd_id)
+        with b.if_(state.vfs_res_err.eq(VFS_OK)):
+            b.set_var(cp_dst, state.vfs_res_id)
+            with b.if_(cp_dst.eq(cp_src)):
+                b.set_vars([(state.vfs_res_id, cp_src), (state.vfs_res_err, VFS_OK)])
+                b.stop_this_script()
+            with b.if_else(state.vfs_type[cp_dst].eq("f")) as (cp_to_f, cp_to_d):
+                with cp_to_f:
+                    b.replace_item(state.vfs_data, cp_dst, cp_data)
+                    b.replace_item(state.vfs_meta, cp_dst, cp_meta)
+                    b.set_vars([(state.vfs_res_id, cp_dst), (state.vfs_res_err, VFS_OK)])
+                    b.stop_this_script()
+                with cp_to_d:
+                    b.call(find_child_proc, cp_dst, cp_name)
+                    with b.if_else(vf_id > 0) as (cp_hit, cp_miss):
+                        with cp_hit:
+                            with b.if_(state.vfs_type[vf_id].eq("d")):
+                                b.set_var(state.vfs_res_err, VFS_ERR_IS_DIR)
+                                b.stop_this_script()
+                            b.replace_item(state.vfs_data, vf_id, cp_data)
+                            b.replace_item(state.vfs_meta, vf_id, cp_meta)
+                            b.set_vars([(state.vfs_res_id, vf_id), (state.vfs_res_err, VFS_OK)])
+                            b.stop_this_script()
+                        with cp_miss:
+                            b.call(alloc_proc, "f", cp_dst, cp_name, cp_data, cp_meta)
+                            b.set_vars([(state.vfs_res_id, va_id), (state.vfs_res_err, VFS_OK)])
+                            b.stop_this_script()
+
+        with b.if_(
+            (state.vfs_res_parent <= 0)
+            .or_(state.vfs_res_leaf.eq(""))
+            .or_(state.vfs_res_leaf.eq("."))
+            .or_(state.vfs_res_leaf.eq(".."))
+        ):
+            with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+            b.stop_this_script()
+
+        b.call(alloc_proc, "f", state.vfs_res_parent, state.vfs_res_leaf, cp_data, cp_meta)
+        b.set_vars([(state.vfs_res_id, va_id), (state.vfs_res_err, VFS_OK)])
+
     # Syscall dispatcher (flat early-exit)
     with b.def_proc("vfs_dispatch", [], warp=True) as (dispatch_proc, _):
         with b.if_(state.vfs_req_op.eq(VFS_OP_RESOLVE)):
@@ -701,6 +919,12 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             b.stop_this_script()
         with b.if_(state.vfs_req_op.eq(VFS_OP_STAT)):
             b.call(stat_proc)
+            b.stop_this_script()
+        with b.if_(state.vfs_req_op.eq(VFS_OP_MV)):
+            b.call(mv_proc, state.vfs_req_path, state.vfs_req_data, state.vfs_req_id)
+            b.stop_this_script()
+        with b.if_(state.vfs_req_op.eq(VFS_OP_CP)):
+            b.call(cp_proc, state.vfs_req_path, state.vfs_req_data, state.vfs_req_id)
             b.stop_this_script()
         with b.if_(state.vfs_req_op.eq(VFS_OP_INIT)):
             b.call(init_proc)

@@ -69,6 +69,12 @@ class RefPenScriptVM:
         self.prints: list[str] = []
         self.tris: list[tuple[Any, ...]] = []
         self.vfs: dict[str, str] = {}
+        self.vfs_dirs: set[str] = {"/"}
+        self.clipboard: str = ""
+        self.win_titles: list[str] = []
+        self.closed: bool = False
+        self.exports: list[tuple[str, str]] = []
+        self.spawns: list[str] = []
         self.kdown_set: set[str] = set()
         self.steps = 0
         self.max_steps = 250000
@@ -214,6 +220,21 @@ class RefPenScriptVM:
 
         for idx, name in cfix:
             self.code[idx] = ("CALL", self.subs[name])
+
+    def _norm_path(self, p: str) -> str:
+        cwd = str(self.vars.get("cwd", "/"))
+        if not p.startswith("/"):
+            p = f"{cwd.rstrip('/')}/{p}"
+        parts: list[str] = []
+        for seg in p.split("/"):
+            if not seg or seg == ".":
+                continue
+            if seg == "..":
+                if parts:
+                    parts.pop()
+            else:
+                parts.append(seg)
+        return "/" + "/".join(parts)
 
     def _ev(self, arg: tuple[str, Any]) -> Any:
         m, v = arg
@@ -370,17 +391,155 @@ class RefPenScriptVM:
                 else:
                     del self.arr[n:]
             elif op == "VFS_WRITE":
-                p, d = str(self._ev(ins[1])), str(self._ev(ins[2]))
-                self.vfs[p] = d
+                p, d = self._norm_path(str(self._ev(ins[1]))), str(self._ev(ins[2]))
+                mode = int(self._ev(ins[3])) if len(ins) >= 4 else 0
+                if mode == 2 and p in self.vfs:
+                    self.vfs[p] = self.vfs[p] + d
+                elif mode == 1 and p in self.vfs and self.vfs[p] != "":
+                    self.vfs[p] = self.vfs[p] + "\n" + d
+                else:
+                    self.vfs[p] = d
+                self.vars["err"] = 0
+            elif op == "VFS_APPEND":
+                p, d = self._norm_path(str(self._ev(ins[1]))), str(self._ev(ins[2]))
+                self.vfs[p] = (self.vfs[p] + d) if p in self.vfs else d
                 self.vars["err"] = 0
             elif op == "VFS_READ":
-                p = str(self._ev(ins[1]))
+                p = self._norm_path(str(self._ev(ins[1])))
                 if p in self.vfs:
                     self.vars[ins[2][1]] = self.vfs[p]
                     self.vars["err"] = 0
                 else:
                     self.vars["err"] = 1
-            elif op in ("CLEAR", "RECT", "BOX", "LINE", "CIRCLE", "RING", "TEXT", "WIN_TITLE", "REDRAW"):
+            elif op == "VFS_MKDIR":
+                p = self._norm_path(str(self._ev(ins[1])))
+                if p in self.vfs_dirs or p in self.vfs:
+                    self.vars["err"] = 3
+                else:
+                    cur = ""
+                    for seg in [s for s in p.split("/") if s]:
+                        cur += "/" + seg
+                        self.vfs_dirs.add(cur)
+                    self.vars["err"] = 0
+            elif op == "VFS_RM":
+                p = self._norm_path(str(self._ev(ins[1])))
+                if p == "/":
+                    self.vars["err"] = 5
+                elif p in self.vfs:
+                    del self.vfs[p]
+                    self.vars["err"] = 0
+                elif p in self.vfs_dirs:
+                    pref = p + "/"
+                    for fp in [k for k in self.vfs if k.startswith(pref)]:
+                        del self.vfs[fp]
+                    for dp in [k for k in self.vfs_dirs if k == p or k.startswith(pref)]:
+                        self.vfs_dirs.discard(dp)
+                    self.vars["err"] = 0
+                else:
+                    self.vars["err"] = 1
+            elif op == "VFS_MV":
+                sp = self._norm_path(str(self._ev(ins[1])))
+                dp = self._norm_path(str(self._ev(ins[2])))
+                if sp in self.vfs:
+                    if dp in self.vfs_dirs:
+                        dp = dp.rstrip("/") + "/" + sp.rsplit("/", 1)[-1]
+                    self.vfs[dp] = self.vfs.pop(sp)
+                    self.vars["err"] = 0
+                elif sp in self.vfs_dirs:
+                    if dp in self.vfs_dirs:
+                        dp = dp.rstrip("/") + "/" + sp.rsplit("/", 1)[-1]
+                    pref = sp + "/"
+                    for fp in [k for k in list(self.vfs.keys()) if k.startswith(pref)]:
+                        self.vfs[dp + fp[len(sp) :]] = self.vfs.pop(fp)
+                    for sub_d in [k for k in list(self.vfs_dirs) if k == sp or k.startswith(pref)]:
+                        self.vfs_dirs.discard(sub_d)
+                        self.vfs_dirs.add(dp + sub_d[len(sp) :])
+                    self.vars["err"] = 0
+                else:
+                    self.vars["err"] = 1
+            elif op == "VFS_CP":
+                sp = self._norm_path(str(self._ev(ins[1])))
+                dp = self._norm_path(str(self._ev(ins[2])))
+                if sp in self.vfs:
+                    if dp in self.vfs_dirs:
+                        dp = dp.rstrip("/") + "/" + sp.rsplit("/", 1)[-1]
+                    self.vfs[dp] = self.vfs[sp]
+                    self.vars["err"] = 0
+                else:
+                    self.vars["err"] = 1
+            elif op == "VFS_LS":
+                dp = self._norm_path(str(self._ev(ins[1])))
+                if dp not in self.vfs_dirs:
+                    self.vars[ins[2][1]] = ""
+                    self.vars["err"] = 2
+                else:
+                    pref = "/" if dp == "/" else dp + "/"
+                    dirs_out: list[str] = []
+                    files_out: list[str] = []
+                    for d in sorted(self.vfs_dirs):
+                        if d != dp and d.startswith(pref) and "/" not in d[len(pref) :]:
+                            dirs_out.append(d[len(pref) :] + "/")
+                    for f in sorted(self.vfs):
+                        if f.startswith(pref) and "/" not in f[len(pref) :]:
+                            files_out.append(f[len(pref) :])
+                    self.vars[ins[2][1]] = "\n".join(dirs_out + files_out)
+                    self.vars["err"] = 0
+            elif op == "VFS_STAT":
+                if len(ins) >= 3:
+                    p = self._norm_path(str(self._ev(ins[1])))
+                    if p in self.vfs_dirs:
+                        self.vars[ins[2][1]] = "dir"
+                        self.vars["res"] = 0
+                        self.vars["err"] = 0
+                    elif p in self.vfs:
+                        self.vars[ins[2][1]] = "file"
+                        self.vars["res"] = len(self.vfs[p])
+                        self.vars["err"] = 0
+                    else:
+                        self.vars[ins[2][1]] = "none"
+                        self.vars["res"] = 0
+                        self.vars["err"] = 1
+                else:
+                    self.vars["vfs_dirs"] = len(self.vfs_dirs)
+                    self.vars["vfs_files"] = len(self.vfs)
+                    self.vars["vfs_bytes"] = sum(len(v) for v in self.vfs.values())
+                    self.vars["err"] = 0
+            elif op == "STR_LEN":
+                self.vars[ins[2][1]] = len(str(self._ev(ins[1])))
+            elif op == "STR_SUB":
+                s = str(self._ev(ins[1]))
+                st = max(0, math.floor(float(self._ev(ins[2]))))
+                ln = math.floor(float(self._ev(ins[3])))
+                self.vars[ins[4][1]] = "" if ln <= 0 or st >= len(s) else s[st : st + ln]
+            elif op == "STR_FIND":
+                s = str(self._ev(ins[1]))
+                sub = str(self._ev(ins[2]))
+                st = max(0, math.floor(float(self._ev(ins[3]))))
+                if sub == "":
+                    self.vars[ins[4][1]] = st if st <= len(s) else -1
+                else:
+                    self.vars[ins[4][1]] = s.lower().find(sub.lower(), st)
+            elif op == "RGB":
+                r_c = max(0, min(255, math.floor(float(self._ev(ins[1])))))
+                g_c = max(0, min(255, math.floor(float(self._ev(ins[2])))))
+                b_c = max(0, min(255, math.floor(float(self._ev(ins[3])))))
+                self.vars[ins[4][1]] = f"#{r_c:02x}{g_c:02x}{b_c:02x}"
+            elif op == "CLIP_SET":
+                self.clipboard = str(self._ev(ins[1]))
+            elif op == "CLIP_GET":
+                self.vars[ins[1][1]] = self.clipboard
+            elif op == "SYS_EXPORT":
+                self.exports.append((str(self._ev(ins[1])), str(self._ev(ins[2]))))
+                self.vars["err"] = 0
+            elif op == "SYS_SPAWN":
+                self.spawns.append(str(self._ev(ins[1])))
+                self.vars["err"] = 0
+            elif op == "WIN_TITLE":
+                self.win_titles.append(str(self._ev(ins[1])))
+            elif op == "WIN_CLOSE":
+                self.closed = True
+                break
+            elif op in ("CLEAR", "RECT", "BOX", "LINE", "CIRCLE", "RING", "TEXT", "REDRAW"):
                 pass
             else:
                 raise ValueError(f"Unhandled op: {op}")
@@ -500,11 +659,69 @@ for i in range(3):
             ("def f(n):\n    return f(n - 1)\n", 2),
             ("def a():\n    return b()\ndef b():\n    return a()\n", 4),
             ("xs = [i for i in range(5)]\n", 1),
+            ("def g(x):\n    return len(x)\n", 2),
+            ("def g(x):\n    return x[1:3]\n", 2),
+            ("def g(x):\n    return x[0]\n", 2),
+            ("s = 'abc'\ns[0] = 'x'\n", 2),
+            ("a = [1, 2, 3]\nb = a[0:2]\n", 2),
         ]
         for code, expected_line in bad_cases:
             with self.assertRaises(CompileError) as ctx:
                 compile_source(code, filename="bad.py")
             self.assertEqual(ctx.exception.line, expected_line, f"Failed for: {code!r}")
+
+    def test_vfs_strings_rgb_clip_win_and_ipc_syscalls(self) -> None:
+        src = """
+from penos import sys, vfs, gfx, win, clip, rgb
+
+def sub_slice(s: str, a: int, b: int) -> str:
+    return s[a:b]
+
+vfs.mkdir("/home/user/proj/sub")
+vfs.write("/home/user/proj/a.txt", "hello")
+vfs.append("/home/user/proj/a.txt", " world")
+vfs.cp("/home/user/proj/a.txt", "/home/user/proj/b.txt")
+vfs.mv("/home/user/proj/b.txt", "/home/user/proj/sub/c.txt")
+
+listing = vfs.ls("/home/user/proj")
+st_f = vfs.stat("/home/user/proj/sub/c.txt")
+sz_f = vfs.size("/home/user/proj/sub/c.txt")
+ex_d = vfs.isdir("/home/user/proj/sub")
+ex_m = vfs.exists("/home/user/proj/missing.txt")
+txt = vfs.read("/home/user/proj/sub/c.txt")
+vfs.rm("/home/user/proj/sub")
+ex_after_rm = vfs.exists("/home/user/proj/sub/c.txt")
+
+s = "alpha,beta,gamma"
+n_len = len(s)
+c0 = s[0]
+clast = s[-1]
+p1 = s.find(",")
+p2 = s.find(",", p1 + 1)
+part = sub_slice(s, p1 + 1, p2)
+pref = s[:5]
+suff = s[11:]
+neg_s = s[:-6]
+
+col1 = gfx.rgb(300, -5, 16)
+col2 = rgb(88, 166, 255)
+clip.set(part)
+got_clip = clip.get()
+win.title("VectorEdit")
+sys.export("out.txt", txt)
+sys.spawn("/bin/paint.ps")
+sys.print(f"{n_len}|{c0}{clast}|{part}|{pref}|{suff}|{neg_s}|{col1}|{col2}|{got_clip}|{st_f}:{sz_f}:{ex_d}:{ex_m}:{ex_after_rm}")
+"""
+        vm = self._run_py(src)
+        self.assertEqual(
+            vm.prints,
+            ["16|aa|beta|alpha|gamma|alpha,beta|#ff0010|#58a6ff|beta|file:11:1:0:0"],
+        )
+        self.assertEqual(vm.win_titles, ["VectorEdit"])
+        self.assertEqual(vm.exports, [("out.txt", "hello world")])
+        self.assertEqual(vm.spawns, ["/bin/paint.ps"])
+        # Zero VM_ARR heap growth from vfs.ls / string ops!
+        self.assertEqual(len(vm.arr), 0)
 
     def test_demo_apps_compile_and_execute_cleanly(self) -> None:
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -1,4 +1,4 @@
-"""Automated tests for PenOS Stage 5 (v0.5.1): multitasking Runtime v2, extended TurboWarp limits, syscalls, apps."""
+"""Automated tests for PenOS Stage 5 (v0.5.2): multitasking Runtime v2, VFS/app API, EXPORT_BUF."""
 from __future__ import annotations
 
 import os
@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.5.1")
+        self.assertEqual(OS_VERSION, "0.5.2")
         self.assertEqual(VM_MAX_STEPS_GUI, 250000)
         self.assertEqual(VM_MAX_STEPS_CLI, 500000)
         self.assertEqual(VM_CODE_STRIDE, 32768)
@@ -39,6 +39,19 @@ class Stage5Tests(unittest.TestCase):
             stage_lists = {l[0] for l in proj_dict["targets"][0]["lists"].values()}
             self.assertIn("PROC_ACTIVE", stage_lists)
             self.assertIn("PROC_DIRTY", stage_lists)
+            self.assertIn("EXPORT_BUF", stage_lists)
+            self.assertIn("VM_SPAWN_Q", stage_lists)
+
+            stage_vars = {v[0] for v in proj_dict["targets"][0]["variables"].values()}
+            self.assertIn("os_clipboard", stage_vars)
+            self.assertIn("exp_active", stage_vars)
+
+            list_monitors = [
+                m for m in proj_dict.get("monitors", [])
+                if m.get("mode") == "list" and m.get("params", {}).get("LIST") == "EXPORT_BUF"
+            ]
+            self.assertEqual(len(list_monitors), 1)
+            self.assertFalse(list_monitors[0]["visible"])
 
             rt = next(t for t in proj_dict["targets"] if t["name"] == "Runtime")
             rt_lists = {l[0] for l in rt["lists"].values()}
@@ -71,6 +84,19 @@ class Stage5Tests(unittest.TestCase):
             vfs_text = str(vfs["blocks"])
             self.assertIn("cube3d.ps", vfs_text)
             self.assertIn("paint.ps", vfs_text)
+
+            # Shell uses data_showlist/data_hidelist for EXPORT_BUF
+            sh = next(t for t in proj_dict["targets"] if t["name"] == "Shell")
+            sh_ops = {blk.get("opcode") for blk in sh["blocks"].values()}
+            self.assertIn("data_showlist", sh_ops)
+            self.assertIn("data_hidelist", sh_ops)
+
+            # cube3d.py back-face culling sign fix
+            cube_path = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "apps", "cube3d.py"
+            )
+            with open(cube_path, "r", encoding="utf-8") as fh:
+                self.assertIn("if cross > 0:", fh.read())
 
 
 if __name__ == "__main__":

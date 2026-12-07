@@ -883,6 +883,20 @@ class BlockBuilder:
         self.target.blocks[bid]["inputs"]["ITEM"] = self._encode_str(item, bid)
         return self._cur().append(bid)
 
+    def show_list(self, lst: ListRef) -> str:
+        bid = self._add_block(
+            "data_showlist",
+            fields={"LIST": [lst.name, lst.lid]},
+        )
+        return self._cur().append(bid)
+
+    def hide_list(self, lst: ListRef) -> str:
+        bid = self._add_block(
+            "data_hidelist",
+            fields={"LIST": [lst.name, lst.lid]},
+        )
+        return self._cur().append(bid)
+
     def broadcast(self, msg_name: str) -> str:
         bc_id = self.project.stage.ensure_broadcast(msg_name)
         bid = self._add_block(

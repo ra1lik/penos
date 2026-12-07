@@ -1,6 +1,6 @@
 # PenPy Specification (`tools/py2ps.py`)
 
-PenPy is a strictly-checked Python subset compiled ahead-of-time to PenScript (`.ps`) for **PenOS v0.5.1+**.
+PenPy is a strictly-checked Python subset compiled ahead-of-time to PenScript (`.ps`) for **PenOS v0.5.2+**.
 
 ```bash
 python tools/py2ps.py my_app.py -o my_app.ps
@@ -30,37 +30,45 @@ Each running PenOS process has an isolated segment in the VM:
 - **Expressions**: nested `+`, `-`, `*`, `/`, `//`, `%`, `**`, `==`, `!=`, `<`, `<=`, `>`, `>=` (including chained `0 <= x < w`), `in` (substring), short-circuit `and`/`or`/`not`, ternary `a if c else b`, f-strings (`f"FPS:{sys.fps:.0f}"`), string `+` concatenation.
 - **Control Flow**: `if / elif / else`, `while`, `for i in range(...)`, `for x in lst`, `break`, `continue`, `pass`.
 - **Functions (`def`)**: positional params, default args, `return`, `global`, isolated locals. **Recursion (direct or mutual) is forbidden** and rejected at compile time.
+- **Strings & Strict Typing (`str` vs `list`)**:
+  - Supported on `str`: `len(s)`, indexing `s[i]` (0-based, incl. negative `s[-1]`), slicing `s[a:b]` (0-based, negative/omitted bounds supported, `step` forbidden), `s.find(sub)` / `s.find(sub, start)` -> index or `-1`, `sub in s`, `+` concatenation, f-strings.
+  - **Strict Type Rule**: Because `len(x)` and `x[i]` dispatch to either `str_len`/`str_sub` (for `str`) or `VM_ARR` (for `list`), the compiler strictly tracks `str` and `list` types from literals, annotations (`s: str`, `items: list[str]`, `def f(x: str) -> str:`), and syscalls (`vfs.read`, `vfs.ls`, `vfs.stat(path)`, `clip.get`, `gfx.rgb`/`rgb`, `s[a:b]`, `s[i]`). If the type of `x` in `len(x)`, `x[i]`, or `x[a:b]` is unknown/ambiguous, compilation **fails with a line-numbered `CompileError`** rather than generating broken `VM_ARR` access.
+  - **Scratch Case-Insensitivity Note**: Scratch's `=` and `contains` compare ASCII letters case-insensitively (`"A" == "a"`), while digits, whitespace, `\n`, and punctuation (`,`, `;`, `/`, `#`, `=`) are compared exact-byte.
 - **Lists**: `a = []`, `b = [1, 2, 3]`, `grid = [0] * 384`, `len(a)`, `a[i]` (incl. `a[-1]`), `a[i] = v`, `a.append(v)`, `a.pop()`, `a.clear()`, `for x in a:`.
 - **Classes**: `class Foo:` with `__init__(self, ...)`, fields `self.x`, methods `self.update(dt)`, storing instances in variables and lists (`items.append(Foo(...))`). Add type annotations (`e: Foo`, `items: list[Foo]`) if two classes share a field/method name.
 - **Tuples**: unpacking `x, y = 10, 20` and swaps `a, b = b, a`.
 
 ### Forbidden Constructs (rejected with line number)
 - External imports (only `penos` and `math` are allowed)
-- `try / except / finally`, `with`, `lambda`, `yield`, comprehensions, `dict`, `set`, slicing (`a[1:3]`)
+- `try / except / finally`, `with`, `lambda`, `yield`, comprehensions, `dict`, `set`, list slicing (`lst[1:3]`), stepped slicing (`s[::2]`)
 - `*args`, `**kwargs`, keyword arguments, class inheritance, decorators, recursion
 
 ---
 
-## 3. PenOS API (`from penos import app, gfx, inp, sys, vfs, ...`)
+## 3. PenOS API (`from penos import app, win, clip, gfx, inp, sys, vfs, ...`)
 
-- **App lifecycle**:
+- **App & Window lifecycle**:
   - `app.window("Title", w, h)` — marks script as GUI app
   - `def init():`, `def tick():`, `def draw():` — lifecycle hooks
-  - `app.set_title(s)`, `app.close()`, `app.redraw()`
+  - `win.title(s)` / `app.set_title(s)`, `win.close()` / `app.close()`, `app.redraw()`
 - **Graphics (window-relative, clip-safe)**:
   - `gfx.clear(col)`, `gfx.rect(x, y, w, h, col)`, `gfx.box(x, y, w, h, thick, col)`
   - `gfx.line(x0, y0, x1, y1, thick, col)`, `gfx.circle(cx, cy, r, col)`, `gfx.ring(cx, cy, r, thick, col)`
   - `gfx.text(x, y, size, col, text, mono=1)`
   - `gfx.tri(x0, y0, x1, y1, x2, y2, col)`
-- **Input**:
+  - `gfx.rgb(r, g, b)` / `rgb(r, g, b)` — clamps `0..255` and returns `"#rrggbb"` hex string
+- **Input & Clipboard**:
   - `inp.kdown(key)` — `1` while key is held (focus-gated in GUI); supports `"w"`, `"space"`, `"up"`/`"down"`/`"left"`/`"right"`, etc.
   - `inp.mx`, `inp.my`, `inp.mdown`, `inp.mclick`, `inp.mrelease`, `inp.mshift`, `inp.key`, `inp.shift`
+  - `clip.set(text)`, `clip.get()` — system-wide Stage clipboard shared across all processes
 - **System & VFS**:
   - `sys.dt`, `sys.time`, `sys.fps`, `sys.w`, `sys.h`, `sys.focused`, `sys.env`, `sys.cwd`, `sys.err`, `sys.res`, `sys.argc`, `sys.arg1..4`
-  - `sys.print(msg, col=0xD8E0E8)`, `sys.exec(cmd)`, `sys.heap_used()`
-  - `vfs.read(path)`, `vfs.write(path, data, append=0)`, `vfs.list(path)`, `vfs.mkdir(path)`, `vfs.rm(path)`, `vfs.stat()`
+  - `sys.print(msg, col=0xD8E0E8)`, `sys.exec(cmd)`, `sys.heap_used()`, `sys.export(title, content)`, `sys.spawn(path)`
+  - `vfs.read(path)`, `vfs.write(path, data, append=0)`, `vfs.append(path, data)`, `vfs.ls(path=".")` (`\n`-separated, dirs end with `/`)
+  - `vfs.mkdir(path)` (nested paths supported), `vfs.rm(path)` (recursive), `vfs.mv(src, dst)`, `vfs.cp(src, dst)`
+  - `vfs.stat(path)` -> `"file"` / `"dir"` / `"none"` (size in `sys.res`), `vfs.exists(path)`, `vfs.isdir(path)`, `vfs.size(path)`, `vfs.stat()` (global stats)
 - **Math (TRIANGLES & TRIG ARE IN DEGREES)**:
-  - `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sqrt`, `floor`, `ceil`, `round`, `abs`, `min`, `max`, `rand(a, b)`, `randint(a, b)`, `rgb(r, g, b)`
+  - `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sqrt`, `floor`, `ceil`, `round`, `abs`, `min`, `max`, `rand(a, b)`, `randint(a, b)`
 
 ---
 

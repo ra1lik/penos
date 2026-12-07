@@ -115,12 +115,19 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.paste_pending, 0),
                 (state.paste_target, ""),
                 (state.sh_ext_cmd, ""),
+                (state.os_clipboard, ""),
+                (state.exp_active, 0),
+                (state.exp_title, ""),
+                (state.exp_data, ""),
             ]
         )
         b.call(dl_clear_proc)
         b.delete_all(state.kb_evt_type)
         b.delete_all(state.kb_evt_val)
         b.delete_all(state.vm_args)
+        b.delete_all(state.export_buf)
+        b.hide_list(state.export_buf)
+        b.delete_all(state.vm_spawn_q)
         b.delete_all(state.win_id)
         b.delete_all(state.win_app)
         b.delete_all(state.win_title)

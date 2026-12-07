@@ -30,6 +30,8 @@ from ..config import (
     VM_OP_CALL,
     VM_OP_CIRCLE,
     VM_OP_CLEAR,
+    VM_OP_CLIP_GET,
+    VM_OP_CLIP_SET,
     VM_OP_EXEC,
     VM_OP_HALT,
     VM_OP_JMP,
@@ -40,13 +42,21 @@ from ..config import (
     VM_OP_RECT,
     VM_OP_REDRAW,
     VM_OP_RET,
+    VM_OP_RGB,
     VM_OP_RING,
     VM_OP_SET,
+    VM_OP_STR_FIND,
+    VM_OP_STR_SUB,
+    VM_OP_SYS_EXPORT,
+    VM_OP_SYS_SPAWN,
     VM_OP_TEXT,
     VM_OP_TRI,
     VM_OP_UNOP,
+    VM_OP_VFS_CP,
     VM_OP_VFS_LIST,
+    VM_OP_VFS_LS,
     VM_OP_VFS_MKDIR,
+    VM_OP_VFS_MV,
     VM_OP_VFS_READ,
     VM_OP_VFS_RM,
     VM_OP_VFS_STAT,
@@ -554,9 +564,31 @@ def build_compiler_procs(
             _compile_arg(4, oc_m, oc_v)
             b.call(emit_proc, VM_OP_VFS_WRITE)
             b.stop_this_script()
+        with b.if_((vc_kw.eq("vfs_append")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            _compile_arg(3, ob_m, ob_v)
+            b.set_vars([(oc_m, "l"), (oc_v, 2)])
+            b.call(emit_proc, VM_OP_VFS_WRITE)
+            b.stop_this_script()
         with b.if_(vc_kw.eq("vfs_list")):
             _compile_arg(2, oa_m, oa_v)
             b.call(emit_proc, VM_OP_VFS_LIST)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("vfs_ls")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(res_var_proc, vc_toks[3])
+            b.set_vars([(ob_m, "v"), (ob_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_VFS_LS)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("vfs_mv")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            _compile_arg(3, ob_m, ob_v)
+            b.call(emit_proc, VM_OP_VFS_MV)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("vfs_cp")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            _compile_arg(3, ob_m, ob_v)
+            b.call(emit_proc, VM_OP_VFS_CP)
             b.stop_this_script()
         with b.if_(vc_kw.eq("vfs_mkdir")):
             _compile_arg(2, oa_m, oa_v)
@@ -567,7 +599,63 @@ def build_compiler_procs(
             b.call(emit_proc, VM_OP_VFS_RM)
             b.stop_this_script()
         with b.if_(vc_kw.eq("vfs_stat")):
+            with b.if_(vc_ntok >= 3):
+                _compile_arg(2, oa_m, oa_v)
+                b.call(res_var_proc, vc_toks[3])
+                b.set_vars([(ob_m, "v"), (ob_v, vc_res_slot)])
             b.call(emit_proc, VM_OP_VFS_STAT)
+            b.stop_this_script()
+
+        # String & Color syscalls
+        with b.if_((vc_kw.eq("str_len")).and_(vc_ntok >= 3)):
+            b.call(res_var_proc, vc_toks[3])
+            b.set_vars([(oa_m, "v"), (oa_v, vc_res_slot), (ob_m, "l"), (ob_v, "len")])
+            _compile_arg(2, oc_m, oc_v)
+            b.call(emit_proc, VM_OP_UNOP)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("str_sub")).and_(vc_ntok >= 5)):
+            _compile_arg(2, oa_m, oa_v)
+            _compile_arg(3, ob_m, ob_v)
+            _compile_arg(4, oc_m, oc_v)
+            b.call(res_var_proc, vc_toks[5])
+            b.set_vars([(od_m, "v"), (od_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_STR_SUB)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("str_find")).and_(vc_ntok >= 5)):
+            _compile_arg(2, oa_m, oa_v)
+            _compile_arg(3, ob_m, ob_v)
+            _compile_arg(4, oc_m, oc_v)
+            b.call(res_var_proc, vc_toks[5])
+            b.set_vars([(od_m, "v"), (od_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_STR_FIND)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("rgb")).and_(vc_ntok >= 5)):
+            _compile_arg(2, oa_m, oa_v)
+            _compile_arg(3, ob_m, ob_v)
+            _compile_arg(4, oc_m, oc_v)
+            b.call(res_var_proc, vc_toks[5])
+            b.set_vars([(od_m, "v"), (od_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_RGB)
+            b.stop_this_script()
+
+        # Clipboard, Export & Spawn syscalls
+        with b.if_((vc_kw.eq("clip_set")).and_(vc_ntok >= 2)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(emit_proc, VM_OP_CLIP_SET)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("clip_get")).and_(vc_ntok >= 2)):
+            b.call(res_var_proc, vc_toks[2])
+            b.set_vars([(oa_m, "v"), (oa_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_CLIP_GET)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("sys_export")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            _compile_arg(3, ob_m, ob_v)
+            b.call(emit_proc, VM_OP_SYS_EXPORT)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("sys_spawn")).and_(vc_ntok >= 2)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(emit_proc, VM_OP_SYS_SPAWN)
             b.stop_this_script()
 
         with b.if_(vc_kw.eq("print")):
