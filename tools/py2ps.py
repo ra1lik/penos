@@ -1,0 +1,1923 @@
+#!/usr/bin/env python3
+"""PenPy -> PenScript compiler (tools/py2ps.py).
+
+Compiles a clean, strictly-checked subset of Python (classes, multiple lists,
+functions, f-strings, control flow, nested expressions, PenOS syscalls) into
+flat PenScript (.ps) bytecode source for PenOS Runtime v2.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import os
+import sys
+from dataclasses import dataclass, field
+from typing import Any
+
+
+SYS_VAR_NAMES = frozenset(
+    {
+        "dt",
+        "time",
+        "fps",
+        "w",
+        "h",
+        "focused",
+        "env",
+        "cwd",
+        "mx",
+        "my",
+        "mdown",
+        "mclick",
+        "mrelease",
+        "mshift",
+        "key",
+        "shift",
+        "argc",
+        "arg1",
+        "arg2",
+        "arg3",
+        "arg4",
+        "res",
+        "err",
+        "vfs_dirs",
+        "vfs_files",
+        "vfs_bytes",
+    }
+)
+
+CODE_STRIDE_LIMIT = 4096
+VAR_STRIDE_LIMIT = 1024
+
+
+class CompileError(Exception):
+    def __init__(self, message: str, line: int = 0, col: int = 0, filename: str = "<input>") -> None:
+        self.message = message
+        self.line = line
+        self.col = col
+        self.filename = filename
+        super().__init__(f"{filename}:{line}: error: {message}")
+
+
+@dataclass
+class FuncInfo:
+    name: str
+    params: list[str]
+    defaults: list[ast.expr | None]
+    node: ast.FunctionDef
+    mangled_name: str
+    owner_class: str | None = None
+    globals_declared: set[str] = field(default_factory=set)
+    locals_set: set[str] = field(default_factory=set)
+
+
+@dataclass
+class ClassInfo:
+    name: str
+    fields: dict[str, int] = field(default_factory=dict)
+    methods: dict[str, FuncInfo] = field(default_factory=dict)
+    node: ast.ClassDef | None = None
+
+
+@dataclass
+class LoopCtx:
+    brk_var: str | None
+    cnt_var: str | None
+    used_brk: bool = False
+    used_cnt: bool = False
+
+
+@dataclass
+class CompileStats:
+    lines: int
+    instructions: int
+    variables: int
+    lists_used: bool
+    classes: int
+    is_gui: bool
+    warnings: list[str] = field(default_factory=list)
+
+
+def ps_quote(s: str) -> str:
+    """Quote a string literal for PenScript vc_tok_line."""
+    out = s.replace('"', '\\"').replace("\n", "\\n")
+    return f'"{out}"'
+
+
+def _is_penos_import(node: ast.Import | ast.ImportFrom) -> bool:
+    if isinstance(node, ast.Import):
+        return all(alias.name in ("penos", "math") for alias in node.names)
+    return node.module in ("penos", "math", "typing", "__future__")
+
+
+def _extract_attr_chain(node: ast.AST) -> list[str] | None:
+    parts: list[str] = []
+    cur = node
+    while isinstance(cur, ast.Attribute):
+        parts.append(cur.attr)
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        parts.append(cur.id)
+        parts.reverse()
+        return parts
+    return None
+
+
+class PenPyCompiler:
+    def __init__(self, source: str, filename: str = "<input>") -> None:
+        self.source = source
+        self.filename = filename
+        self.lines: list[str] = []
+        self.app_header: str | None = None
+
+        self.classes: dict[str, ClassInfo] = {}
+        self.functions: dict[str, FuncInfo] = {}
+        self.top_stmts: list[ast.stmt] = []
+
+        self.var_types: dict[str, str] = {}       # var_name -> "int"|"float"|"str"|"list"|<ClassName>
+        self.list_elem_types: dict[str, str] = {} # list_var_name -> <ClassName>|"scalar"
+        self.used_vars: set[str] = set()
+
+        self.uses_lists = False
+        self.uses_vfs_list = False
+        self.uses_pow = False
+
+        self.tmp_depth = 0
+        self.max_tmp_depth = 0
+        self.label_counter = 0
+        self.cur_func: FuncInfo | None = None
+        self.loop_stack: list[LoopCtx] = []
+        self.indent_level = 0
+
+    def err(self, msg: str, node: ast.AST | None = None) -> CompileError:
+        line = getattr(node, "lineno", 0) or 0
+        col = getattr(node, "col_offset", 0) or 0
+        return CompileError(msg, line=line, col=col, filename=self.filename)
+
+    def emit(self, line: str) -> None:
+        pad = "  " * self.indent_level
+        self.lines.append(f"{pad}{line}")
+
+    def alloc_tmp(self) -> str:
+        if self.cur_func is not None:
+            name = f"_ft_{self.cur_func.mangled_name}_{self.tmp_depth}"
+        else:
+            name = f"_t{self.tmp_depth}"
+        self.tmp_depth += 1
+        if self.tmp_depth > self.max_tmp_depth:
+            self.max_tmp_depth = self.tmp_depth
+        self.used_vars.add(name)
+        return name
+
+    def free_tmp_to(self, saved_depth: int) -> None:
+        self.tmp_depth = saved_depth
+
+    def next_id(self) -> int:
+        self.label_counter += 1
+        return self.label_counter
+
+    def mangle_var(self, name: str, fn: FuncInfo | None = None) -> str:
+        fn = fn or self.cur_func
+        if fn is None:
+            self.used_vars.add(name)
+            return name
+        if name in fn.globals_declared:
+            self.used_vars.add(name)
+            return name
+        if name in fn.params or name in fn.locals_set:
+            m = f"_f_{fn.mangled_name}_{name}"
+            self.used_vars.add(m)
+            return m
+        self.used_vars.add(name)
+        return name
+
+    # ------------------------------------------------------------------
+    # Pass 1: AST validation, class & function collection, recursion check
+    # ------------------------------------------------------------------
+    def compile(self) -> tuple[str, CompileStats]:
+        try:
+            tree = ast.parse(self.source, filename=self.filename)
+        except SyntaxError as exc:
+            raise CompileError(exc.msg or "syntax error", line=exc.lineno or 0, filename=self.filename)
+
+        for stmt in tree.body:
+            if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+                if not _is_penos_import(stmt):
+                    raise self.err("only 'penos' and 'math' imports are supported", stmt)
+                continue
+            if isinstance(stmt, ast.ClassDef):
+                self._collect_class(stmt)
+            elif isinstance(stmt, ast.FunctionDef):
+                self._collect_func(stmt, owner_class=None)
+            elif isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                # Module docstring -> ignore
+                continue
+            else:
+                self._scan_app_window(stmt)
+                self.top_stmts.append(stmt)
+
+        # Scan function bodies for app.window, lists, recursion, unsupported nodes
+        for fn in list(self.functions.values()):
+            self._prescan_func(fn)
+        for cls in self.classes.values():
+            for m in cls.methods.values():
+                self._prescan_func(m)
+        for stmt in self.top_stmts:
+            self._validate_node(stmt, in_func=None)
+
+        self._check_recursion()
+
+        # Pass 2: Emit PenScript
+        # 1) Class methods & top-level functions
+        for cls in self.classes.values():
+            for m in cls.methods.values():
+                self._emit_func_sub(m)
+
+        for fn in self.functions.values():
+            if fn.name in ("init", "tick", "draw"):
+                continue
+            self._emit_func_sub(fn)
+
+        # 2) Lifecycle / top-level entry
+        is_gui = self.app_header is not None or any(
+            n in self.functions for n in ("tick", "draw")
+        )
+        if is_gui:
+            init_fn = self.functions.get("init")
+            if self.top_stmts or init_fn is not None:
+                self.emit("sub init")
+                self.indent_level += 1
+                self.cur_func = init_fn
+                for stmt in self.top_stmts:
+                    if not self._is_app_window_stmt(stmt):
+                        self._emit_stmt(stmt)
+                if init_fn is not None:
+                    for stmt in init_fn.node.body:
+                        self._emit_stmt(stmt)
+                self.cur_func = None
+                self.indent_level -= 1
+                self.emit("end")
+
+            for hook in ("tick", "draw"):
+                if hook in self.functions:
+                    self._emit_func_sub(self.functions[hook], sub_name_override=hook)
+        else:
+            if "init" in self.functions:
+                self._emit_func_sub(self.functions["init"])
+            for stmt in self.top_stmts:
+                self._emit_stmt(stmt)
+
+        # 3) Emit runtime prelude helpers if needed
+        if self.uses_lists:
+            self._emit_list_helpers()
+        if self.uses_vfs_list:
+            self._emit_vfs_list_helper()
+        if self.uses_pow:
+            self._emit_pow_helper()
+
+        header = [self.app_header] if self.app_header else []
+        full_lines = header + self.lines
+        ps_text = "\n".join(full_lines) + "\n"
+
+        instr_count = self._count_instructions(full_lines)
+        var_count = len(SYS_VAR_NAMES) + len(self.used_vars)
+        warnings: list[str] = []
+        if instr_count > CODE_STRIDE_LIMIT:
+            warnings.append(f"ERROR: instructions ({instr_count}) exceed VM_CODE_STRIDE ({CODE_STRIDE_LIMIT})")
+        elif instr_count > int(CODE_STRIDE_LIMIT * 0.8):
+            warnings.append(f"WARNING: instructions ({instr_count}/{CODE_STRIDE_LIMIT}) > 80% of code segment")
+        if var_count > VAR_STRIDE_LIMIT:
+            warnings.append(f"ERROR: variables ({var_count}) exceed VM_VAR_STRIDE ({VAR_STRIDE_LIMIT})")
+        elif var_count > int(VAR_STRIDE_LIMIT * 0.8):
+            warnings.append(f"WARNING: variables ({var_count}/{VAR_STRIDE_LIMIT}) > 80% of var segment")
+
+        stats = CompileStats(
+            lines=len(full_lines),
+            instructions=instr_count,
+            variables=var_count,
+            lists_used=self.uses_lists,
+            classes=len(self.classes),
+            is_gui=is_gui,
+            warnings=warnings,
+        )
+        return ps_text, stats
+
+    def _count_instructions(self, lines: list[str]) -> int:
+        cnt = 0
+        for ln in lines:
+            s = ln.strip()
+            if not s or s.startswith("#") or s.startswith("app "):
+                continue
+            if s == "end":
+                # 'while' and 'sub' emit 1 extra instruction at 'end'
+                cnt += 1
+                continue
+            cnt += 1
+        return cnt
+
+    def _collect_class(self, node: ast.ClassDef) -> None:
+        if node.bases or node.keywords or node.decorator_list:
+            raise self.err("class inheritance and decorators are not supported", node)
+        if node.name in self.classes:
+            raise self.err(f"duplicate class '{node.name}'", node)
+        cls = ClassInfo(name=node.name, node=node)
+        for item in node.body:
+            if isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant) and isinstance(item.value.value, str):
+                continue
+            if not isinstance(item, ast.FunctionDef):
+                raise self.err("only methods are supported inside class body", item)
+            if not item.args.args or item.args.args[0].arg != "self":
+                raise self.err("class methods must take 'self' as first parameter", item)
+            fn = self._make_func_info(item, owner_class=node.name)
+            cls.methods[item.name] = fn
+            self._collect_class_fields(cls, item)
+        self.classes[node.name] = cls
+
+    def _collect_class_fields(self, cls: ClassInfo, fn_node: ast.FunctionDef) -> None:
+        for sub in ast.walk(fn_node):
+            if isinstance(sub, ast.Attribute) and isinstance(sub.value, ast.Name) and sub.value.id == "self":
+                if sub.attr not in cls.fields:
+                    cls.fields[sub.attr] = len(cls.fields)
+
+    def _collect_func(self, node: ast.FunctionDef, owner_class: str | None) -> None:
+        if node.name in self.functions:
+            raise self.err(f"duplicate function '{node.name}'", node)
+        self.functions[node.name] = self._make_func_info(node, owner_class=owner_class)
+
+    def _make_func_info(self, node: ast.FunctionDef, owner_class: str | None) -> FuncInfo:
+        if node.decorator_list:
+            raise self.err("decorators are not supported", node)
+        if node.args.vararg or node.args.kwarg or node.args.kwonlyargs or node.args.posonlyargs:
+            raise self.err("*args, **kwargs, keyword-only and pos-only params are not supported", node)
+        params = [a.arg for a in node.args.args]
+        n_def = len(node.args.defaults)
+        defaults: list[ast.expr | None] = [None] * (len(params) - n_def) + list(node.args.defaults)
+        mangled = f"__m_{owner_class}_{node.name}" if owner_class else f"__fn_{node.name}"
+        if owner_class is None and node.name in ("init", "tick", "draw"):
+            mangled = node.name
+        fn = FuncInfo(
+            name=node.name,
+            params=params,
+            defaults=defaults,
+            node=node,
+            mangled_name=mangled,
+            owner_class=owner_class,
+        )
+        # Collect local variable assignments and annotations
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Global):
+                fn.globals_declared.update(sub.names)
+            elif isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store):
+                fn.locals_set.add(sub.id)
+            elif isinstance(sub, ast.AnnAssign) and isinstance(sub.target, ast.Name):
+                fn.locals_set.add(sub.target.id)
+        for a in node.args.args:
+            if a.annotation:
+                t = self._parse_type_ann(a.annotation)
+                if t:
+                    k = f"_f_{fn.mangled_name}_{a.arg}"
+                    self.var_types[k] = t
+        return fn
+
+    def _parse_type_ann(self, ann: ast.AST) -> str | None:
+        if isinstance(ann, ast.Name):
+            if ann.id in self.classes or ann.id in ("int", "float", "str", "list"):
+                return ann.id
+        if isinstance(ann, ast.Subscript) and isinstance(ann.value, ast.Name) and ann.value.id == "list":
+            return "list"
+        return None
+
+    def _prescan_func(self, fn: FuncInfo) -> None:
+        for stmt in fn.node.body:
+            self._scan_app_window(stmt)
+            self._validate_node(stmt, in_func=fn)
+
+    def _is_app_window_stmt(self, stmt: ast.stmt) -> bool:
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
+            chain = _extract_attr_chain(stmt.value.func)
+            return chain == ["app", "window"]
+        return False
+
+    def _scan_app_window(self, node: ast.AST) -> None:
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Call):
+                chain = _extract_attr_chain(sub.func)
+                if chain == ["app", "window"]:
+                    if len(sub.args) < 1 or not isinstance(sub.args[0], ast.Constant) or not isinstance(sub.args[0].value, str):
+                        raise self.err("app.window(title, w, h) requires constant string title", sub)
+                    title = sub.args[0].value
+                    w = 300
+                    h = 210
+                    if len(sub.args) >= 2:
+                        if not isinstance(sub.args[1], ast.Constant) or not isinstance(sub.args[1].value, (int, float)):
+                            raise self.err("app.window width must be constant int", sub)
+                        w = int(sub.args[1].value)
+                    if len(sub.args) >= 3:
+                        if not isinstance(sub.args[2], ast.Constant) or not isinstance(sub.args[2].value, (int, float)):
+                            raise self.err("app.window height must be constant int", sub)
+                        h = int(sub.args[2].value)
+                    self.app_header = f"app {ps_quote(title)} {w} {h}"
+
+    def _validate_node(self, node: ast.AST, in_func: FuncInfo | None) -> None:
+        for sub in ast.walk(node):
+            if isinstance(
+                sub,
+                (
+                    ast.Try,
+                    ast.With,
+                    ast.AsyncWith,
+                    ast.AsyncFor,
+                    ast.AsyncFunctionDef,
+                    ast.Lambda,
+                    ast.Yield,
+                    ast.YieldFrom,
+                    ast.ListComp,
+                    ast.SetComp,
+                    ast.DictComp,
+                    ast.GeneratorExp,
+                    ast.Dict,
+                    ast.Set,
+                    ast.Delete,
+                    ast.Raise,
+                    ast.Assert,
+                    ast.Nonlocal,
+                    ast.Await,
+                ),
+            ):
+                raise self.err(f"unsupported Python construct: {type(sub).__name__}", sub)
+            if isinstance(sub, (ast.Import, ast.ImportFrom)) and not _is_penos_import(sub):
+                raise self.err("imports inside functions are not supported", sub)
+            if isinstance(sub, ast.Slice):
+                raise self.err("list/string slicing is not supported", sub)
+            if isinstance(sub, (ast.List, ast.Subscript)):
+                self.uses_lists = True
+            if isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Pow):
+                self.uses_pow = True
+            if isinstance(sub, ast.Call):
+                chain = _extract_attr_chain(sub.func)
+                if chain == ["vfs", "list"]:
+                    self.uses_lists = True
+                    self.uses_vfs_list = True
+                if isinstance(sub.func, ast.Attribute) and sub.func.attr in ("append", "pop", "clear"):
+                    self.uses_lists = True
+                if isinstance(sub.func, ast.Name) and sub.func.id in self.classes:
+                    self.uses_lists = True
+            if isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Mult):
+                if isinstance(sub.left, ast.List) or isinstance(sub.right, ast.List):
+                    self.uses_lists = True
+
+    def _check_recursion(self) -> None:
+        all_funcs: dict[str, FuncInfo] = {}
+        for fn in self.functions.values():
+            all_funcs[fn.mangled_name] = fn
+        for cls in self.classes.values():
+            for m in cls.methods.values():
+                all_funcs[m.mangled_name] = m
+
+        edges: dict[str, list[tuple[str, ast.AST]]] = {k: [] for k in all_funcs}
+        for key, fn in all_funcs.items():
+            for sub in ast.walk(fn.node):
+                if isinstance(sub, ast.Call):
+                    if isinstance(sub.func, ast.Name):
+                        if sub.func.id in self.functions:
+                            edges[key].append((self.functions[sub.func.id].mangled_name, sub))
+                        elif sub.func.id in self.classes and "__init__" in self.classes[sub.func.id].methods:
+                            edges[key].append((self.classes[sub.func.id].methods["__init__"].mangled_name, sub))
+                    elif isinstance(sub.func, ast.Attribute):
+                        for cls in self.classes.values():
+                            if sub.func.attr in cls.methods:
+                                edges[key].append((cls.methods[sub.func.attr].mangled_name, sub))
+
+        state: dict[str, int] = {}  # 0=unvisited, 1=visiting, 2=done
+
+        def dfs(u: str) -> None:
+            state[u] = 1
+            for v, call_node in edges.get(u, []):
+                if state.get(v, 0) == 1:
+                    raise self.err(f"recursion is not supported ('{all_funcs[u].name}' -> '{all_funcs[v].name}')", call_node)
+                if state.get(v, 0) == 0:
+                    dfs(v)
+            state[u] = 2
+
+        for k in all_funcs:
+            if state.get(k, 0) == 0:
+                dfs(k)
+
+    # ------------------------------------------------------------------
+    # Type inference helpers
+    # ------------------------------------------------------------------
+    def _infer_type(self, node: ast.AST) -> str | None:
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, str):
+                return "str"
+            if isinstance(node.value, bool):
+                return "int"
+            if isinstance(node.value, int):
+                return "int"
+            if isinstance(node.value, float):
+                return "float"
+        if isinstance(node, ast.JoinedStr):
+            return "str"
+        if isinstance(node, ast.List):
+            return "list"
+        if isinstance(node, ast.Name):
+            if node.id == "self" and self.cur_func and self.cur_func.owner_class:
+                return self.cur_func.owner_class
+            if node.id in ("env", "cwd", "key", "arg1", "arg2", "arg3", "arg4"):
+                return "str"
+            m = self.mangle_var(node.id)
+            return self.var_types.get(m)
+        if isinstance(node, ast.Attribute):
+            chain = _extract_attr_chain(node)
+            if chain in (["sys", "env"], ["sys", "cwd"], ["inp", "key"], ["sys", "arg1"], ["sys", "arg2"], ["sys", "arg3"], ["sys", "arg4"]):
+                return "str"
+            return None
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            m = self.mangle_var(node.value.id)
+            et = self.list_elem_types.get(m)
+            if et and et != "scalar":
+                return et
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                if node.func.id in self.classes:
+                    return node.func.id
+                if node.func.id == "str":
+                    return "str"
+            chain = _extract_attr_chain(node.func)
+            if chain == ["vfs", "read"]:
+                return "str"
+            if chain == ["vfs", "list"]:
+                return "list"
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            if self._infer_type(node.left) == "str" or self._infer_type(node.right) == "str":
+                return "str"
+        return None
+
+    def _resolve_class_for_attr(self, obj_node: ast.AST, attr: str, for_method: bool = False) -> tuple[ClassInfo, int]:
+        t = self._infer_type(obj_node)
+        if t and t in self.classes:
+            cls = self.classes[t]
+            if for_method:
+                if attr not in cls.methods:
+                    raise self.err(f"class '{t}' has no method '{attr}'", obj_node)
+                return cls, 0
+            if attr not in cls.fields:
+                raise self.err(f"class '{t}' has no field '{attr}'", obj_node)
+            return cls, cls.fields[attr]
+
+        matches: list[ClassInfo] = []
+        for cls in self.classes.values():
+            if for_method and attr in cls.methods:
+                matches.append(cls)
+            elif not for_method and attr in cls.fields:
+                matches.append(cls)
+        if len(matches) == 1:
+            cls = matches[0]
+            return cls, (0 if for_method else cls.fields[attr])
+        if len(matches) > 1:
+            names = ", ".join(c.name for c in matches)
+            raise self.err(f"ambiguous {'.' + attr} across classes ({names}); add type annotation", obj_node)
+        raise self.err(f"unknown {'method' if for_method else 'field'} '{attr}'", obj_node)
+
+    # ------------------------------------------------------------------
+    # Emit helpers & statements
+    # ------------------------------------------------------------------
+    def _emit_func_sub(self, fn: FuncInfo, sub_name_override: str | None = None) -> None:
+        sname = sub_name_override or fn.mangled_name
+        self.emit(f"sub {sname}")
+        self.indent_level += 1
+        self.cur_func = fn
+        if fn.owner_class:
+            self.var_types[f"_f_{fn.mangled_name}_self"] = fn.owner_class
+        for stmt in fn.node.body:
+            self._emit_stmt(stmt)
+        self.cur_func = None
+        self.indent_level -= 1
+        self.emit("end")
+
+    def _emit_stmt(self, stmt: ast.stmt) -> None:
+        if isinstance(stmt, ast.Pass):
+            return
+        if isinstance(stmt, ast.Expr):
+            if self._is_app_window_stmt(stmt):
+                return
+            if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                return
+            if isinstance(stmt.value, ast.Call):
+                self._emit_call_stmt(stmt.value)
+            else:
+                saved = self.tmp_depth
+                self._emit_expr(stmt.value)
+                self.free_tmp_to(saved)
+            return
+
+        if isinstance(stmt, ast.Global):
+            return
+
+        if isinstance(stmt, ast.Assign):
+            if len(stmt.targets) != 1:
+                raise self.err("chained assignment 'a = b = ...' is not supported", stmt)
+            self._emit_assign(stmt.targets[0], stmt.value, stmt)
+            return
+
+        if isinstance(stmt, ast.AnnAssign):
+            if isinstance(stmt.target, ast.Name):
+                t = self._parse_type_ann(stmt.annotation)
+                if t:
+                    self.var_types[self.mangle_var(stmt.target.id)] = t
+                if isinstance(stmt.annotation, ast.Subscript) and isinstance(stmt.annotation.slice, ast.Name):
+                    if stmt.annotation.slice.id in self.classes:
+                        self.list_elem_types[self.mangle_var(stmt.target.id)] = stmt.annotation.slice.id
+            if stmt.value is not None:
+                self._emit_assign(stmt.target, stmt.value, stmt)
+            return
+
+        if isinstance(stmt, ast.AugAssign):
+            op_map = {
+                ast.Add: "+",
+                ast.Sub: "-",
+                ast.Mult: "*",
+                ast.Div: "/",
+                ast.FloorDiv: "//",
+                ast.Mod: "%",
+            }
+            op_sym = op_map.get(type(stmt.op))
+            if op_sym is None:
+                raise self.err(f"unsupported augmented assignment '{type(stmt.op).__name__}'", stmt)
+            saved = self.tmp_depth
+            if isinstance(stmt.target, ast.Name):
+                dst = self.mangle_var(stmt.target.id)
+                if op_sym == "+" and (self.var_types.get(dst) == "str" or self._infer_type(stmt.value) == "str"):
+                    op_sym = ".."
+                    self.var_types[dst] = "str"
+                rhs = self._emit_expr(stmt.value)
+                self.emit(f"set {dst} {dst} {op_sym} {rhs}")
+            elif isinstance(stmt.target, ast.Attribute):
+                cls, off = self._resolve_class_for_attr(stmt.target.value, stmt.target.attr, for_method=False)
+                obj_v = self._emit_expr(stmt.target.value)
+                ptr_v = self._offset_ptr(obj_v, off)
+                cur_v = self.alloc_tmp()
+                self.emit(f"arr_get {ptr_v} {cur_v}")
+                rhs = self._emit_expr(stmt.value)
+                res_v = self.alloc_tmp()
+                self.emit(f"set {res_v} {cur_v} {op_sym} {rhs}")
+                self.emit(f"arr_set {ptr_v} {res_v}")
+            elif isinstance(stmt.target, ast.Subscript):
+                lst_v = self._emit_expr(stmt.target.value)
+                idx_v = self._emit_expr(stmt.target.slice)
+                self._call_list_get(lst_v, idx_v)
+                cur_v = self.alloc_tmp()
+                self.emit(f"set {cur_v} __ret")
+                rhs = self._emit_expr(stmt.value)
+                res_v = self.alloc_tmp()
+                self.emit(f"set {res_v} {cur_v} {op_sym} {rhs}")
+                self._call_list_set(lst_v, idx_v, res_v)
+            else:
+                raise self.err("unsupported augmented assignment target", stmt.target)
+            self.free_tmp_to(saved)
+            return
+
+        if isinstance(stmt, ast.Return):
+            saved = self.tmp_depth
+            if stmt.value is not None:
+                val = self._emit_expr(stmt.value)
+                self.emit(f"set __ret {val}")
+            else:
+                self.emit("set __ret 0")
+            self.used_vars.add("__ret")
+            self.free_tmp_to(saved)
+            self.emit("ret")
+            return
+
+        if isinstance(stmt, ast.If):
+            self._emit_if(stmt)
+            return
+
+        if isinstance(stmt, ast.While):
+            self._emit_while(stmt)
+            return
+
+        if isinstance(stmt, ast.For):
+            self._emit_for(stmt)
+            return
+
+        if isinstance(stmt, ast.Break):
+            if not self.loop_stack:
+                raise self.err("'break' outside loop", stmt)
+            ctx = self.loop_stack[-1]
+            if ctx.brk_var is None:
+                ctx.brk_var = f"_brk_{self.next_id()}"
+                self.used_vars.add(ctx.brk_var)
+            ctx.used_brk = True
+            self.emit(f"set {ctx.brk_var} 1")
+            return
+
+        if isinstance(stmt, ast.Continue):
+            if not self.loop_stack:
+                raise self.err("'continue' outside loop", stmt)
+            ctx = self.loop_stack[-1]
+            if ctx.cnt_var is None:
+                ctx.cnt_var = f"_cnt_{self.next_id()}"
+                self.used_vars.add(ctx.cnt_var)
+            ctx.used_cnt = True
+            self.emit(f"set {ctx.cnt_var} 1")
+            return
+
+        raise self.err(f"unsupported statement '{type(stmt).__name__}'", stmt)
+
+    def _emit_assign(self, target: ast.AST, value: ast.expr, node: ast.AST) -> None:
+        saved = self.tmp_depth
+        if isinstance(target, (ast.Tuple, ast.List)):
+            if not isinstance(value, (ast.Tuple, ast.List)) or len(target.elts) != len(value.elts):
+                raise self.err("tuple unpacking requires matching tuple/list literal on RHS", node)
+            tmps: list[str] = []
+            types: list[str | None] = []
+            for elt in value.elts:
+                t_inf = self._infer_type(elt)
+                types.append(t_inf)
+                r = self._emit_expr(elt)
+                t = self.alloc_tmp()
+                self.emit(f"set {t} {r}")
+                tmps.append(t)
+            for tgt, tmp_v, t_inf in zip(target.elts, tmps, types):
+                if not isinstance(tgt, ast.Name):
+                    raise self.err("tuple unpacking targets must be variable names", tgt)
+                dst = self.mangle_var(tgt.id)
+                if t_inf:
+                    self.var_types[dst] = t_inf
+                self.emit(f"set {dst} {tmp_v}")
+            self.free_tmp_to(saved)
+            return
+
+        if isinstance(target, ast.Name):
+            dst = self.mangle_var(target.id)
+            t_inf = self._infer_type(value)
+            if t_inf:
+                self.var_types[dst] = t_inf
+            if isinstance(value, ast.List) and value.elts:
+                et = self._infer_type(value.elts[0])
+                if et:
+                    self.list_elem_types[dst] = et
+            rhs = self._emit_expr(value)
+            if rhs != dst:
+                self.emit(f"set {dst} {rhs}")
+            self.free_tmp_to(saved)
+            return
+
+        if isinstance(target, ast.Attribute):
+            _, off = self._resolve_class_for_attr(target.value, target.attr, for_method=False)
+            obj_v = self._emit_expr(target.value)
+            ptr_v = self._offset_ptr(obj_v, off)
+            rhs = self._emit_expr(value)
+            self.emit(f"arr_set {ptr_v} {rhs}")
+            self.free_tmp_to(saved)
+            return
+
+        if isinstance(target, ast.Subscript):
+            lst_v = self._emit_expr(target.value)
+            idx_v = self._emit_expr(target.slice)
+            rhs = self._emit_expr(value)
+            self._call_list_set(lst_v, idx_v, rhs)
+            self.free_tmp_to(saved)
+            return
+
+        raise self.err("unsupported assignment target", target)
+
+    def _emit_block_with_loop_guards(self, stmts: list[ast.stmt], ctx: LoopCtx | None) -> None:
+        if ctx is None:
+            for s in stmts:
+                self._emit_stmt(s)
+            return
+        # Wrap subsequent statements if break/continue happened
+        for i, s in enumerate(stmts):
+            self._emit_stmt(s)
+            if isinstance(s, (ast.Break, ast.Continue)) and i + 1 < len(stmts):
+                break
+            # Check if nested `if` inside this block could set brk/cnt
+            has_ctrl = self._has_break_or_continue(s)
+            if has_ctrl and i + 1 < len(stmts):
+                cond_parts: list[str] = []
+                if ctx.brk_var:
+                    cond_parts.append(f"{ctx.brk_var} == 0")
+                if ctx.cnt_var:
+                    cond_parts.append(f"{ctx.cnt_var} == 0")
+                if len(cond_parts) == 1:
+                    self.emit(f"if {cond_parts[0]}")
+                    self.indent_level += 1
+                    self._emit_block_with_loop_guards(stmts[i + 1 :], ctx)
+                    self.indent_level -= 1
+                    self.emit("end")
+                elif len(cond_parts) == 2:
+                    self.emit(f"if {ctx.brk_var} == 0")
+                    self.indent_level += 1
+                    self.emit(f"if {ctx.cnt_var} == 0")
+                    self.indent_level += 1
+                    self._emit_block_with_loop_guards(stmts[i + 1 :], ctx)
+                    self.indent_level -= 1
+                    self.emit("end")
+                    self.indent_level -= 1
+                    self.emit("end")
+                return
+
+    def _has_break_or_continue(self, node: ast.AST) -> bool:
+        for sub in ast.walk(node):
+            if sub is not node and isinstance(sub, (ast.While, ast.For)):
+                continue
+            if isinstance(sub, (ast.Break, ast.Continue)):
+                return True
+        return False
+
+    def _scan_loop_ctrl(self, stmts: list[ast.stmt]) -> tuple[bool, bool]:
+        has_brk = False
+        has_cnt = False
+
+        def walk(n: ast.AST) -> None:
+            nonlocal has_brk, has_cnt
+            if isinstance(n, ast.Break):
+                has_brk = True
+                return
+            if isinstance(n, ast.Continue):
+                has_cnt = True
+                return
+            if isinstance(n, (ast.While, ast.For)):
+                return
+            for ch in ast.iter_child_nodes(n):
+                walk(ch)
+
+        for s in stmts:
+            walk(s)
+        return has_brk, has_cnt
+
+    def _emit_if(self, stmt: ast.If) -> None:
+        saved = self.tmp_depth
+        cond_v = self._emit_cond(stmt.test)
+        self.emit(f"if {cond_v} != 0")
+        self.free_tmp_to(saved)
+        self.indent_level += 1
+        ctx = self.loop_stack[-1] if self.loop_stack else None
+        self._emit_block_with_loop_guards(stmt.body, ctx)
+        self.indent_level -= 1
+        if stmt.orelse:
+            self.emit("else")
+            self.indent_level += 1
+            if len(stmt.orelse) == 1 and isinstance(stmt.orelse[0], ast.If):
+                self._emit_if(stmt.orelse[0])
+            else:
+                self._emit_block_with_loop_guards(stmt.orelse, ctx)
+            self.indent_level -= 1
+        self.emit("end")
+
+    def _emit_while(self, stmt: ast.While) -> None:
+        if stmt.orelse:
+            raise self.err("while...else is not supported", stmt)
+        has_brk, has_cnt = self._scan_loop_ctrl(stmt.body)
+        brk_var = f"_brk_{self.next_id()}" if has_brk else None
+        cnt_var = f"_cnt_{self.next_id()}" if has_cnt else None
+        if brk_var:
+            self.used_vars.add(brk_var)
+            self.emit(f"set {brk_var} 0")
+        if cnt_var:
+            self.used_vars.add(cnt_var)
+        ctx = LoopCtx(brk_var=brk_var, cnt_var=cnt_var)
+
+        loop_flag = f"_lp_{self.next_id()}"
+        self.used_vars.add(loop_flag)
+        saved = self.tmp_depth
+        cond_v = self._emit_cond(stmt.test)
+        self.emit(f"set {loop_flag} {cond_v}")
+        self.free_tmp_to(saved)
+        if brk_var:
+            self.emit(f"if {brk_var} != 0")
+            self.indent_level += 1
+            self.emit(f"set {loop_flag} 0")
+            self.indent_level -= 1
+            self.emit("end")
+
+        self.emit(f"while {loop_flag} != 0")
+        self.indent_level += 1
+        if cnt_var:
+            self.emit(f"set {cnt_var} 0")
+        self.loop_stack.append(ctx)
+        self._emit_block_with_loop_guards(stmt.body, ctx)
+        self.loop_stack.pop()
+
+        saved = self.tmp_depth
+        cond_v2 = self._emit_cond(stmt.test)
+        self.emit(f"set {loop_flag} {cond_v2}")
+        self.free_tmp_to(saved)
+        if brk_var:
+            self.emit(f"if {brk_var} != 0")
+            self.indent_level += 1
+            self.emit(f"set {loop_flag} 0")
+            self.indent_level -= 1
+            self.emit("end")
+        self.indent_level -= 1
+        self.emit("end")
+
+    def _emit_for(self, stmt: ast.For) -> None:
+        if stmt.orelse:
+            raise self.err("for...else is not supported", stmt)
+        if not isinstance(stmt.target, ast.Name):
+            raise self.err("for loop target must be a simple variable name", stmt.target)
+        loop_var = self.mangle_var(stmt.target.id)
+        has_brk, has_cnt = self._scan_loop_ctrl(stmt.body)
+        brk_var = f"_brk_{self.next_id()}" if has_brk else None
+        cnt_var = f"_cnt_{self.next_id()}" if has_cnt else None
+        if brk_var:
+            self.used_vars.add(brk_var)
+            self.emit(f"set {brk_var} 0")
+        if cnt_var:
+            self.used_vars.add(cnt_var)
+        ctx = LoopCtx(brk_var=brk_var, cnt_var=cnt_var)
+
+        # Case 1: for i in range(...)
+        if isinstance(stmt.iter, ast.Call) and isinstance(stmt.iter.func, ast.Name) and stmt.iter.func.id == "range":
+            args = stmt.iter.args
+            if not (1 <= len(args) <= 3):
+                raise self.err("range() requires 1..3 arguments", stmt.iter)
+            saved = self.tmp_depth
+            if len(args) == 1:
+                start_v = "0"
+                stop_v = self._emit_expr(args[0])
+                step_v = "1"
+            elif len(args) == 2:
+                start_v = self._emit_expr(args[0])
+                stop_v = self._emit_expr(args[1])
+                step_v = "1"
+            else:
+                start_v = self._emit_expr(args[0])
+                stop_v = self._emit_expr(args[1])
+                step_v = self._emit_expr(args[2])
+
+            stop_reg = f"_rstop_{self.next_id()}"
+            step_reg = f"_rstep_{self.next_id()}"
+            self.used_vars.update((stop_reg, step_reg))
+            self.emit(f"set {loop_var} {start_v}")
+            self.emit(f"set {stop_reg} {stop_v}")
+            self.emit(f"set {step_reg} {step_v}")
+            self.free_tmp_to(saved)
+
+            cond_reg = f"_rcnd_{self.next_id()}"
+            self.used_vars.add(cond_reg)
+            self._emit_range_cond(cond_reg, loop_var, stop_reg, step_reg, brk_var)
+            self.emit(f"while {cond_reg} != 0")
+            self.indent_level += 1
+            if cnt_var:
+                self.emit(f"set {cnt_var} 0")
+            self.loop_stack.append(ctx)
+            self._emit_block_with_loop_guards(stmt.body, ctx)
+            self.loop_stack.pop()
+            self.emit(f"set {loop_var} {loop_var} + {step_reg}")
+            self._emit_range_cond(cond_reg, loop_var, stop_reg, step_reg, brk_var)
+            self.indent_level -= 1
+            self.emit("end")
+            return
+
+        # Case 2: for item in list_expr
+        self.uses_lists = True
+        saved = self.tmp_depth
+        lst_v = self._emit_expr(stmt.iter)
+        hdr_reg = f"_lhdr_{self.next_id()}"
+        len_reg = f"_llen_{self.next_id()}"
+        ptr_reg = f"_lptr_{self.next_id()}"
+        idx_reg = f"_lidx_{self.next_id()}"
+        self.used_vars.update((hdr_reg, len_reg, ptr_reg, idx_reg))
+        self.emit(f"set {hdr_reg} {lst_v}")
+        self.free_tmp_to(saved)
+
+        if isinstance(stmt.iter, ast.Name):
+            et = self.list_elem_types.get(self.mangle_var(stmt.iter.id))
+            if et and et != "scalar":
+                self.var_types[loop_var] = et
+
+        self.emit(f"arr_get {hdr_reg} {len_reg}")
+        ptr_off = self.alloc_tmp()
+        self.emit(f"set {ptr_off} {hdr_reg} + 2")
+        self.emit(f"arr_get {ptr_off} {ptr_reg}")
+        self.free_tmp_to(saved)
+        self.emit(f"set {idx_reg} 0")
+
+        cond_reg = f"_lcnd_{self.next_id()}"
+        self.used_vars.add(cond_reg)
+        self.emit(f"set {cond_reg} {idx_reg} < {len_reg}")
+        if brk_var:
+            self.emit(f"if {brk_var} != 0")
+            self.indent_level += 1
+            self.emit(f"set {cond_reg} 0")
+            self.indent_level -= 1
+            self.emit("end")
+
+        self.emit(f"while {cond_reg} != 0")
+        self.indent_level += 1
+        if cnt_var:
+            self.emit(f"set {cnt_var} 0")
+        elem_off = self.alloc_tmp()
+        self.emit(f"set {elem_off} {ptr_reg} + {idx_reg}")
+        self.emit(f"arr_get {elem_off} {loop_var}")
+        self.free_tmp_to(saved)
+        self.loop_stack.append(ctx)
+        self._emit_block_with_loop_guards(stmt.body, ctx)
+        self.loop_stack.pop()
+        self.emit(f"set {idx_reg} {idx_reg} + 1")
+        self.emit(f"set {cond_reg} {idx_reg} < {len_reg}")
+        if brk_var:
+            self.emit(f"if {brk_var} != 0")
+            self.indent_level += 1
+            self.emit(f"set {cond_reg} 0")
+            self.indent_level -= 1
+            self.emit("end")
+        self.indent_level -= 1
+        self.emit("end")
+
+    def _emit_range_cond(self, cond_reg: str, var: str, stop_reg: str, step_reg: str, brk_var: str | None) -> None:
+        self.emit(f"if {step_reg} >= 0")
+        self.indent_level += 1
+        self.emit(f"set {cond_reg} {var} < {stop_reg}")
+        self.indent_level -= 1
+        self.emit("else")
+        self.indent_level += 1
+        self.emit(f"set {cond_reg} {var} > {stop_reg}")
+        self.indent_level -= 1
+        self.emit("end")
+        if brk_var:
+            self.emit(f"if {brk_var} != 0")
+            self.indent_level += 1
+            self.emit(f"set {cond_reg} 0")
+            self.indent_level -= 1
+            self.emit("end")
+
+    # ------------------------------------------------------------------
+    # Expressions & Calls
+    # ------------------------------------------------------------------
+    def _emit_cond(self, node: ast.AST) -> str:
+        return self._emit_expr(node)
+
+    def _emit_expr(self, node: ast.AST) -> str:
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, bool):
+                return "1" if node.value else "0"
+            if node.value is None:
+                return "0"
+            if isinstance(node.value, str):
+                return ps_quote(node.value)
+            if isinstance(node.value, (int, float)):
+                return repr(node.value)
+            raise self.err(f"unsupported constant {node.value!r}", node)
+
+        if isinstance(node, ast.Name):
+            if node.id == "True":
+                return "1"
+            if node.id == "False":
+                return "0"
+            if node.id == "None":
+                return "0"
+            return self.mangle_var(node.id)
+
+        if isinstance(node, ast.UnaryOp):
+            val = self._emit_expr(node.operand)
+            if isinstance(node.op, ast.UAdd):
+                return val
+            dst = self.alloc_tmp()
+            if isinstance(node.op, ast.USub):
+                self.emit(f"set {dst} neg {val}")
+                return dst
+            if isinstance(node.op, ast.Not):
+                self.emit(f"set {dst} not {val}")
+                return dst
+            raise self.err(f"unsupported unary op {type(node.op).__name__}", node)
+
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Mult) and (isinstance(node.left, ast.List) or isinstance(node.right, ast.List)):
+                return self._emit_list_repeat(node)
+            left = self._emit_expr(node.left)
+            right = self._emit_expr(node.right)
+            dst = self.alloc_tmp()
+            if isinstance(node.op, ast.Pow):
+                self.used_vars.update(("__pw_b", "__pw_e", "__ret"))
+                self.emit(f"set __pw_b {left}")
+                self.emit(f"set __pw_e {right}")
+                self.emit("call __pow")
+                self.emit(f"set {dst} __ret")
+                return dst
+            op_map = {
+                ast.Add: "+",
+                ast.Sub: "-",
+                ast.Mult: "*",
+                ast.Div: "/",
+                ast.FloorDiv: "//",
+                ast.Mod: "%",
+            }
+            sym = op_map.get(type(node.op))
+            if sym is None:
+                raise self.err(f"unsupported binary op {type(node.op).__name__}", node)
+            if sym == "+" and (self._infer_type(node.left) == "str" or self._infer_type(node.right) == "str"):
+                sym = ".."
+            self.emit(f"set {dst} {left} {sym} {right}")
+            return dst
+
+        if isinstance(node, ast.BoolOp):
+            dst = self.alloc_tmp()
+            if isinstance(node.op, ast.And):
+                self._emit_bool_and(node.values, dst)
+            else:
+                self._emit_bool_or(node.values, dst)
+            return dst
+
+        if isinstance(node, ast.Compare):
+            return self._emit_compare(node)
+
+        if isinstance(node, ast.IfExp):
+            dst = self.alloc_tmp()
+            saved = self.tmp_depth
+            cond_v = self._emit_cond(node.test)
+            self.emit(f"if {cond_v} != 0")
+            self.free_tmp_to(saved)
+            self.indent_level += 1
+            b_v = self._emit_expr(node.body)
+            self.emit(f"set {dst} {b_v}")
+            self.free_tmp_to(saved)
+            self.indent_level -= 1
+            self.emit("else")
+            self.indent_level += 1
+            e_v = self._emit_expr(node.orelse)
+            self.emit(f"set {dst} {e_v}")
+            self.free_tmp_to(saved)
+            self.indent_level -= 1
+            self.emit("end")
+            return dst
+
+        if isinstance(node, ast.JoinedStr):
+            if not node.values:
+                return ps_quote("")
+            acc = self._emit_fstring_part(node.values[0])
+            for part in node.values[1:]:
+                rhs = self._emit_fstring_part(part)
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} {acc} .. {rhs}")
+                acc = dst
+            return acc
+
+        if isinstance(node, ast.List):
+            return self._emit_list_literal(node)
+
+        if isinstance(node, ast.Subscript):
+            lst_v = self._emit_expr(node.value)
+            idx_v = self._emit_expr(node.slice)
+            self._call_list_get(lst_v, idx_v)
+            dst = self.alloc_tmp()
+            self.emit(f"set {dst} __ret")
+            return dst
+
+        if isinstance(node, ast.Attribute):
+            chain = _extract_attr_chain(node)
+            if chain == ["inp", "mx"]:
+                self.used_vars.add("mx")
+                return "mx"
+            if chain == ["inp", "my"]:
+                self.used_vars.add("my")
+                return "my"
+            if chain == ["inp", "mdown"]:
+                self.used_vars.add("mdown")
+                return "mdown"
+            if chain == ["inp", "mclick"]:
+                self.used_vars.add("mclick")
+                return "mclick"
+            if chain == ["inp", "mrelease"]:
+                self.used_vars.add("mrelease")
+                return "mrelease"
+            if chain == ["inp", "mshift"]:
+                self.used_vars.add("mshift")
+                return "mshift"
+            if chain == ["inp", "key"]:
+                self.used_vars.add("key")
+                return "key"
+            if chain == ["inp", "shift"]:
+                self.used_vars.add("shift")
+                return "shift"
+            if chain and len(chain) == 2 and chain[0] == "sys":
+                if chain[1] in SYS_VAR_NAMES:
+                    self.used_vars.add(chain[1])
+                    return chain[1]
+            if chain == ["math", "pi"]:
+                return "3.141592653589793"
+            if chain == ["math", "tau"]:
+                return "6.283185307179586"
+            _, off = self._resolve_class_for_attr(node.value, node.attr, for_method=False)
+            obj_v = self._emit_expr(node.value)
+            ptr_v = self._offset_ptr(obj_v, off)
+            dst = self.alloc_tmp()
+            self.emit(f"arr_get {ptr_v} {dst}")
+            return dst
+
+        if isinstance(node, ast.Call):
+            return self._emit_call_expr(node)
+
+        raise self.err(f"unsupported expression '{type(node).__name__}'", node)
+
+    def _emit_fstring_part(self, part: ast.AST) -> str:
+        if isinstance(part, ast.Constant):
+            return ps_quote(str(part.value))
+        if isinstance(part, ast.FormattedValue):
+            val = self._emit_expr(part.value)
+            if part.format_spec is not None and isinstance(part.format_spec, ast.JoinedStr) and part.format_spec.values:
+                spec_part = part.format_spec.values[0]
+                if isinstance(spec_part, ast.Constant) and isinstance(spec_part.value, str):
+                    spec = spec_part.value
+                    if spec == ".0f":
+                        dst = self.alloc_tmp()
+                        self.emit(f"set {dst} round {val}")
+                        return dst
+                    if spec == ".1f":
+                        t1 = self.alloc_tmp()
+                        t2 = self.alloc_tmp()
+                        self.emit(f"set {t1} {val} * 10")
+                        self.emit(f"set {t2} round {t1}")
+                        self.emit(f"set {t1} {t2} / 10")
+                        return t1
+                    if spec == ".2f":
+                        t1 = self.alloc_tmp()
+                        t2 = self.alloc_tmp()
+                        self.emit(f"set {t1} {val} * 100")
+                        self.emit(f"set {t2} round {t1}")
+                        self.emit(f"set {t1} {t2} / 100")
+                        return t1
+            return val
+        raise self.err("unsupported f-string component", part)
+
+    def _emit_bool_and(self, values: list[ast.expr], dst: str) -> None:
+        v0 = self._emit_expr(values[0])
+        self.emit(f"set {dst} {v0}")
+        if len(values) == 1:
+            return
+        self.emit(f"if {dst} != 0")
+        self.indent_level += 1
+        self._emit_bool_and(values[1:], dst)
+        self.indent_level -= 1
+        self.emit("end")
+
+    def _emit_bool_or(self, values: list[ast.expr], dst: str) -> None:
+        v0 = self._emit_expr(values[0])
+        self.emit(f"set {dst} {v0}")
+        if len(values) == 1:
+            return
+        self.emit(f"if {dst} == 0")
+        self.indent_level += 1
+        self._emit_bool_or(values[1:], dst)
+        self.indent_level -= 1
+        self.emit("end")
+
+    def _emit_compare(self, node: ast.Compare) -> str:
+        op_map = {
+            ast.Eq: "==",
+            ast.NotEq: "!=",
+            ast.Lt: "<",
+            ast.LtE: "<=",
+            ast.Gt: ">",
+            ast.GtE: ">=",
+        }
+        cur_left = self._emit_expr(node.left)
+        if len(node.ops) == 1:
+            op = node.ops[0]
+            right = self._emit_expr(node.comparators[0])
+            dst = self.alloc_tmp()
+            if isinstance(op, ast.In):
+                self.emit(f"set {dst} {right} in {cur_left}")
+                return dst
+            if isinstance(op, ast.NotIn):
+                t = self.alloc_tmp()
+                self.emit(f"set {t} {right} in {cur_left}")
+                self.emit(f"set {dst} not {t}")
+                return dst
+            sym = op_map.get(type(op))
+            if sym is None:
+                raise self.err(f"unsupported comparison '{type(op).__name__}'", node)
+            self.emit(f"set {dst} {cur_left} {sym} {right}")
+            return dst
+
+        # Chained comparison: a < b < c
+        dst = self.alloc_tmp()
+        self.emit(f"set {dst} 1")
+        for i, (op, comp_node) in enumerate(zip(node.ops, node.comparators)):
+            sym = op_map.get(type(op))
+            if sym is None:
+                raise self.err(f"unsupported chained comparison '{type(op).__name__}'", node)
+            r_raw = self._emit_expr(comp_node)
+            r_v = r_raw
+            if i + 1 < len(node.ops) and not isinstance(comp_node, (ast.Name, ast.Constant)):
+                r_v = self.alloc_tmp()
+                self.emit(f"set {r_v} {r_raw}")
+            self.emit(f"if {dst} != 0")
+            self.indent_level += 1
+            self.emit(f"set {dst} {cur_left} {sym} {r_v}")
+            self.indent_level -= 1
+            self.emit("end")
+            cur_left = r_v
+        return dst
+
+    def _offset_ptr(self, obj_v: str, off: int) -> str:
+        if off == 0:
+            return obj_v
+        p = self.alloc_tmp()
+        self.emit(f"set {p} {obj_v} + {off}")
+        return p
+
+    def _emit_list_literal(self, node: ast.List) -> str:
+        cap = max(4, len(node.elts))
+        hdr = self.alloc_tmp()
+        self._call_list_new(str(cap), hdr)
+        for elt in node.elts:
+            v = self._emit_expr(elt)
+            self._call_list_push(hdr, v)
+        return hdr
+
+    def _emit_list_repeat(self, node: ast.BinOp) -> str:
+        if isinstance(node.left, ast.List):
+            lst_node, cnt_node = node.left, node.right
+        else:
+            lst_node, cnt_node = node.right, node.left  # type: ignore[assignment]
+        if len(lst_node.elts) != 1:
+            raise self.err("only single-element list repetition '[val] * n' is supported", node)
+        cnt_v = self._emit_expr(cnt_node)
+        val_v = self._emit_expr(lst_node.elts[0])
+        hdr = self.alloc_tmp()
+        self._call_list_new(cnt_v, hdr)
+        idx = self.alloc_tmp()
+        self.emit(f"set {idx} 0")
+        self.emit(f"while {idx} < {cnt_v}")
+        self.indent_level += 1
+        self._call_list_push(hdr, val_v)
+        self.emit(f"set {idx} {idx} + 1")
+        self.indent_level -= 1
+        self.emit("end")
+        return hdr
+
+    def _call_list_new(self, cap_expr: str, dst: str) -> None:
+        self.used_vars.update(("__lp_cap", "__ret"))
+        self.emit(f"set __lp_cap {cap_expr}")
+        self.emit("call __l_new")
+        self.emit(f"set {dst} __ret")
+
+    def _call_list_push(self, hdr_expr: str, val_expr: str) -> None:
+        self.used_vars.update(("__lp_hdr", "__lp_val"))
+        self.emit(f"set __lp_hdr {hdr_expr}")
+        self.emit(f"set __lp_val {val_expr}")
+        self.emit("call __l_push")
+
+    def _call_list_get(self, hdr_expr: str, idx_expr: str) -> None:
+        self.used_vars.update(("__lp_hdr", "__lp_idx", "__ret"))
+        self.emit(f"set __lp_hdr {hdr_expr}")
+        self.emit(f"set __lp_idx {idx_expr}")
+        self.emit("call __l_get")
+
+    def _call_list_set(self, hdr_expr: str, idx_expr: str, val_expr: str) -> None:
+        self.used_vars.update(("__lp_hdr", "__lp_idx", "__lp_val"))
+        self.emit(f"set __lp_hdr {hdr_expr}")
+        self.emit(f"set __lp_idx {idx_expr}")
+        self.emit(f"set __lp_val {val_expr}")
+        self.emit("call __l_set")
+
+    def _emit_call_stmt(self, node: ast.Call) -> None:
+        saved = self.tmp_depth
+        self._emit_call_expr(node, expect_ret=False)
+        self.free_tmp_to(saved)
+
+    def _emit_call_expr(self, node: ast.Call, expect_ret: bool = True) -> str:
+        if node.keywords:
+            raise self.err("keyword arguments are not supported", node)
+        chain = _extract_attr_chain(node.func)
+
+        # 1. PenOS module syscalls
+        if chain == ["app", "set_title"]:
+            arg = self._emit_expr(node.args[0])
+            self.emit(f"win_title {arg}")
+            return "0"
+        if chain == ["app", "close"]:
+            self.emit("win_close")
+            return "0"
+        if chain == ["app", "redraw"]:
+            self.emit("redraw")
+            return "0"
+
+        if chain == ["gfx", "clear"]:
+            self.emit(f"clear {self._emit_expr(node.args[0])}")
+            return "0"
+        if chain == ["gfx", "rect"]:
+            a = [self._emit_expr(x) for x in node.args]
+            self.emit(f"rect {a[0]} {a[1]} {a[2]} {a[3]} {a[4]}")
+            return "0"
+        if chain == ["gfx", "box"]:
+            a = [self._emit_expr(x) for x in node.args]
+            self.emit(f"box {a[0]} {a[1]} {a[2]} {a[3]} {a[4]} {a[5]}")
+            return "0"
+        if chain == ["gfx", "line"]:
+            a = [self._emit_expr(x) for x in node.args]
+            self.emit(f"line {a[0]} {a[1]} {a[2]} {a[3]} {a[4]} {a[5]}")
+            return "0"
+        if chain == ["gfx", "circle"]:
+            a = [self._emit_expr(x) for x in node.args]
+            self.emit(f"circle {a[0]} {a[1]} {a[2]} {a[3]}")
+            return "0"
+        if chain == ["gfx", "ring"]:
+            a = [self._emit_expr(x) for x in node.args]
+            self.emit(f"ring {a[0]} {a[1]} {a[2]} {a[3]} {a[4]}")
+            return "0"
+        if chain == ["gfx", "text"]:
+            a = [self._emit_expr(x) for x in node.args]
+            mono = a[5] if len(a) >= 6 else "1"
+            self.emit(f"text {a[0]} {a[1]} {a[2]} {a[3]} {a[4]} {mono}")
+            return "0"
+        if chain == ["gfx", "tri"]:
+            a = [self._emit_expr(x) for x in node.args]
+            self.emit(f"tri {a[0]} {a[1]} {a[2]} {a[3]} {a[4]} {a[5]} {a[6]}")
+            return "0"
+
+        if chain == ["inp", "kdown"]:
+            k = self._emit_expr(node.args[0])
+            dst = self.alloc_tmp()
+            self.emit(f"kdown {k} {dst}")
+            return dst
+
+        if chain == ["sys", "print"]:
+            msg = self._emit_expr(node.args[0])
+            if len(node.args) >= 2:
+                col = self._emit_expr(node.args[1])
+                self.emit(f"print {msg} {col}")
+            else:
+                self.emit(f"print {msg}")
+            return "0"
+        if chain == ["sys", "exec"]:
+            cmd = self._emit_expr(node.args[0])
+            self.emit(f"exec {cmd}")
+            return "0"
+        if chain == ["sys", "heap_used"]:
+            dst = self.alloc_tmp()
+            self.emit(f"arr_len {dst}")
+            return dst
+
+        if chain == ["vfs", "read"]:
+            p = self._emit_expr(node.args[0])
+            dst = self.alloc_tmp()
+            self.emit(f"set {dst} \"\"")
+            self.emit(f"vfs_read {p} {dst}")
+            return dst
+        if chain == ["vfs", "write"]:
+            p = self._emit_expr(node.args[0])
+            d = self._emit_expr(node.args[1])
+            m = self._emit_expr(node.args[2]) if len(node.args) >= 3 else "0"
+            self.emit(f"vfs_write {p} {d} {m}")
+            return "0"
+        if chain == ["vfs", "mkdir"]:
+            self.emit(f"vfs_mkdir {self._emit_expr(node.args[0])}")
+            return "0"
+        if chain == ["vfs", "rm"]:
+            self.emit(f"vfs_rm {self._emit_expr(node.args[0])}")
+            return "0"
+        if chain == ["vfs", "stat"]:
+            self.emit("vfs_stat")
+            return "0"
+        if chain == ["vfs", "list"]:
+            p = self._emit_expr(node.args[0])
+            self.used_vars.update(("__lp_path", "__ret"))
+            self.emit(f"set __lp_path {p}")
+            self.emit("call __vfs_list")
+            dst = self.alloc_tmp()
+            self.emit(f"set {dst} __ret")
+            return dst
+
+        # 2. Math & builtins
+        if isinstance(node.func, ast.Name) or (chain and chain[0] == "math"):
+            fname = node.func.id if isinstance(node.func, ast.Name) else chain[1]
+            unop_map = {
+                "abs": "abs",
+                "sin": "sin",
+                "cos": "cos",
+                "tan": "tan",
+                "asin": "asin",
+                "acos": "acos",
+                "atan": "atan",
+                "sqrt": "sqrt",
+                "floor": "floor",
+                "ceil": "ceil",
+                "round": "round",
+                "int": "int",
+                "str": "str",
+            }
+            if fname in unop_map:
+                arg = self._emit_expr(node.args[0])
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} {unop_map[fname]} {arg}")
+                return dst
+            if fname == "float":
+                arg = self._emit_expr(node.args[0])
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} {arg} + 0")
+                return dst
+            if fname == "atan2":
+                y_v = self._emit_expr(node.args[0])
+                x_v = self._emit_expr(node.args[1])
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} {y_v} atan2 {x_v}")
+                return dst
+            if fname == "rand":
+                a_v = self._emit_expr(node.args[0])
+                b_v = self._emit_expr(node.args[1])
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} {a_v} randf {b_v}")
+                return dst
+            if fname == "randint":
+                a_v = self._emit_expr(node.args[0])
+                b_v = self._emit_expr(node.args[1])
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} {a_v} rand {b_v}")
+                return dst
+            if fname == "rgb":
+                r_v = self._emit_expr(node.args[0])
+                g_v = self._emit_expr(node.args[1])
+                b_v = self._emit_expr(node.args[2])
+                t1 = self.alloc_tmp()
+                t2 = self.alloc_tmp()
+                dst = self.alloc_tmp()
+                self.emit(f"set {t1} {r_v} * 65536")
+                self.emit(f"set {t2} {g_v} * 256")
+                self.emit(f"set {dst} {t1} + {t2}")
+                self.emit(f"set {dst} {dst} + {b_v}")
+                return dst
+            if fname == "min":
+                vals = [self._emit_expr(x) for x in node.args]
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} {vals[0]}")
+                for v in vals[1:]:
+                    self.emit(f"if {v} < {dst}")
+                    self.indent_level += 1
+                    self.emit(f"set {dst} {v}")
+                    self.indent_level -= 1
+                    self.emit("end")
+                return dst
+            if fname == "max":
+                vals = [self._emit_expr(x) for x in node.args]
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} {vals[0]}")
+                for v in vals[1:]:
+                    self.emit(f"if {v} > {dst}")
+                    self.indent_level += 1
+                    self.emit(f"set {dst} {v}")
+                    self.indent_level -= 1
+                    self.emit("end")
+                return dst
+            if fname == "len":
+                arg_node = node.args[0]
+                t = self._infer_type(arg_node)
+                arg = self._emit_expr(arg_node)
+                dst = self.alloc_tmp()
+                if t == "str":
+                    self.emit(f"set {dst} len {arg}")
+                else:
+                    self.uses_lists = True
+                    self.emit(f"arr_get {arg} {dst}")
+                return dst
+            if fname == "print":
+                msg = self._emit_expr(node.args[0])
+                self.emit(f"print {msg}")
+                return "0"
+
+        # 3. Class instantiation: Entity(...)
+        if isinstance(node.func, ast.Name) and node.func.id in self.classes:
+            cls = self.classes[node.func.id]
+            size = max(1, len(cls.fields))
+            base = self.alloc_tmp()
+            ptr = self.alloc_tmp()
+            nlen = self.alloc_tmp()
+            self.emit(f"arr_len {base}")
+            self.emit(f"set {ptr} {base} + 1")
+            self.emit(f"set {nlen} {base} + {size}")
+            self.emit(f"arr_resize {nlen}")
+            if "__init__" in cls.methods:
+                m = cls.methods["__init__"]
+                self._emit_user_call(m, [ptr], node.args, node)
+            return ptr
+
+        # 4. User function call
+        if isinstance(node.func, ast.Name) and node.func.id in self.functions:
+            fn = self.functions[node.func.id]
+            self._emit_user_call(fn, [], node.args, node)
+            if expect_ret:
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} __ret")
+                return dst
+            return "0"
+
+        # 5. Method call on list or class instance
+        if isinstance(node.func, ast.Attribute):
+            attr = node.func.attr
+            if attr == "append" and len(node.args) == 1:
+                self.uses_lists = True
+                if isinstance(node.func.value, ast.Name):
+                    et = self._infer_type(node.args[0])
+                    if et:
+                        self.list_elem_types[self.mangle_var(node.func.value.id)] = et
+                lst_v = self._emit_expr(node.func.value)
+                val_v = self._emit_expr(node.args[0])
+                self._call_list_push(lst_v, val_v)
+                return "0"
+            if attr == "pop" and len(node.args) == 0:
+                self.uses_lists = True
+                lst_v = self._emit_expr(node.func.value)
+                self.used_vars.update(("__lp_hdr", "__ret"))
+                self.emit(f"set __lp_hdr {lst_v}")
+                self.emit("call __l_pop")
+                if expect_ret:
+                    dst = self.alloc_tmp()
+                    self.emit(f"set {dst} __ret")
+                    return dst
+                return "0"
+            if attr == "clear" and len(node.args) == 0:
+                self.uses_lists = True
+                lst_v = self._emit_expr(node.func.value)
+                self.emit(f"arr_set {lst_v} 0")
+                return "0"
+
+            cls, _ = self._resolve_class_for_attr(node.func.value, attr, for_method=True)
+            m = cls.methods[attr]
+            obj_v = self._emit_expr(node.func.value)
+            self._emit_user_call(m, [obj_v], node.args, node)
+            if expect_ret:
+                dst = self.alloc_tmp()
+                self.emit(f"set {dst} __ret")
+                return dst
+            return "0"
+
+        raise self.err("unsupported call expression", node)
+
+    def _emit_user_call(
+        self,
+        fn: FuncInfo,
+        prefix_args: list[str],
+        ast_args: list[ast.expr],
+        call_node: ast.AST,
+    ) -> None:
+        total_given = len(prefix_args) + len(ast_args)
+        min_required = sum(1 for d in fn.defaults if d is None)
+        if total_given < min_required or total_given > len(fn.params):
+            raise self.err(
+                f"function '{fn.name}' expects {min_required}..{len(fn.params)} args, got {total_given}",
+                call_node,
+            )
+        arg_vals: list[str] = list(prefix_args)
+        for a in ast_args:
+            arg_vals.append(self._emit_expr(a))
+        for i in range(total_given, len(fn.params)):
+            def_node = fn.defaults[i]
+            assert def_node is not None
+            arg_vals.append(self._emit_expr(def_node))
+
+        for p_name, val in zip(fn.params, arg_vals):
+            p_var = f"_f_{fn.mangled_name}_{p_name}"
+            self.used_vars.add(p_var)
+            self.emit(f"set {p_var} {val}")
+        self.used_vars.add("__ret")
+        self.emit(f"call {fn.mangled_name}")
+
+    # ------------------------------------------------------------------
+    # Runtime prelude helpers (only emitted when referenced)
+    # ------------------------------------------------------------------
+    def _emit_list_helpers(self) -> None:
+        self.used_vars.update(
+            (
+                "__lp_cap",
+                "__lp_base",
+                "__lp_hdr",
+                "__lp_data",
+                "__lp_nlen",
+                "__lp_i",
+                "__lp_val",
+                "__lp_len",
+                "__lp_ptr",
+                "__lp_ncap",
+                "__lp_nptr",
+                "__lp_k",
+                "__lp_src",
+                "__lp_dst",
+                "__lp_tmp",
+                "__lp_pos",
+                "__lp_idx",
+                "__ret",
+            )
+        )
+        self.lines.extend(
+            [
+                "sub __l_new",
+                "  arr_len __lp_base",
+                "  set __lp_hdr __lp_base + 1",
+                "  set __lp_data __lp_hdr + 3",
+                "  set __lp_nlen __lp_base + 3",
+                "  set __lp_nlen __lp_nlen + __lp_cap",
+                "  arr_resize __lp_nlen",
+                "  arr_set __lp_hdr 0",
+                "  set __lp_i __lp_hdr + 1",
+                "  arr_set __lp_i __lp_cap",
+                "  set __lp_i __lp_hdr + 2",
+                "  arr_set __lp_i __lp_data",
+                "  set __ret __lp_hdr",
+                "end",
+                "sub __l_push",
+                "  arr_get __lp_hdr __lp_len",
+                "  set __lp_i __lp_hdr + 1",
+                "  arr_get __lp_i __lp_cap",
+                "  set __lp_i __lp_hdr + 2",
+                "  arr_get __lp_i __lp_ptr",
+                "  if __lp_len >= __lp_cap",
+                "    set __lp_ncap __lp_cap * 2",
+                "    if __lp_ncap < 4",
+                "      set __lp_ncap 4",
+                "    end",
+                "    arr_len __lp_base",
+                "    set __lp_nptr __lp_base + 1",
+                "    set __lp_nlen __lp_base + __lp_ncap",
+                "    arr_resize __lp_nlen",
+                "    set __lp_k 0",
+                "    while __lp_k < __lp_len",
+                "      set __lp_src __lp_ptr + __lp_k",
+                "      set __lp_dst __lp_nptr + __lp_k",
+                "      arr_get __lp_src __lp_tmp",
+                "      arr_set __lp_dst __lp_tmp",
+                "      set __lp_k __lp_k + 1",
+                "    end",
+                "    set __lp_i __lp_hdr + 1",
+                "    arr_set __lp_i __lp_ncap",
+                "    set __lp_i __lp_hdr + 2",
+                "    arr_set __lp_i __lp_nptr",
+                "    set __lp_ptr __lp_nptr",
+                "  end",
+                "  set __lp_pos __lp_ptr + __lp_len",
+                "  arr_set __lp_pos __lp_val",
+                "  set __lp_len __lp_len + 1",
+                "  arr_set __lp_hdr __lp_len",
+                "end",
+                "sub __l_get",
+                "  arr_get __lp_hdr __lp_len",
+                "  if __lp_idx < 0",
+                "    set __lp_idx __lp_len + __lp_idx",
+                "  end",
+                "  set __lp_i __lp_hdr + 2",
+                "  arr_get __lp_i __lp_ptr",
+                "  set __lp_pos __lp_ptr + __lp_idx",
+                "  arr_get __lp_pos __ret",
+                "end",
+                "sub __l_set",
+                "  arr_get __lp_hdr __lp_len",
+                "  if __lp_idx < 0",
+                "    set __lp_idx __lp_len + __lp_idx",
+                "  end",
+                "  set __lp_i __lp_hdr + 2",
+                "  arr_get __lp_i __lp_ptr",
+                "  set __lp_pos __lp_ptr + __lp_idx",
+                "  arr_set __lp_pos __lp_val",
+                "end",
+                "sub __l_pop",
+                "  arr_get __lp_hdr __lp_len",
+                "  if __lp_len > 0",
+                "    set __lp_len __lp_len - 1",
+                "    set __lp_i __lp_hdr + 2",
+                "    arr_get __lp_i __lp_ptr",
+                "    set __lp_pos __lp_ptr + __lp_len",
+                "    arr_get __lp_pos __ret",
+                "    arr_set __lp_hdr __lp_len",
+                "  else",
+                "    set __ret 0",
+                "  end",
+                "end",
+            ]
+        )
+
+    def _emit_vfs_list_helper(self) -> None:
+        self.used_vars.update(("__lp_path", "__lp_cap", "__lp_hdr", "__lp_base", "__lp_n", "__lp_k", "__lp_tmp", "__ret"))
+        self.lines.extend(
+            [
+                "sub __vfs_list",
+                "  arr_len __lp_base",
+                "  vfs_list __lp_path",
+                "  set __lp_n res",
+                "  set __lp_cap __lp_n",
+                "  if __lp_cap < 4",
+                "    set __lp_cap 4",
+                "  end",
+                "  set __lp_hdr __lp_base + 1",
+                "  set __lp_i __lp_base + 3",
+                "  set __lp_i __lp_i + __lp_cap",
+                "  arr_resize __lp_i",
+                "  arr_set __lp_hdr __lp_n",
+                "  set __lp_i __lp_hdr + 1",
+                "  arr_set __lp_i __lp_cap",
+                "  set __lp_i __lp_hdr + 2",
+                "  set __lp_ptr __lp_hdr + 3",
+                "  arr_set __lp_i __lp_ptr",
+                "  set __lp_k 0",
+                "  while __lp_k < __lp_n",
+                "    set __lp_src __lp_k + 1",
+                "    arr_get __lp_src __lp_tmp",
+                "    set __lp_dst __lp_ptr + __lp_k",
+                "    arr_set __lp_dst __lp_tmp",
+                "    set __lp_k __lp_k + 1",
+                "  end",
+                "  set __ret __lp_hdr",
+                "end",
+            ]
+        )
+
+    def _emit_pow_helper(self) -> None:
+        self.used_vars.update(("__pw_b", "__pw_e", "__pw_r", "__pw_i", "__ret"))
+        self.lines.extend(
+            [
+                "sub __pow",
+                "  set __pw_r 1",
+                "  set __pw_i 0",
+                "  while __pw_i < __pw_e",
+                "    set __pw_r __pw_r * __pw_b",
+                "    set __pw_i __pw_i + 1",
+                "  end",
+                "  set __ret __pw_r",
+                "end",
+            ]
+        )
+
+
+def compile_source(source: str, filename: str = "<input>") -> tuple[str, CompileStats]:
+    compiler = PenPyCompiler(source, filename=filename)
+    return compiler.compile()
+
+
+def compile_file(path: str) -> tuple[str, CompileStats]:
+    with open(path, "r", encoding="utf-8") as fh:
+        src = fh.read()
+    return compile_source(src, filename=path)
+
+
+def to_oneliner(ps_text: str) -> str:
+    """Convert PenScript source to a single ';' line compatible with PenOS 'import'."""
+    parts: list[str] = []
+    for raw in ps_text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        # Escape ';' inside quoted string literals if any
+        out_chars: list[str] = []
+        in_q = False
+        i = 0
+        while i < len(s):
+            ch = s[i]
+            if ch == '"' and (i == 0 or s[i - 1] != "\\"):
+                in_q = not in_q
+                out_chars.append(ch)
+            elif ch == ";" and in_q:
+                raise CompileError("semicolon ';' inside string literal cannot be used with --oneliner", 0)
+            else:
+                out_chars.append(ch)
+            i += 1
+        parts.append("".join(out_chars))
+    return ";".join(parts)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Compile PenPy (.py) to PenScript (.ps)")
+    parser.add_argument("input", help="Input .py file")
+    parser.add_argument("-o", "--output", help="Output .ps file path")
+    parser.add_argument(
+        "--oneliner",
+        action="store_true",
+        help="Output compressed single-line format for PenOS 'import'",
+    )
+    parser.add_argument("--quiet", action="store_true", help="Suppress stats output")
+    args = parser.parse_args(argv)
+
+    try:
+        ps_text, stats = compile_file(args.input)
+        out_text = to_oneliner(ps_text) if args.oneliner else ps_text
+    except CompileError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    if args.output:
+        os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
+        with open(args.output, "w", encoding="utf-8") as fh:
+            fh.write(out_text)
+    else:
+        sys.stdout.write(out_text)
+        if args.oneliner:
+            sys.stdout.write("\n")
+
+    if not args.quiet:
+        mode = "GUI" if stats.is_gui else "CLI"
+        print(
+            f"[py2ps] {args.input} ({mode}): {stats.lines} lines, "
+            f"{stats.instructions}/{CODE_STRIDE_LIMIT} instrs, "
+            f"{stats.variables}/{VAR_STRIDE_LIMIT} vars, "
+            f"{stats.classes} classes",
+            file=sys.stderr,
+        )
+        for w in stats.warnings:
+            print(f"[py2ps] {w}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

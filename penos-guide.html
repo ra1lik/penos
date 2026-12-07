@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PenOS 0.4.1 — путеводитель по системе</title>
+  <style>
+    :root {
+      --bg-deep: #07080d;
+      --bg: #0b0d14;
+      --surface: #11141c;
+      --surface-raised: #1a1e28;
+      --hairline: rgba(238, 240, 245, 0.08);
+      --hairline-strong: rgba(238, 240, 245, 0.14);
+      --text-primary: #eef0f5;
+      --text-secondary: #a3a9b8;
+      --text-muted: #7a8296;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.12);
+      --positive: #4cc38a;
+      --amber: #e3b341;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg);
+      color: var(--text-primary);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+    }
+
+    .shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 32px;
+      align-items: start;
+    }
+
+    /* Sidebar navigation */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      background-color: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 16px;
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: 16px;
+    }
+
+    .brand-name {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .brand-ver {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+      background-color: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .nav-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 0 8px 8px;
+    }
+
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 8px;
+      border-radius: 8px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 14px;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+
+    .nav-link:hover {
+      background-color: var(--surface);
+      color: var(--text-primary);
+    }
+
+    .nav-num {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      width: 20px;
+      flex-shrink: 0;
+    }
+
+    .sidebar-foot {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .sidebar-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 8px;
+    }
+
+    .sidebar-row span:last-child {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+    }
+
+    /* Main content */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+      min-width: 0;
+    }
+
+    .hero {
+      background-color: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .hero-top {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.2;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .lead {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      max-width: 68ch;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .stat-card {
+      background-color: var(--bg);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-val {
+      font-family: var(--mono);
+      font-size: 20px;
+      line-height: 1.2;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .stat-val.accent {
+      color: var(--accent);
+    }
+
+    .stat-lbl {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .note-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 16px;
+      background-color: var(--surface-raised);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .note-bar strong {
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    /* Keycaps */
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1;
+      color: var(--text-primary);
+      background-color: var(--surface-raised);
+      border: 1px solid var(--hairline-strong);
+      border-bottom-width: 2px;
+      border-radius: 6px;
+      vertical-align: middle;
+    }
+
+    /* Sections */
+    .section {
+      background-color: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .section-step {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.3;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .section p {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    /* Code blocks with copy */
+    .cmd-block {
+      background-color: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .cmd-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--hairline);
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    .cmd-title {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline);
+      background-color: var(--surface-raised);
+      color: var(--text-secondary);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease), transform 140ms var(--ease);
+    }
+
+    .copy-btn:hover {
+      background-color: #232836;
+      color: var(--text-primary);
+      border-color: var(--hairline-strong);
+    }
+
+    .copy-btn:active {
+      transform: scale(0.97);
+    }
+
+    .copy-btn.copied {
+      color: var(--positive);
+      border-color: rgba(76, 195, 138, 0.35);
+    }
+
+    .copy-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    pre {
+      margin: 0;
+      padding: 12px 16px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-primary);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    pre.wrap {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Key-value action rows */
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .kv-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      background-color: var(--bg);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .kv-key {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .kv-desc {
+      color: var(--text-secondary);
+      text-align: right;
+    }
+
+    /* Inline code */
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--text-primary);
+      background-color: var(--surface-raised);
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--hairline);
+    }
+
+    /* Architecture diagram */
+    .arch-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .arch-box {
+      background-color: var(--bg);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .arch-title {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .arch-box.highlight {
+      border-color: rgba(88, 166, 255, 0.35);
+    }
+
+    .arch-box.highlight .arch-title {
+      color: var(--accent);
+    }
+
+    .arch-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .wow-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .wow-card {
+      background-color: var(--bg);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .wow-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .wow-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .wow-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .wow-action {
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-primary);
+      background-color: var(--surface-raised);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .wow-why {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      margin-bottom: auto;
+    }
+
+    .wow-cmd {
+      margin-top: 4px;
+      background-color: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .wow-cmd-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px 6px 10px;
+      border-bottom: 1px solid var(--hairline);
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    .wow-cmd-lbl {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .wow-cmd pre {
+      padding: 8px 10px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .copy-btn.sm {
+      height: 24px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+
+    @media (max-width: 880px) {
+      .shell {
+        grid-template-columns: 1fr;
+        padding: 20px 16px 48px;
+      }
+      .sidebar {
+        position: static;
+      }
+      .stats, .kv-grid, .arch-strip, .wow-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .note-bar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .stats, .kv-grid, .arch-strip, .wow-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-name">PenOS</span>
+        <span class="brand-ver">v0.4.1</span>
+      </div>
+      <div class="nav-label">Маршрут проверки</div>
+      <ul class="nav-list">
+        <li><a class="nav-link" href="#step-wow"><span class="nav-num">01</span><span>Что впечатляет</span></a></li>
+        <li><a class="nav-link" href="#step-1"><span class="nav-num">02</span><span>Консоль и VFS</span></a></li>
+        <li><a class="nav-link" href="#step-2"><span class="nav-num">03</span><span>Пакеты и tilewm</span></a></li>
+        <li><a class="nav-link" href="#step-3"><span class="nav-num">04</span><span>Desktop и драг</span></a></li>
+        <li><a class="nav-link" href="#step-4"><span class="nav-num">05</span><span>Свой байткод и импорт</span></a></li>
+        <li><a class="nav-link" href="#step-5"><span class="nav-num">06</span><span>Что под капотом</span></a></li>
+      </ul>
+      <div class="sidebar-foot">
+        <div class="sidebar-row"><span>Разрешение</span><span>640×360</span></div>
+        <div class="sidebar-row"><span>Костюмы UI</span><span>0 (100% Pen)</span></div>
+        <div class="sidebar-row"><span>Расширения</span><span>0 (Scratch 3.0)</span></div>
+        <div class="sidebar-row"><span>Размер JSON</span><span>35.29% от 5 МБ</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="hero" id="step-0">
+        <div class="hero-top">
+          <h1>Модульная ОС на чистом Scratch 3.0</h1>
+          <p class="lead">
+            Вся система рисуется одним пером без готовых спрайтов текста, кнопок и расширений TurboWarp:
+            векторный шрифт, клиппинг окон, ввод с регистром, файловая система, два оконных менеджера,
+            текстовый редактор и байткод-рантайм для пользовательских программ.
+          </p>
+        </div>
+
+        <div class="stats">
+          <div class="stat-card">
+            <span class="stat-val accent">100% Pen</span>
+            <span class="stat-lbl">Рендер без картинок</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-val">9 689</span>
+            <span class="stat-lbl">Блоков в 11 целях</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-val">240 FPS</span>
+            <span class="stat-lbl">Драг и скролл на dt</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-val">1.85 МБ</span>
+            <span class="stat-lbl">Вес project.json</span>
+          </div>
+        </div>
+
+        <div class="note-bar">
+          <div>
+            <strong>Как не набирать команды вручную:</strong> жми <kbd>Shift</kbd> + <kbd>Enter</kbd> в терминале или редакторе —
+            откроется окно ввода Scratch, куда вставляется скопированный текст из буфера.
+          </div>
+          <div>TurboWarp · 240 FPS · High Quality Pen</div>
+        </div>
+      </header>
+
+      <section class="section" id="step-wow">
+        <div class="section-head">
+          <span class="section-step">01</span>
+          <h2>Что стоит попробовать сразу, чтобы оценить масштаб</h2>
+        </div>
+        <p>
+          Большинство «ОС на Scratch» устроены как слайд-шоу: заранее нарисованные спрайты окон и заготовленные фоны.
+          Здесь всё наоборот — четыре вещи ниже лучше всего показывают, что именно выжато из голого пера и стандартных блоков.
+        </p>
+        <div class="wow-grid">
+          <div class="wow-card">
+            <div class="wow-top">
+              <span class="wow-title">Драг окон поверх текста на 240 FPS</span>
+              <span class="wow-tag">damage replay</span>
+            </div>
+            <div class="wow-action">В desktop открой Files поверх Terminal и быстро поводи окно за заголовок по диагонали</div>
+            <div class="wow-why">
+              Обычно перерисовка сотен векторных букв пером на каждом кадре обваливает FPS и мерцает.
+              Здесь фон под окном восстанавливается точечно из кеша команд, поэтому текст не рвётся и счётчик держится около 240 FPS.
+            </div>
+            <div class="wow-cmd">
+              <div class="wow-cmd-head">
+                <span class="wow-cmd-lbl">Команды в TTY</span>
+                <button class="copy-btn sm" type="button" data-copy="pkg install desktop&#10;startx desktop&#10;help&#10;files">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span>Копировать</span>
+                </button>
+              </div>
+              <pre>pkg install desktop
+startx desktop
+help
+files</pre>
+            </div>
+          </div>
+
+          <div class="wow-card">
+            <div class="wow-top">
+              <span class="wow-title">Жёсткий клиппинг и живой тайлинг</span>
+              <span class="wow-tag">clip stack</span>
+            </div>
+            <div class="wow-action">В tilewm нажми ` затем f (или введи files) — терминал сожмётся вдвое и пересчитает ширину строк</div>
+            <div class="wow-why">
+              В Scratch у пера нет области обрезки: линии и буквы обычно вылезают за рамки.
+              Здесь каждая строка, прямоугольник и круг математически режутся по границам окна с поправкой на толщину пера.
+            </div>
+            <div class="wow-cmd">
+              <div class="wow-cmd-head">
+                <span class="wow-cmd-lbl">Команды в TTY (выход: ` потом q)</span>
+                <button class="copy-btn sm" type="button" data-copy="pkg install tilewm&#10;startx tilewm&#10;help&#10;files">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span>Копировать</span>
+                </button>
+              </div>
+              <pre>pkg install tilewm
+startx tilewm
+help
+files</pre>
+            </div>
+          </div>
+
+          <div class="wow-card">
+            <div class="wow-top">
+              <span class="wow-title">Реальный ввод текста и регистр букв</span>
+              <span class="wow-tag">27 costumes</span>
+            </div>
+            <div class="wow-action">Набери смешанный регистр в Editor, вставь команду по Shift + Enter или открой файл через Shift + ЛКМ</div>
+            <div class="wow-why">
+              Ванильный Scratch считает что "a" = "A", а стандартное событие клавиш не ловит Backspace и удержание.
+              В PenOS регистр определяется через пустые технические костюмы, есть автоповтор по dt и вставка из буфера по Shift + Enter.
+            </div>
+            <div class="wow-cmd">
+              <div class="wow-cmd-head">
+                <span class="wow-cmd-lbl">Команды в консоли</span>
+                <button class="copy-btn sm" type="button" data-copy="echo &quot;Hello PenOS 0.4.1&quot;&#10;edit /home/user/readme.txt">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span>Копировать</span>
+                </button>
+              </div>
+              <pre>echo "Hello PenOS 0.4.1"
+edit /home/user/readme.txt</pre>
+            </div>
+          </div>
+
+          <div class="wow-card">
+            <div class="wow-top">
+              <span class="wow-title">Импорт и запуск своего GUI-кода на лету</span>
+              <span class="wow-tag">bytecode VM</span>
+            </div>
+            <div class="wow-action">Запусти bounce.ps в desktop/tilewm или вставь скрипт из секции 05 через import</div>
+            <div class="wow-why">
+              Внутри проекта работает однократный компилятор в байткод, собственный набор сисколлов (графика, VFS, мышь)
+              и лимит инструкций на кадр, чтобы бесконечный цикл в скрипте не повесил вкладку.
+            </div>
+            <div class="wow-cmd">
+              <div class="wow-cmd-head">
+                <span class="wow-cmd-lbl">Команды в окне Terminal</span>
+                <button class="copy-btn sm" type="button" data-copy="run /home/user/examples/bounce.ps&#10;import /home/user/demo.ps&#10;run /home/user/demo.ps">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span>Копировать</span>
+                </button>
+              </div>
+              <pre>run /home/user/examples/bounce.ps
+import /home/user/demo.ps
+run /home/user/demo.ps</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="step-1">
+        <div class="section-head">
+          <span class="section-step">02</span>
+          <h2>Консоль, файловая система и тест клиппинга</h2>
+        </div>
+        <p>
+          После запуска зелёного флага система загружается в полноэкранный TTY (<code>user@penos:/home/user$</code>).
+          Работают смешанный регистр букв, автоповтор клавиш, история на стрелках <kbd>↑</kbd>/<kbd>↓</kbd>,
+          скролл <kbd>Shift</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd> и перенаправление вывода <code>&gt;</code> / <code>&gt;&gt;</code>.
+        </p>
+        <div class="cmd-block">
+          <div class="cmd-head">
+            <span class="cmd-title">Базовые команды в TTY</span>
+            <button class="copy-btn" type="button" data-copy="help&#10;sysinfo&#10;ls&#10;cat /etc/os-release&#10;mkdir lab&#10;echo &quot;hello linux&quot; > lab/note.txt&#10;cat lab/note.txt&#10;gfxtest">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Копировать</span>
+            </button>
+          </div>
+          <pre>help
+sysinfo
+ls
+cat /etc/os-release
+mkdir lab
+echo "hello linux" > lab/note.txt
+cat lab/note.txt
+gfxtest</pre>
+        </div>
+        <p>
+          Команда <code>gfxtest</code> запускает диагностический стенд 2D-движка: 95-глифовый векторный шрифт и математическую обрезку
+          геометрии с текстом во вложенных окнах без вылетов круглого пера за рамки. Выход назад в TTY — <kbd>q</kbd> или клик мышью.
+        </p>
+      </section>
+
+      <section class="section" id="step-2">
+        <div class="section-head">
+          <span class="section-step">03</span>
+          <h2>Пакетный менеджер и тайлинг в духе i3/dwm</h2>
+        </div>
+        <p>
+          Графические окружения и консольные утилиты по умолчанию не установлены — их нужно поставить из локального репозитория
+          через <code>pkg</code>.
+        </p>
+        <div class="cmd-block">
+          <div class="cmd-head">
+            <span class="cmd-title">Установка пакетов и старт tilewm</span>
+            <button class="copy-btn" type="button" data-copy="pkg list&#10;pkg install tree&#10;pkg install calc&#10;tree /&#10;calc &quot;(12 + 8) * 3&quot;&#10;pkg install tilewm&#10;startx tilewm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Копировать</span>
+            </button>
+          </div>
+          <pre>pkg list
+pkg install tree
+pkg install calc
+tree /
+calc "(12 + 8) * 3"
+pkg install tilewm
+startx tilewm</pre>
+        </div>
+        <p>
+          Клавиша <code>Escape</code> в системе не используется, чтобы браузер не выходил из полноэкранного режима.
+          В <code>tilewm</code> командный префикс — бэктик <kbd>`</kbd> (в верхней строке загорается янтарный индикатор).
+          Обрати внимание, как при открытии второго окна терминал сжимается вдвое и сам пересчитывает число колонок и перенос строк.
+        </p>
+        <div class="kv-grid">
+          <div class="kv-item">
+            <span class="kv-key"><kbd>`</kbd> затем <kbd>f</kbd></span>
+            <span class="kv-desc">Открыть файловый менеджер Files</span>
+          </div>
+          <div class="kv-item">
+            <span class="kv-key"><kbd>`</kbd> затем <kbd>e</kbd></span>
+            <span class="kv-desc">Открыть текстовый редактор Editor</span>
+          </div>
+          <div class="kv-item">
+            <span class="kv-key"><kbd>`</kbd> затем <kbd>n</kbd> / <kbd>c</kbd></span>
+            <span class="kv-desc">Переключить фокус / закрыть окно</span>
+          </div>
+          <div class="kv-item">
+            <span class="kv-key"><kbd>`</kbd> + <kbd>q</kbd> или <kbd>~</kbd></span>
+            <span class="kv-desc">Чистый выход обратно в TTY</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="step-3">
+        <div class="section-head">
+          <span class="section-step">04</span>
+          <h2>Классический Desktop и драг на 240 FPS</h2>
+        </div>
+        <p>
+          Вернувшись в консоль, поставь второе окружение. Те же самые приложения откроются уже как перекрывающиеся плавающие окна
+          с Z-порядком по клику, заголовками, кнопкой закрытия и нижней панелью задач.
+        </p>
+        <div class="cmd-block">
+          <div class="cmd-head">
+            <span class="cmd-title">Запуск desktop</span>
+            <button class="copy-btn" type="button" data-copy="pkg install desktop&#10;startx desktop">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Копировать</span>
+            </button>
+          </div>
+          <pre>pkg install desktop
+startx desktop</pre>
+        </div>
+        <p>
+          Открой <code>Files</code> с нижней панели, походи по <code>/etc</code> и <code>/home/user/examples</code>,
+          затем зажми шапку окна и потаскай его поверх текста в <code>Terminal</code>.
+          При драге перерисовывается не весь экран, а только открывшаяся полоса из кеша команд, поэтому текст под окном остаётся целым без шлейфов и просадок FPS.
+        </p>
+      </section>
+
+      <section class="section" id="step-4">
+        <div class="section-head">
+          <span class="section-step">05</span>
+          <h2>Байткод-рантайм (.ps), редактор и импорт кода</h2>
+        </div>
+        <p>
+          Скрипты на языке PenScript один раз компилируются в плоский байткод и работают как консольные утилиты или полноценные
+          оконные приложения с циклом <code>init</code> / <code>tick</code> / <code>draw</code> и лимитом инструкций на кадр от зависаний.
+        </p>
+        <div class="cmd-block">
+          <div class="cmd-head">
+            <span class="cmd-title">Запуск встроенных примеров и редактора</span>
+            <button class="copy-btn" type="button" data-copy="run /home/user/examples/sysreport.ps&#10;cat /tmp/report.txt&#10;run /home/user/examples/bounce.ps&#10;edit /home/user/examples/bounce.ps">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Копировать</span>
+            </button>
+          </div>
+          <pre>run /home/user/examples/sysreport.ps
+cat /tmp/report.txt
+run /home/user/examples/bounce.ps
+edit /home/user/examples/bounce.ps</pre>
+        </div>
+        <p>
+          В окне <code>Bounce</code> клик по холсту добавляет шарик и обновляет заголовок окна, <kbd>Shift</kbd> + <kbd>ЛКМ</kbd> меняет цвет,
+          <kbd>Space</kbd> ставит на паузу. В <code>Files</code> по <kbd>Shift</kbd> + <kbd>ЛКМ</kbd> скрипт сразу запускается, а текстовый файл открывается в редакторе.
+        </p>
+        <div class="cmd-block">
+          <div class="cmd-head">
+            <span class="cmd-title">Импорт своего GUI-приложения через import /home/user/demo.ps</span>
+            <button class="copy-btn" type="button" data-copy="app &quot;HiLinux&quot; 240 160; sub init; set x 20; end; sub tick; set d 80 * dt; set x x + d; if x > 200; set x 20; end; redraw; end; sub draw; clear 0x0B0F14; rect x 65 32 32 0x3FB950; text 12 14 12 0xE6EDF3 &quot;Hello Linux!&quot; 1; end">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Копировать скрипт</span>
+            </button>
+          </div>
+          <pre class="wrap">app "HiLinux" 240 160; sub init; set x 20; end; sub tick; set d 80 * dt; set x x + d; if x > 200; set x 20; end; redraw; end; sub draw; clear 0x0B0F14; rect x 65 32 32 0x3FB950; text 12 14 12 0xE6EDF3 "Hello Linux!" 1; end</pre>
+        </div>
+        <p>
+          Введи <code>import /home/user/demo.ps</code>, вставь скопированную строку в окно Scratch (<code>;</code> развернётся в переносы строк)
+          и запусти <code>run /home/user/demo.ps</code> — оно откроется в том же окне WM и будет работать и в <code>tilewm</code>, и в <code>desktop</code>.
+        </p>
+      </section>
+
+      <section class="section" id="step-5">
+        <div class="section-head">
+          <span class="section-step">06</span>
+          <h2>Что устроено не так, как в обычных Scratch-проектах</h2>
+        </div>
+        <p>
+          В стандартном Scratch нет разделения регистра букв (<code>"a" = "A"</code> возвращает true), нет <code>split</code>, словарей,
+          подстрок и возврата значений из процедур. Поэтому вся архитектура разделена на независимые спрайты поверх общего дисплей-листа и виртуальной ФС.
+        </p>
+        <div class="arch-strip">
+          <div class="arch-box highlight">
+            <span class="arch-title">Gfx + 27 костюмов</span>
+            <span class="arch-sub">Отличает верхний регистр от нижнего через переключение пустых костюмов, режет линии по Лиангу–Барски и держит кеш сцены для драга.</span>
+          </div>
+          <div class="arch-box">
+            <span class="arch-title">Stage + Input</span>
+            <span class="arch-sub">Тайминги на days_since_2000 (без timer), wait(0) на холостых кадрах, опрос 75 клавиш с автоповтором и мыши 640×360.</span>
+          </div>
+          <div class="arch-box">
+            <span class="arch-title">VFS + Session</span>
+            <span class="arch-sub">Inode-дерево в списках Stage и общий оконный контракт: приложения рисуют только внутри выданных границ.</span>
+          </div>
+          <div class="arch-box">
+            <span class="arch-title">Runtime + Editor</span>
+            <span class="arch-sub">Компилятор PenScript в байткод с защитой по шагам (4 000 GUI / 20 000 CLI) и встроенный редактор на тех же окнах.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var buttons = document.querySelectorAll(".copy-btn");
+      var checkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>Скопировано</span>';
+      var copyIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Копировать</span>';
+
+      function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      buttons.forEach(function (btn) {
+        var defaultHtml = btn.innerHTML;
+        btn.addEventListener("click", function () {
+          var raw = btn.getAttribute("data-copy") || "";
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(raw).catch(function () { fallbackCopy(raw); });
+          } else {
+            fallbackCopy(raw);
+          }
+          btn.classList.add("copied");
+          btn.innerHTML = checkIcon;
+          setTimeout(function () {
+            btn.classList.remove("copied");
+            btn.innerHTML = defaultHtml || copyIcon;
+          }, 1500);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,829 @@
+"""PenScript multi-process bytecode interpreter, syscalls, and segmented heap."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sb3gen import (
+    BlockBuilder,
+    ProcHandle,
+    Sprite,
+    VarRef,
+    abs_,
+    acos,
+    asin,
+    atan,
+    ceil,
+    contains,
+    cos,
+    floor,
+    join,
+    key_pressed,
+    letter_of,
+    random_num,
+    round_,
+    sin,
+    sqrt,
+    str_length,
+    tan,
+)
+
+from ..config import (
+    COL_TERM_RED,
+    DIRTY_PARTIAL,
+    VFS_OK,
+    VFS_OP_LIST,
+    VFS_OP_MKDIR,
+    VFS_OP_READ,
+    VFS_OP_RM,
+    VFS_OP_STAT,
+    VFS_OP_WRITE,
+    VM_ARR_STRIDE,
+    VM_CODE_STRIDE,
+    VM_CSTK_STRIDE,
+    VM_OP_ARR_CLEAR,
+    VM_OP_ARR_DEL,
+    VM_OP_ARR_GET,
+    VM_OP_ARR_LEN,
+    VM_OP_ARR_POP,
+    VM_OP_ARR_PUSH,
+    VM_OP_ARR_RESIZE,
+    VM_OP_ARR_SET,
+    VM_OP_BINOP,
+    VM_OP_BOX,
+    VM_OP_CALL,
+    VM_OP_CIRCLE,
+    VM_OP_CLEAR,
+    VM_OP_EXEC,
+    VM_OP_HALT,
+    VM_OP_JMP,
+    VM_OP_JZ,
+    VM_OP_KDOWN,
+    VM_OP_LINE,
+    VM_OP_PRINT,
+    VM_OP_RECT,
+    VM_OP_REDRAW,
+    VM_OP_RET,
+    VM_OP_RING,
+    VM_OP_SET,
+    VM_OP_TEXT,
+    VM_OP_TRI,
+    VM_OP_UNOP,
+    VM_OP_VFS_LIST,
+    VM_OP_VFS_MKDIR,
+    VM_OP_VFS_READ,
+    VM_OP_VFS_RM,
+    VM_OP_VFS_STAT,
+    VM_OP_VFS_WRITE,
+    VM_OP_WIN_CLOSE,
+    VM_OP_WIN_TITLE,
+    VM_VAR_STRIDE,
+)
+from ..shell.shell import _emit_vfs_call
+from ..state import ConsoleWriter, DisplayListWriter, OSState
+from .compiler import VMCodeLists
+
+
+@dataclass
+class VMProcs:
+    bind_proc: ProcHandle
+    run_from: ProcHandle
+    sync_sys: ProcHandle
+    cur_pid: VarRef
+    cur_slot: VarRef
+
+
+def build_vm_procs(
+    sp: Sprite,
+    b: BlockBuilder,
+    state: OSState,
+    dl: DisplayListWriter,
+    cw: ConsoleWriter,
+    vm: VMCodeLists,
+) -> VMProcs:
+    b.set_column("vm_exec", header_note="PENSCRIPT MULTI-PROCESS VM EXECUTOR & SYSCALLS")
+
+    cur_pid = sp.add_var("vm_cur_pid", 0)
+    cur_slot = sp.add_var("vm_cur_slot", 1)
+    cur_code_base = sp.add_var("vm_cur_cbase", 0)
+    cur_code_end = sp.add_var("vm_cur_cend", 0)
+    cur_var_base = sp.add_var("vm_cur_vbase", 0)
+    cur_arr_base = sp.add_var("vm_cur_abase", 0)
+    cur_arr_len = sp.add_var("vm_cur_alen", 0)
+    cur_cstk_base = sp.add_var("vm_cur_sbase", 0)
+    cur_cstk_len = sp.add_var("vm_cur_slen", 0)
+    cur_app_name = sp.add_var("vm_cur_app", "")
+
+    vm_pc = sp.add_var("vm_pc", 1)
+    vm_next_pc = sp.add_var("vm_next_pc", 1)
+    vm_steps = sp.add_var("vm_steps", 0)
+    vm_op_cur = sp.add_var("vm_op_cur", 0)
+    vm_m = sp.add_var("vm_m", "")
+    vm_ev = sp.add_var("vm_ev", 0)
+    va = sp.add_var("vm_va", 0)
+    vb = sp.add_var("vm_vb", 0)
+    vc = sp.add_var("vm_vc", 0)
+    vd = sp.add_var("vm_vd", 0)
+    ve = sp.add_var("vm_ve", 0)
+    vf = sp.add_var("vm_vf", 0)
+    vg = sp.add_var("vm_vg", 0)
+    vm_cond = sp.add_var("vm_cond", 0)
+    vm_k = sp.add_var("vm_k", 0)
+
+    with b.def_proc("rt_bind_proc", ["pid"], warp=True) as (bind_proc, args):
+        (pid_arg,) = args
+        b.set_var(cur_pid, pid_arg + 0)
+        b.set_var(cur_slot, cur_pid + 1)
+        b.set_var(cur_code_base, cur_pid * VM_CODE_STRIDE)
+        b.set_var(cur_code_end, cur_code_base + vm.proc_code_len[cur_slot])
+        b.set_var(cur_var_base, cur_pid * VM_VAR_STRIDE)
+        b.set_var(cur_arr_base, cur_pid * VM_ARR_STRIDE)
+        b.set_var(cur_arr_len, vm.proc_arr_len[cur_slot])
+        b.set_var(cur_cstk_base, cur_pid * VM_CSTK_STRIDE)
+        b.set_var(cur_cstk_len, vm.proc_cstk_len[cur_slot])
+        b.set_var(cur_app_name, join("app", cur_pid))
+
+    with b.def_proc("vm_arr_ensure", ["need_abs"], warp=True) as (arr_ensure_proc, args):
+        (need_abs,) = args
+        with b.repeat_until(vm.arr.length() >= need_abs):
+            b.add_to_list(vm.arr, 0)
+
+    with b.def_proc("vm_arr_push_val", ["val"], warp=True) as (arr_push_proc, args):
+        (val_arg,) = args
+        with b.if_(cur_arr_len < VM_ARR_STRIDE):
+            b.change_var(cur_arr_len, 1)
+            b.call(arr_ensure_proc, cur_arr_base + cur_arr_len)
+            b.replace_item(vm.arr, cur_arr_base + cur_arr_len, val_arg)
+            b.replace_item(vm.proc_arr_len, cur_slot, cur_arr_len)
+
+    with b.def_proc("vm_sync_sys", ["vx", "vy", "vw", "vh", "vfoc", "vkey"], warp=True) as (
+        sync_proc,
+        args,
+    ):
+        vx, vy, vw, vh, vfoc, vkey = args
+        b.replace_item(vm.vval, cur_var_base + 1, state.os_dt)
+        b.replace_item(vm.vval, cur_var_base + 2, state.os_now)
+        b.replace_item(vm.vval, cur_var_base + 3, state.os_fps)
+        b.replace_item(vm.vval, cur_var_base + 4, vw)
+        b.replace_item(vm.vval, cur_var_base + 5, vh)
+        b.replace_item(vm.vval, cur_var_base + 6, vfoc)
+        b.replace_item(vm.vval, cur_var_base + 7, state.wm_env)
+        b.replace_item(vm.vval, cur_var_base + 8, state.sh_cwd_path)
+        b.replace_item(vm.vval, cur_var_base + 9, state.ms_x - vx)
+        b.replace_item(vm.vval, cur_var_base + 10, state.ms_y - vy)
+        b.replace_item(vm.vval, cur_var_base + 11, state.ms_down)
+
+        b.replace_item(vm.vval, cur_var_base + 12, 0)
+        b.replace_item(vm.vval, cur_var_base + 13, 0)
+        b.replace_item(vm.vval, cur_var_base + 14, 0)
+        with b.if_(state.wm_ms_target.eq(cur_app_name)):
+            with b.if_(state.ms_pressed.eq(1)):
+                with b.if_else(state.kb_shift.eq(1)) as (sh_c, norm_c):
+                    with sh_c:
+                        b.replace_item(vm.vval, cur_var_base + 14, 1)
+                    with norm_c:
+                        b.replace_item(vm.vval, cur_var_base + 12, 1)
+            with b.if_(state.ms_released.eq(1)):
+                b.replace_item(vm.vval, cur_var_base + 13, 1)
+
+        b.replace_item(vm.vval, cur_var_base + 15, vkey)
+        b.replace_item(vm.vval, cur_var_base + 16, state.kb_shift)
+
+        b.set_var(vm_k, state.vm_args.length())
+        b.replace_item(vm.vval, cur_var_base + 17, vm_k)
+        for slot_i in range(1, 5):
+            with b.if_else(vm_k >= slot_i) as (has_arg, no_arg):
+                with has_arg:
+                    b.replace_item(vm.vval, cur_var_base + 17 + slot_i, state.vm_args[slot_i])
+                with no_arg:
+                    b.replace_item(vm.vval, cur_var_base + 17 + slot_i, "")
+
+    with b.def_proc("vm_eval", ["raw", "mch"], warp=True) as (eval_proc, args):
+        raw, mch = args
+        with b.if_else(mch.eq("v")) as (is_v, is_l):
+            with is_v:
+                b.set_var(vm_ev, vm.vval[raw])
+            with is_l:
+                b.set_var(vm_ev, raw)
+
+    with b.def_proc("vm_step", [], warp=True) as (step_proc, _):
+        b.set_vars([(vm_op_cur, vm.op[vm_pc]), (vm_m, vm.mode[vm_pc]), (vm_next_pc, vm_pc + 1)])
+
+        # 1. SET
+        with b.if_(vm_op_cur.eq(VM_OP_SET)):
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.replace_item(vm.vval, vm.a[vm_pc], vm_ev)
+            b.stop_this_script()
+
+        # 2. UNOP
+        with b.if_(vm_op_cur.eq(VM_OP_UNOP)):
+            b.set_var(vb, vm.b[vm_pc])
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            with b.if_(vb.eq("neg")):
+                b.replace_item(vm.vval, vm.a[vm_pc], 0 - vc)
+                b.stop_this_script()
+            with b.if_(vb.eq("abs")):
+                b.replace_item(vm.vval, vm.a[vm_pc], abs_(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("sin")):
+                b.replace_item(vm.vval, vm.a[vm_pc], sin(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("cos")):
+                b.replace_item(vm.vval, vm.a[vm_pc], cos(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("tan")):
+                b.replace_item(vm.vval, vm.a[vm_pc], tan(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("asin")):
+                b.replace_item(vm.vval, vm.a[vm_pc], asin(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("acos")):
+                b.replace_item(vm.vval, vm.a[vm_pc], acos(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("atan")):
+                b.replace_item(vm.vval, vm.a[vm_pc], atan(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("sqrt")):
+                b.replace_item(vm.vval, vm.a[vm_pc], sqrt(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("floor")):
+                b.replace_item(vm.vval, vm.a[vm_pc], floor(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("ceil")):
+                b.replace_item(vm.vval, vm.a[vm_pc], ceil(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("round")):
+                b.replace_item(vm.vval, vm.a[vm_pc], round_(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("int")):
+                with b.if_else(vc >= 0) as (pos_i, neg_i):
+                    with pos_i:
+                        b.replace_item(vm.vval, vm.a[vm_pc], floor(vc))
+                    with neg_i:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0 - floor(0 - vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("str")):
+                b.replace_item(vm.vval, vm.a[vm_pc], join("", vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("len")):
+                b.replace_item(vm.vval, vm.a[vm_pc], str_length(vc))
+                b.stop_this_script()
+            with b.if_(vb.eq("not")):
+                with b.if_else(vc.eq(0)) as (z_y, z_n):
+                    with z_y:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 1)
+                    with z_n:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+            b.stop_this_script()
+
+        # 3. BINOP
+        with b.if_(vm_op_cur.eq(VM_OP_BINOP)):
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.set_var(vc, vm.c[vm_pc])
+            b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
+            b.set_var(vd, vm_ev)
+            with b.if_(vc.eq("+")):
+                b.replace_item(vm.vval, vm.a[vm_pc], vb + vd)
+                b.stop_this_script()
+            with b.if_(vc.eq("-")):
+                b.replace_item(vm.vval, vm.a[vm_pc], vb - vd)
+                b.stop_this_script()
+            with b.if_(vc.eq("*")):
+                b.replace_item(vm.vval, vm.a[vm_pc], vb * vd)
+                b.stop_this_script()
+            with b.if_(vc.eq("/")):
+                with b.if_else(vd.eq(0)) as (dz, nz):
+                    with dz:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+                    with nz:
+                        b.replace_item(vm.vval, vm.a[vm_pc], vb / vd)
+                b.stop_this_script()
+            with b.if_(vc.eq("//")):
+                with b.if_else(vd.eq(0)) as (fdz, fnz):
+                    with fdz:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+                    with fnz:
+                        b.replace_item(vm.vval, vm.a[vm_pc], floor(vb / vd))
+                b.stop_this_script()
+            with b.if_(vc.eq("%")):
+                with b.if_else(vd.eq(0)) as (mz, nmz):
+                    with mz:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+                    with nmz:
+                        b.replace_item(vm.vval, vm.a[vm_pc], vb % vd)
+                b.stop_this_script()
+            with b.if_(vc.eq("..")):
+                b.replace_item(vm.vval, vm.a[vm_pc], join(vb, vd))
+                b.stop_this_script()
+            with b.if_(vc.eq("rand")):
+                b.replace_item(vm.vval, vm.a[vm_pc], random_num(vb, vd))
+                b.stop_this_script()
+            with b.if_(vc.eq("randf")):
+                b.replace_item(
+                    vm.vval,
+                    vm.a[vm_pc],
+                    vb + (random_num(0, 1000000) / 1000000) * (vd - vb),
+                )
+                b.stop_this_script()
+            with b.if_(vc.eq("atan2")):
+                with b.if_else(vd > 0) as (x_pos, x_le0):
+                    with x_pos:
+                        b.replace_item(vm.vval, vm.a[vm_pc], atan(vb / vd))
+                    with x_le0:
+                        with b.if_else(vd < 0) as (x_neg, x_zero):
+                            with x_neg:
+                                with b.if_else(vb >= 0) as (y_ge0, y_lt0):
+                                    with y_ge0:
+                                        b.replace_item(vm.vval, vm.a[vm_pc], atan(vb / vd) + 180)
+                                    with y_lt0:
+                                        b.replace_item(vm.vval, vm.a[vm_pc], atan(vb / vd) - 180)
+                            with x_zero:
+                                with b.if_else(vb > 0) as (y_p, y_np):
+                                    with y_p:
+                                        b.replace_item(vm.vval, vm.a[vm_pc], 90)
+                                    with y_np:
+                                        with b.if_else(vb < 0) as (y_n, y_z):
+                                            with y_n:
+                                                b.replace_item(vm.vval, vm.a[vm_pc], -90)
+                                            with y_z:
+                                                b.replace_item(vm.vval, vm.a[vm_pc], 0)
+                b.stop_this_script()
+            with b.if_(vc.eq("char")):
+                b.replace_item(vm.vval, vm.a[vm_pc], letter_of(vd, vb))
+                b.stop_this_script()
+            with b.if_(vc.eq("in")):
+                with b.if_else(contains(vb, vd)) as (in_y, in_n):
+                    with in_y:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 1)
+                    with in_n:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+                b.stop_this_script()
+            with b.if_(vc.eq("==")):
+                b.set_var(vm_cond, 0)
+                with b.if_else(
+                    (vb.ne(""))
+                    .and_(vd.ne(""))
+                    .and_((vb + 0).eq(vb))
+                    .and_((vd + 0).eq(vd))
+                ) as (beq_num, beq_str):
+                    with beq_num:
+                        with b.if_(vb.eq(vd)):
+                            b.set_var(vm_cond, 1)
+                    with beq_str:
+                        with b.if_(join("_", vb).eq(join("_", vd))):
+                            b.set_var(vm_cond, 1)
+                b.replace_item(vm.vval, vm.a[vm_pc], vm_cond)
+                b.stop_this_script()
+            with b.if_(vc.eq("!=")):
+                b.set_var(vm_cond, 0)
+                with b.if_else(
+                    (vb.ne(""))
+                    .and_(vd.ne(""))
+                    .and_((vb + 0).eq(vb))
+                    .and_((vd + 0).eq(vd))
+                ) as (bne_num, bne_str):
+                    with bne_num:
+                        with b.if_(vb.ne(vd)):
+                            b.set_var(vm_cond, 1)
+                    with bne_str:
+                        with b.if_(join("_", vb).ne(join("_", vd))):
+                            b.set_var(vm_cond, 1)
+                b.replace_item(vm.vval, vm.a[vm_pc], vm_cond)
+                b.stop_this_script()
+            with b.if_(vc.eq("<")):
+                with b.if_else(vb < vd) as (lt_y, lt_n):
+                    with lt_y:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 1)
+                    with lt_n:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+                b.stop_this_script()
+            with b.if_(vc.eq(">")):
+                with b.if_else(vb > vd) as (gt_y, gt_n):
+                    with gt_y:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 1)
+                    with gt_n:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+                b.stop_this_script()
+            with b.if_(vc.eq("<=")):
+                with b.if_else(vb <= vd) as (le_y, le_n):
+                    with le_y:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 1)
+                    with le_n:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+                b.stop_this_script()
+            with b.if_(vc.eq(">=")):
+                with b.if_else(vb >= vd) as (ge_y, ge_n):
+                    with ge_y:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 1)
+                    with ge_n:
+                        b.replace_item(vm.vval, vm.a[vm_pc], 0)
+            b.stop_this_script()
+
+        # 4. JMP
+        with b.if_(vm_op_cur.eq(VM_OP_JMP)):
+            b.set_var(vm_next_pc, vm.a[vm_pc])
+            b.stop_this_script()
+
+        # 5. JZ
+        with b.if_(vm_op_cur.eq(VM_OP_JZ)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.set_var(vb, vm.b[vm_pc])
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            b.set_var(vm_cond, 0)
+            with b.if_(vb.eq("==")):
+                with b.if_else(
+                    (va.ne(""))
+                    .and_(vc.ne(""))
+                    .and_((va + 0).eq(va))
+                    .and_((vc + 0).eq(vc))
+                ) as (num_eq, str_eq):
+                    with num_eq:
+                        with b.if_(va.eq(vc)):
+                            b.set_var(vm_cond, 1)
+                    with str_eq:
+                        with b.if_(join("_", va).eq(join("_", vc))):
+                            b.set_var(vm_cond, 1)
+            with b.if_(vb.eq("!=")):
+                with b.if_else(
+                    (va.ne(""))
+                    .and_(vc.ne(""))
+                    .and_((va + 0).eq(va))
+                    .and_((vc + 0).eq(vc))
+                ) as (num_ne, str_ne):
+                    with num_ne:
+                        with b.if_(va.ne(vc)):
+                            b.set_var(vm_cond, 1)
+                    with str_ne:
+                        with b.if_(join("_", va).ne(join("_", vc))):
+                            b.set_var(vm_cond, 1)
+            with b.if_(vb.eq("<")):
+                with b.if_(va < vc):
+                    b.set_var(vm_cond, 1)
+            with b.if_(vb.eq(">")):
+                with b.if_(va > vc):
+                    b.set_var(vm_cond, 1)
+            with b.if_(vb.eq("<=")):
+                with b.if_(va <= vc):
+                    b.set_var(vm_cond, 1)
+            with b.if_(vb.eq(">=")):
+                with b.if_(va >= vc):
+                    b.set_var(vm_cond, 1)
+            with b.if_(vm_cond.eq(0)):
+                b.set_var(vm_next_pc, vm.d[vm_pc])
+            b.stop_this_script()
+
+        # 6. CALL (segmented call stack)
+        with b.if_(vm_op_cur.eq(VM_OP_CALL)):
+            b.set_var(va, vm.a[vm_pc])
+            with b.if_((va > cur_code_base).and_(cur_cstk_len < VM_CSTK_STRIDE)):
+                b.change_var(cur_cstk_len, 1)
+                b.replace_item(vm.cstk, cur_cstk_base + cur_cstk_len, vm_pc + 1)
+                b.replace_item(vm.proc_cstk_len, cur_slot, cur_cstk_len)
+                b.set_var(vm_next_pc, va)
+            b.stop_this_script()
+
+        # 7. RET
+        with b.if_(vm_op_cur.eq(VM_OP_RET)):
+            with b.if_else(cur_cstk_len > 0) as (has_r, no_r):
+                with has_r:
+                    b.set_var(vm_next_pc, vm.cstk[cur_cstk_base + cur_cstk_len])
+                    b.change_var(cur_cstk_len, -1)
+                    b.replace_item(vm.proc_cstk_len, cur_slot, cur_cstk_len)
+                with no_r:
+                    b.set_var(vm_next_pc, 0)
+            b.stop_this_script()
+
+        # 8. HALT
+        with b.if_(vm_op_cur.eq(VM_OP_HALT)):
+            b.set_var(vm_next_pc, 0)
+            b.stop_this_script()
+
+        # 9-15 & 36. GFX SYSCALLS (strictly inside vp_x/vp_y/vp_w/vp_h, clip-safe)
+        with b.if_(vm_op_cur.eq(VM_OP_CLEAR)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            dl.fill_rect(state.vp_x, state.vp_y, state.vp_w, state.vp_h, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_RECT)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
+            b.set_var(vd, vm_ev)
+            b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
+            dl.fill_rect(state.vp_x + va, state.vp_y + vb, vc, vd, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_BOX)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
+            b.set_var(vd, vm_ev)
+            b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
+            b.set_var(ve, vm_ev)
+            b.call(eval_proc, vm.f[vm_pc], letter_of(6, vm_m))
+            dl.stroke_rect(state.vp_x + va, state.vp_y + vb, vc, vd, ve, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_LINE)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
+            b.set_var(vd, vm_ev)
+            b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
+            b.set_var(ve, vm_ev)
+            b.call(eval_proc, vm.f[vm_pc], letter_of(6, vm_m))
+            dl.line(state.vp_x + va, state.vp_y + vb, state.vp_x + vc, state.vp_y + vd, ve, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_CIRCLE)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
+            dl.fill_circle(state.vp_x + va, state.vp_y + vb, vc, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_RING)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
+            b.set_var(vd, vm_ev)
+            b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
+            dl.stroke_circle(state.vp_x + va, state.vp_y + vb, vc, vd, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_TEXT)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
+            b.set_var(vd, vm_ev)
+            b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
+            b.set_var(ve, vm_ev)
+            b.call(eval_proc, vm.f[vm_pc], letter_of(6, vm_m))
+            dl.text(ve, state.vp_x + va, state.vp_y + vb, vc, vd, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_TRI)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            b.set_var(vc, vm_ev)
+            b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
+            b.set_var(vd, vm_ev)
+            b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
+            b.set_var(ve, vm_ev)
+            b.call(eval_proc, vm.f[vm_pc], letter_of(6, vm_m))
+            b.set_var(vf, vm_ev)
+            b.call(eval_proc, vm.g[vm_pc], letter_of(7, vm_m))
+            dl.fill_tri(
+                state.vp_x + va,
+                state.vp_y + vb,
+                state.vp_x + vc,
+                state.vp_y + vd,
+                state.vp_x + ve,
+                state.vp_y + vf,
+                vm_ev,
+            )
+            b.stop_this_script()
+
+        # 35. KDOWN (focus-gated for GUI apps)
+        with b.if_(vm_op_cur.eq(VM_OP_KDOWN)):
+            with b.if_((cur_pid > 0).and_(vm.vval[cur_var_base + 6].eq(0))):
+                b.replace_item(vm.vval, vm.b[vm_pc], 0)
+                b.stop_this_script()
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            with b.if_(va.eq("up")):
+                b.set_var(va, "up arrow")
+            with b.if_(va.eq("down")):
+                b.set_var(va, "down arrow")
+            with b.if_(va.eq("left")):
+                b.set_var(va, "left arrow")
+            with b.if_(va.eq("right")):
+                b.set_var(va, "right arrow")
+            with b.if_else(key_pressed(va)) as (kd_y, kd_n):
+                with kd_y:
+                    b.replace_item(vm.vval, vm.b[vm_pc], 1)
+                with kd_n:
+                    b.replace_item(vm.vval, vm.b[vm_pc], 0)
+            b.stop_this_script()
+
+        # 16-21. VFS SYSCALLS
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_READ)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            _emit_vfs_call(b, state, VFS_OP_READ, state.sh_cwd_id, vm_ev)
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                b.replace_item(vm.vval, vm.b[vm_pc], state.vfs_res_data)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_WRITE)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_var(vb, vm_ev)
+            b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
+            _emit_vfs_call(b, state, VFS_OP_WRITE, state.sh_cwd_id, va, vb, vm_ev, "user")
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_LIST)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            _emit_vfs_call(b, state, 2, state.sh_cwd_id, vm_ev)
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.set_var(cur_arr_len, 0)
+            b.replace_item(vm.proc_arr_len, cur_slot, 0)
+            b.replace_item(vm.vval, cur_var_base + 22, 0)
+            with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                _emit_vfs_call(b, state, VFS_OP_LIST, state.vfs_res_id)
+                b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+                with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                    b.set_vars([(vm_k, 1), (va, state.vfs_out_names.length())])
+                    with b.repeat_until(vm_k > va):
+                        b.call(arr_push_proc, state.vfs_out_names[vm_k])
+                        b.change_var(vm_k, 1)
+                    b.replace_item(vm.vval, cur_var_base + 22, cur_arr_len)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_MKDIR)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            _emit_vfs_call(b, state, VFS_OP_MKDIR, state.sh_cwd_id, vm_ev)
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_RM)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            _emit_vfs_call(b, state, VFS_OP_RM, state.sh_cwd_id, vm_ev)
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_VFS_STAT)):
+            _emit_vfs_call(b, state, VFS_OP_STAT)
+            b.replace_item(vm.vval, cur_var_base + 24, state.vfs_stat_dirs)
+            b.replace_item(vm.vval, cur_var_base + 25, state.vfs_stat_files)
+            b.replace_item(vm.vval, cur_var_base + 26, state.vfs_stat_bytes)
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        # 22-26. SYSTEM & WM SYSCALLS
+        with b.if_(vm_op_cur.eq(VM_OP_PRINT)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            cw.write(va, vm_ev)
+            b.set_var(state.app_dirty_term, 2)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_WIN_TITLE)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(state.vm_app_title, vm_ev)
+            b.set_var(state.vm_req_pid, cur_pid)
+            b.set_vars([(state.wm_req_op, "set_title"), (state.wm_req_arg, vm_ev)])
+            b.broadcast_and_wait("wm:cmd")
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_WIN_CLOSE)):
+            b.replace_item(state.proc_active, cur_slot, 0)
+            b.replace_item(state.proc_dirty, cur_slot, 0)
+            b.set_var(state.vm_req_pid, cur_pid)
+            b.set_vars([(state.wm_req_op, "close_app"), (state.wm_req_arg, "")])
+            b.broadcast_and_wait("wm:cmd")
+            b.set_var(vm_next_pc, 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_EXEC)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(state.sh_ext_cmd, vm_ev)
+            b.broadcast_and_wait("sh:exec_ext")
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_REDRAW)):
+            with b.if_(state.proc_dirty[cur_slot].eq(0)):
+                b.replace_item(state.proc_dirty, cur_slot, DIRTY_PARTIAL)
+            b.stop_this_script()
+
+        # 27-34. SEGMENTED HEAP / ARRAY SYSCALLS (O(1) inside cur_arr_base)
+        with b.if_(vm_op_cur.eq(VM_OP_ARR_CLEAR)):
+            b.set_var(cur_arr_len, 0)
+            b.replace_item(vm.proc_arr_len, cur_slot, 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_ARR_PUSH)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.call(arr_push_proc, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_ARR_POP)):
+            with b.if_else(cur_arr_len > 0) as (ok_pop, empty_pop):
+                with ok_pop:
+                    b.replace_item(vm.vval, vm.a[vm_pc], vm.arr[cur_arr_base + cur_arr_len])
+                    b.change_var(cur_arr_len, -1)
+                    b.replace_item(vm.proc_arr_len, cur_slot, cur_arr_len)
+                with empty_pop:
+                    b.replace_item(vm.vval, vm.a[vm_pc], 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_ARR_GET)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            with b.if_else((vm_ev >= 1).and_(vm_ev <= cur_arr_len)) as (ok_g, bad_g):
+                with ok_g:
+                    b.replace_item(vm.vval, vm.b[vm_pc], vm.arr[cur_arr_base + vm_ev])
+                with bad_g:
+                    b.replace_item(vm.vval, vm.b[vm_pc], 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_ARR_SET)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            with b.if_((va >= 1).and_(va <= cur_arr_len)):
+                b.replace_item(vm.arr, cur_arr_base + va, vm_ev)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_ARR_LEN)):
+            b.replace_item(vm.vval, vm.a[vm_pc], cur_arr_len)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_ARR_RESIZE)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, floor(vm_ev))
+            b.clamp_var(va, 0, VM_ARR_STRIDE)
+            with b.if_(va > cur_arr_len):
+                b.call(arr_ensure_proc, cur_arr_base + va)
+                b.set_var(vm_k, cur_arr_len + 1)
+                with b.repeat_until(vm_k > va):
+                    b.replace_item(vm.arr, cur_arr_base + vm_k, 0)
+                    b.change_var(vm_k, 1)
+            b.set_var(cur_arr_len, va)
+            b.replace_item(vm.proc_arr_len, cur_slot, cur_arr_len)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_ARR_DEL)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            with b.if_((va >= 1).and_(va <= cur_arr_len)):
+                b.set_var(vm_k, va)
+                with b.repeat_until(vm_k >= cur_arr_len):
+                    b.replace_item(vm.arr, cur_arr_base + vm_k, vm.arr[cur_arr_base + vm_k + 1])
+                    b.change_var(vm_k, 1)
+                b.change_var(cur_arr_len, -1)
+                b.replace_item(vm.proc_arr_len, cur_slot, cur_arr_len)
+
+    with b.def_proc("vm_run_from", ["start_pc", "max_steps"], warp=True) as (run_proc, args):
+        start_pc, max_steps = args
+        with b.if_((start_pc <= cur_code_base).or_(start_pc > cur_code_end)):
+            b.stop_this_script()
+
+        b.set_var(cur_cstk_len, 0)
+        b.replace_item(vm.proc_cstk_len, cur_slot, 0)
+        b.set_vars([(state.vm_in_exec, 1), (vm_pc, start_pc), (vm_steps, 0)])
+        with b.repeat_until(
+            (vm_pc <= cur_code_base).or_(vm_pc > cur_code_end).or_(vm_steps >= max_steps)
+        ):
+            b.call(step_proc)
+            b.set_var(vm_pc, vm_next_pc)
+            b.change_var(vm_steps, 1)
+
+        with b.if_(vm_steps >= max_steps):
+            cw.write("[vm] step limit exceeded", COL_TERM_RED)
+            b.replace_item(vm.vval, cur_var_base + 23, "STEP_LIMIT")
+            with b.if_(cur_pid > 0):
+                b.replace_item(state.proc_active, cur_slot, 0)
+
+        b.set_var(state.vm_in_exec, 0)
+
+    return VMProcs(
+        bind_proc=bind_proc,
+        run_from=run_proc,
+        sync_sys=sync_proc,
+        cur_pid=cur_pid,
+        cur_slot=cur_slot,
+    )

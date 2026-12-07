@@ -1,0 +1,399 @@
+"""2D pen primitives (clear, fill_rect, stroke_rect, line, fill_circle, stroke_circle)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sb3gen import BlockBuilder, ProcHandle, Sprite, cos, floor, round_, sin, sqrt
+
+from ..config import HALF_H, HALF_W, SCREEN_H
+from ..state import OSState
+from .clip import ClipProcs
+
+
+@dataclass
+class PrimProcs:
+    clear: ProcHandle
+    fill_rect: ProcHandle
+    stroke_rect: ProcHandle
+    line: ProcHandle
+    fill_circle: ProcHandle
+    stroke_circle: ProcHandle
+    fill_tri: ProcHandle
+
+
+def build_primitive_procs(
+    sp: Sprite, b: BlockBuilder, state: OSState, clip: ClipProcs
+) -> PrimProcs:
+    b.set_column("primitives", header_note="2D PEN PRIMITIVES (CLIP-SAFE, SHARP RECTANGLES)")
+
+    # Scratch variables for rect & circle rasterization
+    rx0 = sp.add_var("pr_rx0", 0)
+    ry0 = sp.add_var("pr_ry0", 0)
+    rx1 = sp.add_var("pr_rx1", 0)
+    ry1 = sp.add_var("pr_ry1", 0)
+    rw = sp.add_var("pr_rw", 0)
+    rh = sp.add_var("pr_rh", 0)
+    min_d = sp.add_var("pr_min_d", 0)
+    step_d = sp.add_var("pr_step_d", 1)
+    pr_r = sp.add_var("pr_r", 0)
+    ix0 = sp.add_var("pr_ix0", 0)
+    iy0 = sp.add_var("pr_iy0", 0)
+    ix1 = sp.add_var("pr_ix1", 0)
+    iy1 = sp.add_var("pr_iy1", 0)
+
+    c_dy = sp.add_var("pr_cdy", 0)
+    c_end = sp.add_var("pr_cend", 0)
+    c_hw = sp.add_var("pr_chw", 0)
+    c_lx = sp.add_var("pr_clx", 0)
+    c_rx = sp.add_var("pr_crx", 0)
+    c_y = sp.add_var("pr_cy", 0)
+    c_n = sp.add_var("pr_cn", 0)
+    c_da = sp.add_var("pr_cda", 0)
+    c_a = sp.add_var("pr_ca", 0)
+    c_px0 = sp.add_var("pr_cpx0", 0)
+    c_py0 = sp.add_var("pr_cpy0", 0)
+    c_px1 = sp.add_var("pr_cpx1", 0)
+    c_py1 = sp.add_var("pr_cpy1", 0)
+    c_rad = sp.add_var("pr_crad", 0)
+
+    tx0 = sp.add_var("pr_tx0", 0)
+    ty0 = sp.add_var("pr_ty0", 0)
+    tx1 = sp.add_var("pr_tx1", 0)
+    ty1 = sp.add_var("pr_ty1", 0)
+    tx2 = sp.add_var("pr_tx2", 0)
+    ty2 = sp.add_var("pr_ty2", 0)
+    tr_minx = sp.add_var("pr_tminx", 0)
+    tr_maxx = sp.add_var("pr_tmaxx", 0)
+    tr_miny = sp.add_var("pr_tminy", 0)
+    tr_maxy = sp.add_var("pr_tmaxy", 0)
+    tr_tmp = sp.add_var("pr_ttmp", 0)
+    tr_inv02 = sp.add_var("pr_tinv02", 0)
+    tr_inv01 = sp.add_var("pr_tinv01", 0)
+    tr_inv12 = sp.add_var("pr_tinv12", 0)
+    tr_cy = sp.add_var("pr_tcy", 0)
+    tr_cy_end = sp.add_var("pr_tcye", 0)
+    tr_xa = sp.add_var("pr_txa", 0)
+    tr_xb = sp.add_var("pr_txb", 0)
+    tr_lx = sp.add_var("pr_tlx", 0)
+    tr_rx = sp.add_var("pr_trx", 0)
+    tr_dy10 = sp.add_var("pr_tdy10", 0)
+    tr_dy21 = sp.add_var("pr_tdy21", 0)
+
+    with b.def_proc("gfx_clear", ["bg_color"], warp=True) as (clear_proc, args):
+        (bg_color,) = args
+        b.pen_up()
+        b.pen_clear()
+        with b.if_(bg_color >= 0):
+            b.pen_color(bg_color)
+            b.pen_size(SCREEN_H + 4)
+            b.goto(-HALF_W, 0)
+            b.pen_down()
+            b.goto(HALF_W, 0)
+            b.pen_up()
+
+    with b.def_proc(
+        "gfx_fill_rect",
+        ["x", "y", "w", "h", "color"],
+        warp=True,
+        comment="Clipped sharp-corner filled rectangle via 4x growing concentric frames.",
+    ) as (fill_rect, args):
+        x, y, w, h, color = args
+        with b.if_((state.clip_empty.eq(1)).or_(w <= 0).or_(h <= 0)):
+            b.stop_this_script()
+
+        b.max_to(rx0, state.clip_x0, x)
+        b.max_to(ry0, state.clip_y0, y)
+        b.min_to(rx1, state.clip_x1, x + w)
+        b.min_to(ry1, state.clip_y1, y + h)
+        b.set_vars([(rw, rx1 - rx0), (rh, ry1 - ry0)])
+        with b.if_((rw <= 0).or_(rh <= 0)):
+            b.stop_this_script()
+
+        b.pen_color(color)
+        b.min_to(min_d, rw, rh)
+        b.set_var(step_d, 1)
+
+        with b.repeat_until(step_d >= min_d):
+            b.set_var(pr_r, step_d * 0.5)
+            b.pen_size(step_d)
+            b.set_vars(
+                [
+                    (ix0, rx0 + pr_r - HALF_W),
+                    (iy0, HALF_H - (ry0 + pr_r)),
+                    (ix1, rx1 - pr_r - HALF_W),
+                    (iy1, HALF_H - (ry1 - pr_r)),
+                ]
+            )
+            b.goto(ix0, iy0)
+            b.pen_down()
+            b.goto(ix1, iy0)
+            b.goto(ix1, iy1)
+            b.goto(ix0, iy1)
+            b.goto(ix0, iy0)
+            b.pen_up()
+
+            b.set_vars(
+                [
+                    (rx0, rx0 + step_d * 0.5),
+                    (ry0, ry0 + step_d * 0.5),
+                    (rx1, rx1 - step_d * 0.5),
+                    (ry1, ry1 - step_d * 0.5),
+                ]
+            )
+            b.set_vars([(rw, rx1 - rx0), (rh, ry1 - ry0)])
+            b.min_to(min_d, rw, rh)
+            b.set_var(step_d, step_d * 2)
+
+        with b.if_(min_d > 0):
+            b.set_var(pr_r, min_d * 0.5)
+            b.pen_size(min_d)
+            with b.if_else(rw >= rh) as (wide, tall):
+                with wide:
+                    b.set_var(iy0, HALF_H - (ry0 + rh * 0.5))
+                    b.goto(rx0 + pr_r - HALF_W, iy0)
+                    b.pen_down()
+                    b.goto(rx1 - pr_r - HALF_W, iy0)
+                    b.pen_up()
+                with tall:
+                    b.set_var(ix0, rx0 + rw * 0.5 - HALF_W)
+                    b.goto(ix0, HALF_H - (ry0 + pr_r))
+                    b.pen_down()
+                    b.goto(ix0, HALF_H - (ry1 - pr_r))
+                    b.pen_up()
+
+    with b.def_proc(
+        "gfx_stroke_rect",
+        ["x", "y", "w", "h", "thickness", "color"],
+        warp=True,
+    ) as (stroke_rect, args):
+        x, y, w, h, thickness, color = args
+        with b.if_((state.clip_empty.eq(1)).or_(w <= 0).or_(h <= 0).or_(thickness <= 0)):
+            b.stop_this_script()
+        with b.if_else((thickness * 2 >= w).or_(thickness * 2 >= h)) as (solid, hollow):
+            with solid:
+                b.call(fill_rect, x, y, w, h, color)
+            with hollow:
+                b.call(fill_rect, x, y, w, thickness, color)
+                b.call(fill_rect, x, y + h - thickness, w, thickness, color)
+                b.call(
+                    fill_rect,
+                    x,
+                    y + thickness,
+                    thickness,
+                    h - thickness * 2,
+                    color,
+                )
+                b.call(
+                    fill_rect,
+                    x + w - thickness,
+                    y + thickness,
+                    thickness,
+                    h - thickness * 2,
+                    color,
+                )
+
+    with b.def_proc(
+        "gfx_line",
+        ["x0", "y0", "x1", "y1", "thickness", "color"],
+        warp=True,
+    ) as (line_proc, args):
+        x0, y0, x1, y1, thickness, color = args
+        with b.if_((state.clip_empty.eq(1)).or_(thickness <= 0)):
+            b.stop_this_script()
+        b.pen_color(color)
+        b.pen_size(thickness)
+        b.call(clip.clip_line_raw, x0, y0, x1, y1, thickness * 0.5)
+
+    with b.def_proc(
+        "gfx_fill_circle",
+        ["cx", "cy", "radius", "color"],
+        warp=True,
+        comment="O(1) pen dot when inside clip; horizontal scanline chords when clipped.",
+    ) as (fill_circle, args):
+        cx, cy, radius, color = args
+        with b.if_((state.clip_empty.eq(1)).or_(radius <= 0)):
+            b.stop_this_script()
+        with b.if_(
+            (cx - radius >= state.clip_x0)
+            .and_(cx + radius <= state.clip_x1)
+            .and_(cy - radius >= state.clip_y0)
+            .and_(cy + radius <= state.clip_y1)
+        ):
+            b.pen_color(color)
+            b.pen_size(radius * 2)
+            b.goto(cx - HALF_W, HALF_H - cy)
+            b.pen_down()
+            b.pen_up()
+            b.stop_this_script()
+
+        # Clipped fallback: 1px horizontal chords inset by 0.5px on all 4 clip edges
+        b.max_to(c_y, state.clip_y0 + 0.5, cy - radius + 0.5)
+        b.min_to(c_end, state.clip_y1 - 0.5, cy + radius - 0.5)
+        with b.if_(c_y > c_end):
+            b.stop_this_script()
+
+        b.pen_color(color)
+        b.pen_size(1)
+        b.set_var(c_rad, radius * radius)
+        with b.repeat_until(c_y > c_end):
+            b.set_var(c_dy, c_y - cy)
+            b.set_var(c_hw, c_rad - c_dy * c_dy)
+            with b.if_(c_hw > 0):
+                b.set_var(c_hw, sqrt(c_hw))
+                b.max_to(c_lx, state.clip_x0 + 0.5, cx - c_hw + 0.5)
+                b.min_to(c_rx, state.clip_x1 - 0.5, cx + c_hw - 0.5)
+                with b.if_(c_lx <= c_rx):
+                    b.goto(c_lx - HALF_W, HALF_H - c_y)
+                    b.pen_down()
+                    b.goto(c_rx - HALF_W, HALF_H - c_y)
+                    b.pen_up()
+            b.change_var(c_y, 0.8)
+
+    with b.def_proc(
+        "gfx_stroke_circle",
+        ["cx", "cy", "radius", "thickness", "color"],
+        warp=True,
+    ) as (stroke_circle, args):
+        cx, cy, radius, thickness, color = args
+        with b.if_((state.clip_empty.eq(1)).or_(radius <= 0).or_(thickness <= 0)):
+            b.stop_this_script()
+        b.set_var(c_n, round_(radius * 1.2))
+        b.clamp_var(c_n, 16, 36)
+        b.set_var(c_da, 360 / c_n)
+        b.set_var(pr_r, thickness * 0.5)
+        b.pen_color(color)
+        b.pen_size(thickness)
+
+        with b.if_else(
+            (cx - radius - pr_r >= state.clip_x0)
+            .and_(cx + radius + pr_r <= state.clip_x1)
+            .and_(cy - radius - pr_r >= state.clip_y0)
+            .and_(cy + radius + pr_r <= state.clip_y1)
+        ) as (unclipped, clipped):
+            with unclipped:
+                b.goto(cx + radius - HALF_W, HALF_H - cy)
+                b.pen_down()
+                b.set_var(c_a, c_da)
+                with b.repeat(c_n):
+                    b.goto(cx + radius * cos(c_a) - HALF_W, HALF_H - (cy + radius * sin(c_a)))
+                    b.change_var(c_a, c_da)
+                b.pen_up()
+            with clipped:
+                b.set_vars([(c_px0, cx + radius), (c_py0, cy), (c_a, c_da)])
+                with b.repeat(c_n):
+                    b.set_vars(
+                        [
+                            (c_px1, cx + radius * cos(c_a)),
+                            (c_py1, cy + radius * sin(c_a)),
+                        ]
+                    )
+                    b.call(clip.clip_line_raw, c_px0, c_py0, c_px1, c_py1, pr_r)
+                    b.set_vars([(c_px0, c_px1), (c_py0, c_py1)])
+                    b.change_var(c_a, c_da)
+
+    def _swap_tri_v(xa_v, ya_v, xb_v, yb_v) -> None:
+        b.set_var(tr_tmp, xa_v)
+        b.set_var(xa_v, xb_v)
+        b.set_var(xb_v, tr_tmp)
+        b.set_var(tr_tmp, ya_v)
+        b.set_var(ya_v, yb_v)
+        b.set_var(yb_v, tr_tmp)
+
+    with b.def_proc(
+        "gfx_fill_tri",
+        ["x0", "y0", "x1", "y1", "x2", "y2", "color"],
+        warp=True,
+        comment="Clip-safe filled triangle via Y-sorted scanline chords inset by 0.5px.",
+    ) as (fill_tri, args):
+        vx0, vy0, vx1, vy1, vx2, vy2, color = args
+        with b.if_(state.clip_empty.eq(1)):
+            b.stop_this_script()
+
+        b.min_to(tr_minx, vx0, vx1)
+        b.min_to(tr_minx, tr_minx, vx2)
+        b.max_to(tr_maxx, vx0, vx1)
+        b.max_to(tr_maxx, tr_maxx, vx2)
+        b.min_to(tr_miny, vy0, vy1)
+        b.min_to(tr_miny, tr_miny, vy2)
+        b.max_to(tr_maxy, vy0, vy1)
+        b.max_to(tr_maxy, tr_maxy, vy2)
+        with b.if_(
+            (tr_maxx < state.clip_x0)
+            .or_(tr_minx > state.clip_x1)
+            .or_(tr_maxy < state.clip_y0)
+            .or_(tr_miny > state.clip_y1)
+        ):
+            b.stop_this_script()
+
+        b.set_vars(
+            [
+                (tx0, vx0),
+                (ty0, vy0),
+                (tx1, vx1),
+                (ty1, vy1),
+                (tx2, vx2),
+                (ty2, vy2),
+            ]
+        )
+        with b.if_(ty0 > ty1):
+            _swap_tri_v(tx0, ty0, tx1, ty1)
+        with b.if_(ty1 > ty2):
+            _swap_tri_v(tx1, ty1, tx2, ty2)
+        with b.if_(ty0 > ty1):
+            _swap_tri_v(tx0, ty0, tx1, ty1)
+
+        with b.if_(ty2 - ty0 < 0.25):
+            b.stop_this_script()
+
+        b.set_var(tr_inv02, (tx2 - tx0) / (ty2 - ty0))
+        b.set_var(tr_dy10, ty1 - ty0)
+        with b.if_else(tr_dy10 > 0.001) as (has_10, no_10):
+            with has_10:
+                b.set_var(tr_inv01, (tx1 - tx0) / tr_dy10)
+            with no_10:
+                b.set_var(tr_inv01, 0)
+        b.set_var(tr_dy21, ty2 - ty1)
+        with b.if_else(tr_dy21 > 0.001) as (has_21, no_21):
+            with has_21:
+                b.set_var(tr_inv12, (tx2 - tx1) / tr_dy21)
+            with no_21:
+                b.set_var(tr_inv12, 0)
+
+        b.max_to(tr_cy, state.clip_y0 + 0.5, ty0 + 0.5)
+        b.min_to(tr_cy_end, state.clip_y1 - 0.5, ty2 - 0.5)
+        with b.if_(tr_cy > tr_cy_end):
+            b.stop_this_script()
+
+        b.pen_color(color)
+        b.pen_size(1)
+        with b.repeat_until(tr_cy > tr_cy_end):
+            b.set_var(tr_xa, tx0 + (tr_cy - ty0) * tr_inv02)
+            with b.if_else((tr_cy < ty1).and_(tr_dy10 > 0.001)) as (top_half, bot_half):
+                with top_half:
+                    b.set_var(tr_xb, tx0 + (tr_cy - ty0) * tr_inv01)
+                with bot_half:
+                    with b.if_else(tr_dy21 > 0.001) as (has_bot, flat_bot):
+                        with has_bot:
+                            b.set_var(tr_xb, tx1 + (tr_cy - ty1) * tr_inv12)
+                        with flat_bot:
+                            b.set_var(tr_xb, tx1)
+            b.min_to(tr_lx, tr_xa, tr_xb)
+            b.max_to(tr_rx, tr_xa, tr_xb)
+            b.max_to(tr_lx, state.clip_x0 + 0.5, tr_lx)
+            b.min_to(tr_rx, state.clip_x1 - 0.5, tr_rx)
+            with b.if_(tr_lx <= tr_rx):
+                b.goto(tr_lx - HALF_W, HALF_H - tr_cy)
+                b.pen_down()
+                b.goto(tr_rx - HALF_W, HALF_H - tr_cy)
+                b.pen_up()
+            b.change_var(tr_cy, 0.85)
+
+    return PrimProcs(
+        clear=clear_proc,
+        fill_rect=fill_rect,
+        stroke_rect=stroke_rect,
+        line=line_proc,
+        fill_circle=fill_circle,
+        stroke_circle=stroke_circle,
+        fill_tri=fill_tri,
+    )

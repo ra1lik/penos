@@ -1,0 +1,65 @@
+"""Automated tests for PenOS Stage 5 (v0.5.0): multitasking Runtime v2, syscalls, apps."""
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+
+from build import build_penos
+from penos.config import OS_VERSION, VM_MAX_STEPS_CLI, VM_MAX_STEPS_GUI
+from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
+
+
+class Stage5Tests(unittest.TestCase):
+    def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
+        self.assertEqual(OS_VERSION, "0.5.0")
+        self.assertEqual(VM_MAX_STEPS_GUI, 20000)
+        self.assertEqual(VM_MAX_STEPS_CLI, 100000)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
+            proj_dict, report = build_penos(out_path, optimize=True)
+            validate_project(proj_dict)
+
+            # Budget check (< 48% of Scratch 5 MB limit)
+            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.48))
+
+            stage_lists = {l[0] for l in proj_dict["targets"][0]["lists"].values()}
+            self.assertIn("PROC_ACTIVE", stage_lists)
+            self.assertIn("PROC_DIRTY", stage_lists)
+
+            rt = next(t for t in proj_dict["targets"] if t["name"] == "Runtime")
+            rt_lists = {l[0] for l in rt["lists"].values()}
+            for expected in ("VM_G", "PROC_PC_INIT", "PROC_PC_TICK", "PROC_PC_DRAW", "PROC_ARR_LEN"):
+                self.assertIn(expected, rt_lists)
+
+            # Runtime supports kdown via native sensing_keypressed
+            rt_ops = {blk.get("opcode") for blk in rt["blocks"].values()}
+            self.assertIn("sensing_keypressed", rt_ops)
+
+            # Check delete_all is never called on VM_ARR / VM_OP / VM_VVAL outside os:init_apps
+            init_roots = {
+                bid
+                for bid, blk in rt["blocks"].items()
+                if blk.get("opcode") == "event_whenbroadcastreceived"
+                and blk.get("fields", {}).get("BROADCAST_OPTION", [None])[0] == "os:init_apps"
+            }
+            protected_lists = {"VM_ARR", "VM_OP", "VM_VVAL"}
+            for bid, blk in rt["blocks"].items():
+                if blk.get("opcode") == "data_deletealloflist":
+                    lname = blk.get("fields", {}).get("LIST", [None])[0]
+                    if lname in protected_lists:
+                        cur = bid
+                        while rt["blocks"][cur].get("parent") is not None:
+                            cur = rt["blocks"][cur]["parent"]
+                        self.assertIn(cur, init_roots)
+
+            # Compiled PenPy apps cube3d.ps and paint.ps are embedded in VFS
+            vfs = next(t for t in proj_dict["targets"] if t["name"] == "VFS")
+            vfs_text = str(vfs["blocks"])
+            self.assertIn("cube3d.ps", vfs_text)
+            self.assertIn("paint.ps", vfs_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

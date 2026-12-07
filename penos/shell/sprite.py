@@ -1,0 +1,347 @@
+"""Shell sprite assembly: TTY state, input event loop, history, and viewport draw."""
+from __future__ import annotations
+
+from sb3gen import BlockBuilder, Project, Sprite, answer, join, letter_of, str_length
+
+from ..config import (
+    COL_TERM_CYAN,
+    COL_TERM_GREEN,
+    COL_TERM_MUTED,
+    COL_TERM_RED,
+    COL_TERM_TEXT,
+    DIRTY_FULL,
+    DIRTY_PARTIAL,
+    KB_BACKSPACE,
+    KB_CHAR,
+    KB_DOWN,
+    KB_ENTER,
+    KB_SCROLL_DOWN,
+    KB_SCROLL_UP,
+    KB_UP,
+    TTY_CURSOR_BLINK,
+    VFS_OK,
+    VFS_OP_GET_PATH,
+    VFS_OP_READ,
+    VFS_OP_RESOLVE,
+    VFS_OP_WRITE,
+)
+from ..state import ConsoleWriter, DisplayListWriter, OSState
+from .shell import _emit_vfs_call, build_shell_procs
+from .tty import build_tty_procs
+
+
+def build_shell_sprite(project: Project, state: OSState) -> Sprite:
+    sp = project.add_sprite("Shell", visible=False)
+    b = BlockBuilder(sp, project)
+    dl = DisplayListWriter(sp, b, state)
+    cw = ConsoleWriter(sp, b, state)
+
+    sh_input = sp.add_var("sh_input", "")
+    sh_draft = sp.add_var("sh_draft", "")
+    sh_hist_pos = sp.add_var("sh_hist_pos", 0)
+    sh_hist = sp.add_list("SH_HIST")
+
+    cursor_on = sp.add_var("cursor_on", 1)
+    cur_t = sp.add_var("cur_t", 0)
+    tty_dirty_input = sp.add_var("tty_dirty_input", 0)
+    tty_dirty_cursor = sp.add_var("tty_dirty_cursor", 0)
+
+    ev_i = sp.add_var("ev_i", 0)
+    ev_n = sp.add_var("ev_n", 0)
+    ev_t = sp.add_var("ev_t", 0)
+    ev_v = sp.add_var("ev_v", "")
+    bs_tmp = sp.add_var("bs_tmp", "")
+    bs_k = sp.add_var("bs_k", 0)
+    bs_len = sp.add_var("bs_len", 0)
+    max_scr = sp.add_var("max_scr", 0)
+
+    tty_draw_proc = build_tty_procs(
+        sp, b, state, dl, sh_input, cursor_on, tty_dirty_input, tty_dirty_cursor
+    )
+    sh_procs = build_shell_procs(sp, b, state, cw)
+
+    b.set_column("shell_loop", header_note="SHELL TICK, KEYBOARD EVENTS & BOOT MOTD")
+
+    with b.def_proc("sh_backspace", [], warp=True) as (bs_proc, _):
+        b.set_var(bs_len, str_length(sh_input))
+        with b.if_(bs_len <= 0):
+            b.stop_this_script()
+        b.set_vars([(bs_tmp, ""), (bs_k, 1)])
+        with b.repeat(bs_len - 1):
+            from sb3gen import letter_of
+
+            b.set_var(bs_tmp, join(bs_tmp, letter_of(bs_k, sh_input)))
+            b.change_var(bs_k, 1)
+        b.set_var(sh_input, bs_tmp)
+        b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0)])
+        with b.if_(state.os_dirty.eq(0)):
+            b.set_var(state.os_dirty, DIRTY_PARTIAL)
+        b.set_var(state.app_dirty_term, DIRTY_FULL)
+
+    with b.def_proc("sh_tick", [], warp=True) as (tick_proc, _):
+        b.set_var(ev_n, state.kb_evt_type.length())
+
+        # In gfxtest mode, listen for q or mouse click to return to TTY
+        with b.if_(state.os_mode.eq("gfxtest")):
+            with b.if_(state.ms_pressed.eq(1)):
+                b.set_vars([(state.os_mode, "tty"), (state.os_dirty, DIRTY_FULL)])
+                cw.write("[gfxtest] returned to tty1", COL_TERM_MUTED)
+                b.stop_this_script()
+            b.set_var(ev_i, 1)
+            with b.repeat_until(ev_i > ev_n):
+                b.set_vars([(ev_t, state.kb_evt_type[ev_i]), (ev_v, state.kb_evt_val[ev_i])])
+                with b.if_((ev_t.eq(KB_CHAR)).and_((ev_v.eq("q")).or_(ev_v.eq("Q")))):
+                    b.set_vars([(state.os_mode, "tty"), (state.os_dirty, DIRTY_FULL)])
+                    cw.write("[gfxtest] returned to tty1", COL_TERM_MUTED)
+                    b.stop_this_script()
+                b.change_var(ev_i, 1)
+            b.stop_this_script()
+
+        # In edit mode, Shell does not consume keyboard events
+        with b.if_(state.os_mode.eq("edit")):
+            b.stop_this_script()
+
+        # In GUI mode, only blink & read keyboard when Session routes focus to "term"
+        with b.if_((state.os_mode.eq("gui")).and_(state.wm_kb_target.ne("term"))):
+            b.stop_this_script()
+
+        # Cursor blink driven strictly by dt
+        b.change_var(cur_t, state.os_dt)
+        with b.if_(cur_t >= TTY_CURSOR_BLINK):
+            b.change_var(cur_t, -TTY_CURSOR_BLINK)
+            with b.if_(cur_t >= TTY_CURSOR_BLINK):
+                b.set_var(cur_t, 0)
+            b.set_var(cursor_on, 1 - cursor_on)
+            b.set_var(tty_dirty_cursor, 1)
+            with b.if_(state.os_dirty.eq(0)):
+                b.set_var(state.os_dirty, DIRTY_PARTIAL)
+            with b.if_(state.app_dirty_term.eq(0)):
+                b.set_var(state.app_dirty_term, DIRTY_PARTIAL)
+
+        with b.if_((state.os_fps_changed.eq(1)).and_(state.os_dirty.eq(0))):
+            b.set_var(state.os_dirty, DIRTY_PARTIAL)
+
+        b.set_var(ev_i, 1)
+        with b.repeat_until(ev_i > ev_n):
+            b.set_vars([(ev_t, state.kb_evt_type[ev_i]), (ev_v, state.kb_evt_val[ev_i])])
+
+            with b.if_(ev_t.eq(KB_CHAR)):
+                b.set_var(sh_input, join(sh_input, ev_v))
+                b.set_vars([(cursor_on, 1), (cur_t, 0), (tty_dirty_input, 1), (state.app_dirty_term, DIRTY_FULL)])
+                with b.if_else(state.tty_scroll > 0) as (was_scr, not_scr):
+                    with was_scr:
+                        b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+                    with not_scr:
+                        with b.if_(state.os_dirty.eq(0)):
+                            b.set_var(state.os_dirty, DIRTY_PARTIAL)
+
+            with b.if_(ev_t.eq(KB_BACKSPACE)):
+                b.call(bs_proc)
+
+            with b.if_(ev_t.eq(KB_UP)):
+                with b.if_(sh_hist.length() > 0):
+                    with b.if_else(sh_hist_pos.eq(0)) as (first_up, prev_up):
+                        with first_up:
+                            b.set_vars([(sh_draft, sh_input), (sh_hist_pos, sh_hist.length())])
+                        with prev_up:
+                            with b.if_(sh_hist_pos > 1):
+                                b.change_var(sh_hist_pos, -1)
+                    b.set_vars([(sh_input, sh_hist[sh_hist_pos]), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
+                    with b.if_(state.os_dirty.eq(0)):
+                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+
+            with b.if_(ev_t.eq(KB_DOWN)):
+                with b.if_(sh_hist_pos > 0):
+                    with b.if_else(sh_hist_pos < sh_hist.length()) as (fwd, end_h):
+                        with fwd:
+                            b.change_var(sh_hist_pos, 1)
+                            b.set_var(sh_input, sh_hist[sh_hist_pos])
+                        with end_h:
+                            b.set_vars([(sh_hist_pos, 0), (sh_input, sh_draft)])
+                    b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
+                    with b.if_(state.os_dirty.eq(0)):
+                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+
+            with b.if_(ev_t.eq(KB_SCROLL_UP)):
+                b.set_var(max_scr, state.tty_lines.length() - (state.tty_rows - 1))
+                with b.if_(max_scr < 0):
+                    b.set_var(max_scr, 0)
+                with b.if_(state.tty_scroll < max_scr):
+                    b.change_var(state.tty_scroll, 1)
+                    b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+
+            with b.if_(ev_t.eq(KB_SCROLL_DOWN)):
+                with b.if_(state.tty_scroll > 0):
+                    b.change_var(state.tty_scroll, -1)
+                    b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+
+            with b.if_(ev_t.eq(KB_ENTER)):
+                with b.if_else(state.kb_shift.eq(1)) as (sh_ent, norm_ent):
+                    with sh_ent:
+                        b.set_vars([(state.paste_target, "term"), (state.paste_pending, 1)])
+                        b.stop_this_script()
+                    with norm_ent:
+                        b.set_vars([(state.tty_scroll, 0), (cursor_on, 1), (cur_t, 0)])
+                        cw.write(
+                            join("user@penos:", join(state.sh_cwd_path, join("$ ", sh_input))),
+                            COL_TERM_TEXT,
+                        )
+                        with b.if_(sh_input.ne("")):
+                            b.add_to_list(sh_hist, sh_input)
+                            with b.if_(sh_hist.length() > 50):
+                                b.delete_item(sh_hist, 1)
+                            b.call(sh_procs.execute, sh_input)
+                        b.set_vars(
+                            [
+                                (sh_input, ""),
+                                (sh_draft, ""),
+                                (sh_hist_pos, 0),
+                                (state.os_dirty, DIRTY_FULL),
+                                (state.app_dirty_term, DIRTY_FULL),
+                            ]
+                        )
+
+            b.change_var(ev_i, 1)
+
+    with b.when_broadcast_received("os:init_apps"):
+        b.hide()
+        b.delete_all(state.tty_lines)
+        b.delete_all(state.tty_colors)
+        b.delete_all(sh_hist)
+        b.set_vars(
+            [
+                (sh_input, ""),
+                (sh_draft, ""),
+                (sh_hist_pos, 0),
+                (cursor_on, 1),
+                (cur_t, 0),
+                (tty_dirty_input, 0),
+                (tty_dirty_cursor, 0),
+                (state.tty_scroll, 0),
+                (state.sh_cwd_id, 1),
+                (state.sh_cwd_path, "/"),
+            ]
+        )
+        _emit_vfs_call(b, state, VFS_OP_RESOLVE, 1, "/home/user")
+        with b.if_(state.vfs_res_err.eq(VFS_OK)):
+            b.set_var(state.sh_cwd_id, state.vfs_res_id)
+            _emit_vfs_call(b, state, VFS_OP_GET_PATH, state.sh_cwd_id)
+            b.set_var(state.sh_cwd_path, state.vfs_res_data)
+
+        _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/motd")
+        with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (has_motd, no_motd):
+            with has_motd:
+                b.call(sh_procs.emit_multiline, state.vfs_res_data, COL_TERM_CYAN)
+            with no_motd:
+                cw.write("PenOS 0.2.0 (tty1)", COL_TERM_CYAN)
+
+    imp_raw = sp.add_var("imp_raw", "")
+    imp_dec = sp.add_var("imp_dec", "")
+    imp_i = sp.add_var("imp_i", 0)
+    imp_len = sp.add_var("imp_len", 0)
+    imp_ch = sp.add_var("imp_ch", "")
+    imp_inq = sp.add_var("imp_inq", 0)
+    imp_dst = sp.add_var("imp_dst", "")
+
+    with b.def_proc("sh_decode_import", ["raw"], warp=True) as (dec_imp_proc, args):
+        (raw_arg,) = args
+        b.set_vars(
+            [
+                (imp_dec, ""),
+                (imp_len, str_length(raw_arg)),
+                (imp_i, 1),
+                (imp_inq, 0),
+            ]
+        )
+        with b.repeat_until(imp_i > imp_len):
+            b.set_var(imp_ch, letter_of(imp_i, raw_arg))
+            with b.if_(imp_ch.eq('"')):
+                b.set_var(imp_inq, 1 - imp_inq)
+            with b.if_else((imp_inq.eq(0)).and_(imp_ch.eq(";"))) as (is_semi, not_semi):
+                with is_semi:
+                    b.set_var(imp_dec, join(imp_dec, "\n"))
+                    with b.if_((imp_i < imp_len).and_(letter_of(imp_i + 1, raw_arg).eq(" "))):
+                        b.change_var(imp_i, 1)
+                with not_semi:
+                    with b.if_else(
+                        (imp_ch.eq("\\")).and_(imp_i < imp_len).and_(letter_of(imp_i + 1, raw_arg).eq("n"))
+                    ) as (is_esc_nl, norm_ch):
+                        with is_esc_nl:
+                            b.set_var(imp_dec, join(imp_dec, "\n"))
+                            b.change_var(imp_i, 1)
+                        with norm_ch:
+                            b.set_var(imp_dec, join(imp_dec, imp_ch))
+            b.change_var(imp_i, 1)
+
+    with b.when_broadcast_received("os:import"):
+        b.set_var(state.imp_pending, 0)
+        with b.if_(state.imp_path.eq("")):
+            b.ask_and_wait(join("File path (in ", join(state.imp_dir, "):")))
+            b.set_var(state.imp_path, answer())
+            with b.if_(state.imp_path.eq("")):
+                cw.write("[import] cancelled", COL_TERM_MUTED)
+                b.stop_this_script()
+
+        b.ask_and_wait("Paste code (; or \\n for newlines):")
+        b.set_var(imp_raw, answer())
+        with b.if_(imp_raw.eq("")):
+            cw.write("[import] cancelled", COL_TERM_MUTED)
+            b.stop_this_script()
+
+        b.call(dec_imp_proc, imp_raw)
+        with b.if_else(letter_of(1, state.imp_path).eq("/")) as (is_abs, is_rel):
+            with is_abs:
+                b.set_var(imp_dst, state.imp_path)
+            with is_rel:
+                with b.if_else(state.imp_dir.eq("/")) as (is_root, sub_d):
+                    with is_root:
+                        b.set_var(imp_dst, join("/", state.imp_path))
+                    with sub_d:
+                        b.set_var(imp_dst, join(state.imp_dir, join("/", state.imp_path)))
+
+        _emit_vfs_call(b, state, VFS_OP_WRITE, 1, imp_dst, imp_dec, 0, "user")
+        with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_imp, err_imp):
+            with ok_imp:
+                cw.write(
+                    join("[import] saved ", join(imp_dst, join(" (", join(str_length(imp_dec), " B)")))),
+                    COL_TERM_GREEN,
+                )
+                b.broadcast_and_wait("fm:refresh")
+            with err_imp:
+                cw.write(join("[import] failed: ", imp_dst), COL_TERM_RED)
+        b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+
+    with b.when_broadcast_received("os:paste"):
+        with b.if_(state.paste_target.eq("term")):
+            b.set_var(state.paste_pending, 0)
+            b.ask_and_wait("Paste command or text into Terminal:")
+            b.set_var(imp_raw, answer())
+            with b.if_(imp_raw.ne("")):
+                b.set_var(sh_input, join(sh_input, imp_raw))
+                b.set_vars(
+                    [
+                        (cursor_on, 1),
+                        (cur_t, 0),
+                        (tty_dirty_input, 1),
+                        (state.tty_scroll, 0),
+                        (state.os_dirty, DIRTY_FULL),
+                        (state.app_dirty_term, DIRTY_FULL),
+                    ]
+                )
+
+    with b.when_broadcast_received("sh:exec_ext"):
+        b.call(sh_procs.execute, state.sh_ext_cmd)
+
+    with b.when_broadcast_received("os:tick"):
+        b.call(tick_proc)
+
+    with b.when_broadcast_received("os:draw"):
+        with b.if_(state.os_mode.eq("tty")):
+            b.call(tty_draw_proc)
+
+    with b.when_broadcast_received("app:draw"):
+        with b.if_(state.vp_app.eq("term")):
+            b.call(tty_draw_proc)
+
+    b.auto_layout()
+    return sp

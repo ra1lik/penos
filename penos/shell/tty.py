@@ -1,0 +1,297 @@
+"""Viewport-clipped TTY renderer with partial redraw for 240 FPS."""
+from __future__ import annotations
+
+from sb3gen import (
+    BlockBuilder,
+    ProcHandle,
+    Sprite,
+    VarRef,
+    floor,
+    join,
+    letter_of,
+    str_length,
+)
+
+from ..config import (
+    COL_TERM_ACCENT,
+    COL_TERM_BG,
+    COL_TERM_BORDER,
+    COL_TERM_CURSOR,
+    COL_TERM_GREEN,
+    COL_TERM_HDR,
+    COL_TERM_MUTED,
+    COL_TERM_TEXT,
+    DIRTY_FULL,
+    OS_NAME,
+    OS_VERSION,
+    SCREEN_H,
+    SCREEN_W,
+    TTY_FONT_SIZE,
+    TTY_HDR_H,
+    TTY_LINE_H,
+    TTY_PAD_X,
+    TTY_PAD_Y,
+)
+from ..state import DisplayListWriter, OSState
+
+
+def build_tty_procs(
+    sp: Sprite,
+    b: BlockBuilder,
+    state: OSState,
+    dl: DisplayListWriter,
+    sh_input: VarRef,
+    cursor_on: VarRef,
+    tty_dirty_input: VarRef,
+    tty_dirty_cursor: VarRef,
+) -> ProcHandle:
+    b.set_column("tty_render", header_note="VIEWPORT-CLIPPED TTY RENDERER (240 FPS PARTIAL REDRAW)")
+
+    tty_char_w = sp.add_var("tty_char_w", 8)
+    tty_out_rows = sp.add_var("tty_out_rows", 20)
+    tty_n = sp.add_var("tty_n", 0)
+    tty_vis_s = sp.add_var("tty_vis_s", 1)
+    tty_vis_e = sp.add_var("tty_vis_e", 0)
+    tty_max_scr = sp.add_var("tty_max_scr", 0)
+    tty_in_row = sp.add_var("tty_in_row", 0)
+    tty_in_y = sp.add_var("tty_in_y", 0)
+    tty_row_i = sp.add_var("tty_row_i", 0)
+    tty_line_i = sp.add_var("tty_line_i", 0)
+    tty_hdr_h = sp.add_var("tty_hdr_h", TTY_HDR_H)
+    tty_is_gui = sp.add_var("tty_is_gui", 0)
+
+    pv_full = sp.add_var("pv_full", "")
+    pv_len = sp.add_var("pv_len", 0)
+    pv_max = sp.add_var("pv_max", 0)
+    pv_disp = sp.add_var("pv_disp", "")
+    pv_cur_x = sp.add_var("pv_cur_x", 0)
+    pv_k = sp.add_var("pv_k", 0)
+
+    with b.def_proc(
+        "tty_build_prompt_view",
+        [],
+        warp=True,
+        comment="Build horizontally windowed prompt+input string and cursor X coordinate.",
+    ) as (prompt_view_proc, _):
+        b.set_var(
+            pv_full,
+            join("user@penos:", join(state.sh_cwd_path, join("$ ", sh_input))),
+        )
+        b.set_var(pv_len, str_length(pv_full))
+        b.set_var(pv_max, state.tty_cols - 1)
+        with b.if_(pv_max < 4):
+            b.set_var(pv_max, 4)
+
+        with b.if_else(pv_len <= pv_max) as (fits, clipped):
+            with fits:
+                b.set_var(pv_disp, pv_full)
+                b.set_var(pv_cur_x, state.vp_x + TTY_PAD_X + pv_len * tty_char_w)
+            with clipped:
+                b.set_var(pv_disp, "")
+                b.set_var(pv_k, pv_len - pv_max + 1)
+                with b.repeat_until(pv_k > pv_len):
+                    b.set_var(pv_disp, join(pv_disp, letter_of(pv_k, pv_full)))
+                    b.change_var(pv_k, 1)
+                b.set_var(pv_cur_x, state.vp_x + TTY_PAD_X + pv_max * tty_char_w)
+
+    with b.def_proc(
+        "tty_draw",
+        [],
+        warp=True,
+        comment="Draw TTY inside (vp_x, vp_y, vp_w, vp_h); emits 0 DL cmds when idle.",
+    ) as (tty_draw_proc, _):
+        with b.if_else(state.os_mode.eq("gui")) as (g_yes, g_no):
+            with g_yes:
+                b.set_vars([(tty_is_gui, 1), (tty_hdr_h, 0)])
+            with g_no:
+                b.set_vars([(tty_is_gui, 0), (tty_hdr_h, TTY_HDR_H)])
+                with b.if_(
+                    (state.os_dirty.eq(0))
+                    .and_(tty_dirty_input.eq(0))
+                    .and_(tty_dirty_cursor.eq(0))
+                    .and_(state.os_fps_changed.eq(0))
+                ):
+                    b.stop_this_script()
+
+        # Compute grid dynamically from viewport & Stage font metrics
+        b.set_var(tty_char_w, (state.font_mono_adv * TTY_FONT_SIZE) / state.font_unit_h)
+        b.set_var(state.tty_cols, floor((state.vp_w - 2 * TTY_PAD_X) / tty_char_w))
+        with b.if_(state.tty_cols < 8):
+            b.set_var(state.tty_cols, 8)
+        b.set_var(state.tty_rows, floor((state.vp_h - tty_hdr_h - 2 * TTY_PAD_Y) / TTY_LINE_H))
+        with b.if_(state.tty_rows < 2):
+            b.set_var(state.tty_rows, 2)
+
+        b.set_var(tty_out_rows, state.tty_rows - 1)
+        b.set_var(tty_n, state.tty_lines.length())
+
+        with b.if_else(tty_n <= tty_out_rows) as (short_buf, scrolled_buf):
+            with short_buf:
+                b.set_vars(
+                    [
+                        (state.tty_scroll, 0),
+                        (tty_vis_s, 1),
+                        (tty_vis_e, tty_n),
+                        (tty_in_row, tty_n),
+                    ]
+                )
+            with scrolled_buf:
+                b.set_var(tty_max_scr, tty_n - tty_out_rows)
+                b.clamp_var(state.tty_scroll, 0, tty_max_scr)
+                b.set_var(tty_vis_e, tty_n - state.tty_scroll)
+                b.set_var(tty_vis_s, tty_vis_e - tty_out_rows + 1)
+                b.set_var(tty_in_row, tty_out_rows)
+
+        b.set_var(
+            tty_in_y, state.vp_y + tty_hdr_h + TTY_PAD_Y + tty_in_row * TTY_LINE_H
+        )
+
+        # GUI windowed path (Session already pushed clip_push(vp_x, vp_y, vp_w, vp_h))
+        with b.if_(tty_is_gui.eq(1)):
+            with b.if_(state.vp_dirty.eq(DIRTY_FULL)):
+                dl.fill_rect(state.vp_x, state.vp_y, state.vp_w, state.vp_h, COL_TERM_BG)
+                b.set_vars([(tty_line_i, tty_vis_s), (tty_row_i, 0)])
+                with b.repeat_until(tty_line_i > tty_vis_e):
+                    dl.text(
+                        state.tty_lines[tty_line_i],
+                        state.vp_x + TTY_PAD_X,
+                        state.vp_y + TTY_PAD_Y + tty_row_i * TTY_LINE_H,
+                        TTY_FONT_SIZE,
+                        state.tty_colors[tty_line_i],
+                        1,
+                    )
+                    b.change_var(tty_line_i, 1)
+                    b.change_var(tty_row_i, 1)
+
+                b.call(prompt_view_proc)
+                dl.text(pv_disp, state.vp_x + TTY_PAD_X, tty_in_y, TTY_FONT_SIZE, COL_TERM_TEXT, 1)
+                with b.if_else(state.vp_focused.eq(1)) as (foc_y, foc_n):
+                    with foc_y:
+                        with b.if_(cursor_on.eq(1)):
+                            dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
+                    with foc_n:
+                        dl.stroke_rect(pv_cur_x, tty_in_y + 1, 6, 12, 1, COL_TERM_MUTED)
+                b.set_vars([(tty_dirty_input, 0), (tty_dirty_cursor, 0)])
+                b.stop_this_script()
+
+            # GUI partial redraw (focused cursor blink only)
+            with b.if_((tty_dirty_cursor.eq(1)).and_(state.vp_focused.eq(1))):
+                b.call(prompt_view_proc)
+                with b.if_else(cursor_on.eq(1)) as (gcur_show, gcur_hide):
+                    with gcur_show:
+                        dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
+                    with gcur_hide:
+                        dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_BG)
+                b.set_var(tty_dirty_cursor, 0)
+            b.stop_this_script()
+
+        dl.clip_push(state.vp_x, state.vp_y, state.vp_w, state.vp_h)
+
+        # Full redraw path
+        with b.if_(state.os_dirty.eq(DIRTY_FULL)):
+            with b.if_else(
+                (state.vp_x.eq(0))
+                .and_(state.vp_y.eq(0))
+                .and_(state.vp_w.eq(SCREEN_W))
+                .and_(state.vp_h.eq(SCREEN_H))
+            ) as (is_fs, is_vp):
+                with is_fs:
+                    dl.clear(COL_TERM_BG)
+                with is_vp:
+                    dl.fill_rect(state.vp_x, state.vp_y, state.vp_w, state.vp_h, COL_TERM_BG)
+
+            # Status bar
+            dl.fill_rect(state.vp_x, state.vp_y, state.vp_w, TTY_HDR_H, COL_TERM_HDR)
+            dl.line(
+                state.vp_x,
+                state.vp_y + TTY_HDR_H,
+                state.vp_x + state.vp_w,
+                state.vp_y + TTY_HDR_H,
+                1,
+                COL_TERM_BORDER,
+            )
+            dl.text(f"{OS_NAME} {OS_VERSION} tty1", state.vp_x + 8, state.vp_y + 4, 10, COL_TERM_ACCENT, 1)
+            dl.text(state.sh_cwd_path, state.vp_x + 124, state.vp_y + 4, 10, COL_TERM_MUTED, 1)
+            dl.text(
+                join("FPS:", state.os_fps),
+                state.vp_x + state.vp_w - 64,
+                state.vp_y + 4,
+                10,
+                COL_TERM_GREEN,
+                1,
+            )
+
+            # Output lines
+            b.set_vars([(tty_line_i, tty_vis_s), (tty_row_i, 0)])
+            with b.repeat_until(tty_line_i > tty_vis_e):
+                dl.text(
+                    state.tty_lines[tty_line_i],
+                    state.vp_x + TTY_PAD_X,
+                    state.vp_y + TTY_HDR_H + TTY_PAD_Y + tty_row_i * TTY_LINE_H,
+                    TTY_FONT_SIZE,
+                    state.tty_colors[tty_line_i],
+                    1,
+                )
+                b.change_var(tty_line_i, 1)
+                b.change_var(tty_row_i, 1)
+
+            # Active input line & cursor
+            b.call(prompt_view_proc)
+            dl.text(pv_disp, state.vp_x + TTY_PAD_X, tty_in_y, TTY_FONT_SIZE, COL_TERM_TEXT, 1)
+            with b.if_(cursor_on.eq(1)):
+                dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
+
+            b.set_vars(
+                [
+                    (state.os_dirty, 0),
+                    (tty_dirty_input, 0),
+                    (tty_dirty_cursor, 0),
+                    (state.os_fps_changed, 0),
+                ]
+            )
+            dl.clip_pop()
+            b.stop_this_script()
+
+        # Partial redraw path (zero full-screen clear!)
+        with b.if_(state.os_fps_changed.eq(1)):
+            dl.fill_rect(
+                state.vp_x + state.vp_w - 72,
+                state.vp_y + 1,
+                70,
+                TTY_HDR_H - 2,
+                COL_TERM_HDR,
+            )
+            dl.text(
+                join("FPS:", state.os_fps),
+                state.vp_x + state.vp_w - 64,
+                state.vp_y + 4,
+                10,
+                COL_TERM_GREEN,
+                1,
+            )
+            b.set_var(state.os_fps_changed, 0)
+
+        with b.if_else(tty_dirty_input.eq(1)) as (dirty_in, check_cur):
+            with dirty_in:
+                b.call(prompt_view_proc)
+                dl.fill_rect(state.vp_x, tty_in_y - 1, state.vp_w, TTY_LINE_H + 1, COL_TERM_BG)
+                dl.text(
+                    pv_disp, state.vp_x + TTY_PAD_X, tty_in_y, TTY_FONT_SIZE, COL_TERM_TEXT, 1
+                )
+                with b.if_(cursor_on.eq(1)):
+                    dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
+                b.set_vars([(tty_dirty_input, 0), (tty_dirty_cursor, 0)])
+            with check_cur:
+                with b.if_(tty_dirty_cursor.eq(1)):
+                    b.call(prompt_view_proc)
+                    with b.if_else(cursor_on.eq(1)) as (cur_show, cur_hide):
+                        with cur_show:
+                            dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
+                        with cur_hide:
+                            dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_BG)
+                    b.set_var(tty_dirty_cursor, 0)
+
+        b.set_var(state.os_dirty, 0)
+        dl.clip_pop()
+
+    return tty_draw_proc
