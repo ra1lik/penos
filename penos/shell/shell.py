@@ -153,7 +153,7 @@ def build_shell_procs(
         comment="Resolve file extension in /etc/assoc.conf and verify handler exists in VFS.",
     ) as (assoc_lookup_proc, args):
         (path_arg,) = args
-        b.set_var(state.assoc_res_app, "")
+        b.set_vars([(state.assoc_res_app, ""), (state.assoc_cfg_app, "")])
         b.call(ext_proc, path_arg)
         with b.if_(as_ext.eq("")):
             b.stop_this_script()
@@ -180,6 +180,7 @@ def build_shell_procs(
             with b.if_else(as_ch.eq("\n")) as (eol_y, eol_n):
                 with eol_y:
                     with b.if_((as_eq.eq(1)).and_(as_lhs.eq(as_ext)).and_(as_rhs.ne(""))):
+                        b.set_var(state.assoc_cfg_app, as_rhs)
                         _emit_vfs_call(b, state, VFS_OP_RESOLVE, 1, as_rhs)
                         with b.if_((state.vfs_res_err.eq(VFS_OK)).and_(state.vfs_type[state.vfs_res_id].eq("f"))):
                             b.set_var(state.assoc_res_app, as_rhs)
@@ -594,7 +595,11 @@ def build_shell_procs(
                     with f_ok:
                         cw.write(join(as_ext, join("=", state.assoc_res_app)), COL_TERM_TEXT)
                     with f_no:
-                        cw.write(join("assoc: no handler for ", as_ext), COL_TERM_MUTED)
+                        with b.if_else(state.assoc_cfg_app.ne("")) as (f_cfg, f_none):
+                            with f_cfg:
+                                cw.write(join(as_ext, join("=", join(state.assoc_cfg_app, " (missing)"))), COL_TERM_AMBER)
+                            with f_none:
+                                cw.write(join("assoc: no handler for ", as_ext), COL_TERM_MUTED)
                 b.stop_this_script()
 
             b.set_var(as_app, state.cmd_args[3])
@@ -673,6 +678,9 @@ def build_shell_procs(
                 b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.assoc_res_app), (state.vm_req_arg, sh_s)])
                 b.broadcast_and_wait("vm:cmd")
                 b.stop_this_script()
+            with b.if_(state.assoc_cfg_app.ne("")):
+                cw.write(join("open: ", join(state.assoc_cfg_app, " not installed in VFS")), COL_TERM_RED)
+                b.stop_this_script()
             b.set_var(state.ed_req_path, sh_arg)
             b.broadcast_and_wait("ed:open")
             with b.if_else(state.os_mode.eq("gui")) as (ed_gui, ed_tty):
@@ -712,6 +720,9 @@ def build_shell_procs(
                     b.delete_all(state.vm_args)
                     b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.assoc_res_app), (state.vm_req_arg, sh_s)])
                     b.broadcast_and_wait("vm:cmd")
+                    b.stop_this_script()
+                with b.if_(state.assoc_cfg_app.ne("")):
+                    cw.write(join("run: ", join(state.assoc_cfg_app, " not installed in VFS")), COL_TERM_RED)
                     b.stop_this_script()
             b.call(copy_vm_args_proc, 3)
             b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, sh_arg), (state.vm_req_arg, "")])
@@ -785,6 +796,9 @@ def build_shell_procs(
                 b.delete_all(state.vm_args)
                 b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.assoc_res_app), (state.vm_req_arg, state.vfs_res_data)])
                 b.broadcast_and_wait("vm:cmd")
+                b.stop_this_script()
+            with b.if_(state.assoc_cfg_app.ne("")):
+                cw.write(join("sh: ", join(state.assoc_cfg_app, " not installed in VFS")), COL_TERM_RED)
                 b.stop_this_script()
 
         cw.write(join("sh: ", join(cmd, ": command not found")), COL_TERM_RED)

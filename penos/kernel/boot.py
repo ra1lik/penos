@@ -126,6 +126,7 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.exp_data, ""),
                 (state.assoc_req_path, ""),
                 (state.assoc_res_app, ""),
+                (state.assoc_cfg_app, ""),
             ]
         )
         b.call(dl_clear_proc)

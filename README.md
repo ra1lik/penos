@@ -6,11 +6,11 @@
 - Разрешение: `640×360`
 - Частота: `60 FPS` (адаптивный `dt`-цикл работает и на `240 FPS`)
 - High Quality Pen (`hq: true`), без fencing (`fencing: false`)
-- **100% совместимость со Scratch 3.0**: `project.json` = `3.05 МБ` (`60.99%` от лимита 5 МБ), списки ≤ `200 000`, только стандартные блоки + расширение Pen.
+- **100% совместимость со Scratch 3.0**: `project.json` = `3.08 МБ` (`61.57%` от лимита 5 МБ), списки ≤ `200 000`, только стандартные блоки + расширение Pen.
 
 ## Быстрый запуск в TurboWarp
-1. Скачайте `penos-v0.6.4.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.6.4.sb3`).
-2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.6.4.sb3` и нажмите зелёный флаг.
+1. Скачайте `penos-v0.6.41.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.6.41.sb3`).
+2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.6.41.sb3` и нажмите зелёный флаг.
 3. Попробуйте в терминале:
    ```text
    pkg install desktop

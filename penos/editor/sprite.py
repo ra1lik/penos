@@ -286,9 +286,15 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                                 (state.vm_req_arg, ed_path),
                             ]
                         )
+                        b.broadcast_and_wait("vm:cmd")
                     with ed_na:
-                        b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, ed_path), (state.vm_req_arg, "")])
-                b.broadcast_and_wait("vm:cmd")
+                        with b.if_else(state.assoc_cfg_app.ne("")) as (ed_miss, ed_raw):
+                            with ed_miss:
+                                b.set_var(ed_status, join("Missing: ", state.assoc_cfg_app))
+                                b.call(dirty_proc)
+                            with ed_raw:
+                                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, ed_path), (state.vm_req_arg, "")])
+                                b.broadcast_and_wait("vm:cmd")
 
     with b.def_proc("ed_tick", [], warp=True) as (tick_proc, _):
         with b.if_((state.os_mode.ne("edit")).and_(state.os_mode.ne("gui"))):

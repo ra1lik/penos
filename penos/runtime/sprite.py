@@ -137,6 +137,8 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                 b.broadcast_and_wait("wm:cmd")
 
                 b.call(vm_exec.bind_proc, rt_target_pid)
+                with b.if_(rt_larg.ne("")):
+                    b.delete_all(state.vm_args)
                 b.call(vm_exec.set_args, rt_larg)
                 b.set_var(rt_slot, state.win_app.item_num(join("app", rt_target_pid)))
                 with b.if_(rt_slot > 0):
@@ -157,6 +159,8 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
             with is_cli:
                 b.call(comp.compile_src, state.vfs_res_data, 0)
                 b.call(vm_exec.bind_proc, 0)
+                with b.if_(rt_larg.ne("")):
+                    b.delete_all(state.vm_args)
                 b.call(vm_exec.set_args, rt_larg)
                 b.call(vm_exec.sync_sys, 0, 0, state.vp_w, state.vp_h, 1, "")
                 b.call(vm_exec.run_from, 1, VM_MAX_STEPS_CLI)
@@ -176,6 +180,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(state.vm_req_op.eq("run_file")):
             b.set_var(rt_spawn_a, state.vm_req_arg)
             b.set_var(state.vm_req_arg, "")
+            b.set_var(state.vm_req_op, "")
             b.call(launch_proc, state.vm_req_path, rt_spawn_a)
 
     with b.def_proc("rt_tick", [], warp=True) as (tick_proc, _):

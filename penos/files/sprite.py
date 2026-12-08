@@ -51,6 +51,8 @@ from ..config import (
     M3_SURF_HIGH,
     M3_SURF_HIGHEST,
     M3_SURF_LOW,
+    M3_TERTIARY,
+    M3_TERTIARY_CONT,
     SB_HIT_W,
     SB_PAD_R,
     SB_R,
@@ -62,13 +64,14 @@ from ..config import (
     VFS_OP_RESOLVE,
 )
 from ..shell.shell import _emit_vfs_call
-from ..state import DisplayListWriter, OSState
+from ..state import ConsoleWriter, DisplayListWriter, OSState
 
 
 def build_files_sprite(project: Project, state: OSState) -> Sprite:
     sp = project.add_sprite("Files", visible=False)
     b = BlockBuilder(sp, project)
     dl = DisplayListWriter(sp, b, state)
+    cw = ConsoleWriter(sp, b, state)
     b.set_column("files_app", header_note="GRAPHICAL FILE MANAGER (VFS CLIENT, WM-AGNOSTIC)")
 
     fm_cwd_id = sp.add_var("fm_cwd_id", 1)
@@ -119,6 +122,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
     fm_sb_col = sp.add_var("fm_sb_col", M3_OUTLINE)
     fm_ic_id = sp.add_var("fm_ic_id", ICON_FILE)
     fm_ic_col = sp.add_var("fm_ic_col", M3_PRIMARY)
+    fm_status = sp.add_var("fm_status", "")
 
     with b.def_proc(
         "fm_load_dir",
@@ -170,7 +174,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_var(fm_sel, 1)
             with no_items:
                 b.set_var(fm_sel, 0)
-        b.set_vars([(fm_scroll, 0), (fm_mode, 0)])
+        b.set_vars([(fm_scroll, 0), (fm_mode, 0), (fm_status, "")])
 
     with b.def_proc(
         "fm_open_file",
@@ -221,6 +225,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.def_proc("fm_smart_open", ["fname"], warp=True) as (smart_open_proc, args):
         (fname,) = args
+        b.set_var(fm_status, "")
         b.call(fpath_proc, fname)
         b.set_var(fm_len, str_length(fname))
         with b.if_(
@@ -245,6 +250,11 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 ]
             )
             b.broadcast_and_wait("vm:cmd")
+            b.stop_this_script()
+        with b.if_(state.assoc_cfg_app.ne("")):
+            b.set_var(fm_status, join("Missing: ", state.assoc_cfg_app))
+            cw.write(join("files: ", join(state.assoc_cfg_app, " not installed in VFS")), COL_TERM_AMBER)
+            b.set_vars([(state.app_dirty_files, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
             b.stop_this_script()
         b.call(edit_name_proc, fname)
 
@@ -383,7 +393,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                                 .and_(state.kb_shift.eq(0))
                             ) as (sel_only, act_now):
                                 with sel_only:
-                                    b.set_var(fm_sel, fm_idx)
+                                    b.set_vars([(fm_sel, fm_idx), (fm_status, "")])
                                 with act_now:
                                     b.set_var(fm_sel, fm_idx)
                                     b.call(activate_proc)
@@ -415,7 +425,11 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(state.wm_kb_target.ne("files")):
             b.stop_this_script()
 
-        b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 8) / FM_ROW_H))
+        with b.if_else(fm_status.ne("")) as (has_st_v, no_st_v):
+            with has_st_v:
+                b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 26) / FM_ROW_H))
+            with no_st_v:
+                b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 8) / FM_ROW_H))
         with b.if_(fm_vis < 1):
             b.set_var(fm_vis, 1)
 
@@ -424,6 +438,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
             b.set_var(ev_t, state.kb_evt_type[ev_i])
 
             with b.if_((ev_t.eq(KB_UP)).or_(ev_t.eq(KB_SCROLL_UP))):
+                b.set_var(fm_status, "")
                 with b.if_else(fm_mode.eq(0)) as (u_dir, u_file):
                     with u_dir:
                         with b.if_(fm_sel > 1):
@@ -438,6 +453,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_var(state.app_dirty_files, DIRTY_FULL)
 
             with b.if_((ev_t.eq(KB_DOWN)).or_(ev_t.eq(KB_SCROLL_DOWN))):
+                b.set_var(fm_status, "")
                 with b.if_else(fm_mode.eq(0)) as (d_dir, d_file):
                     with d_dir:
                         with b.if_(fm_sel < fm_names.length()):
@@ -485,7 +501,11 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
             COL_WM_BORDER,
         )
 
-        b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 8) / FM_ROW_H))
+        with b.if_else(fm_status.ne("")) as (has_st_v, no_st_v):
+            with has_st_v:
+                b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 26) / FM_ROW_H))
+            with no_st_v:
+                b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 8) / FM_ROW_H))
         with b.if_(fm_vis < 1):
             b.set_var(fm_vis, 1)
 
@@ -579,7 +599,12 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
 
         # Visual M3 scrollbar (symmetric 6px pill inset 4px from right edge)
         b.set_var(fm_sb_vis, 0)
-        with b.if_((fm_total > fm_vis).and_(state.vp_h - FM_BAR_H - 8 > 16)):
+        with b.if_else(fm_status.ne("")) as (st_h_y, st_h_n):
+            with st_h_y:
+                b.set_var(fm_sb_h, state.vp_h - FM_BAR_H - 26)
+            with st_h_n:
+                b.set_var(fm_sb_h, state.vp_h - FM_BAR_H - 8)
+        with b.if_((fm_total > fm_vis).and_(fm_sb_h > 16)):
             b.set_vars(
                 [
                     (fm_sb_vis, 1),
@@ -587,7 +612,6 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                     (fm_sb_x0, state.vp_x + state.vp_w - SB_HIT_W),
                     (fm_sb_x1, state.vp_x + state.vp_w),
                     (fm_sb_y, state.vp_y + FM_BAR_H + 4),
-                    (fm_sb_h, state.vp_h - FM_BAR_H - 8),
                     (fm_sb_page, fm_vis - 1),
                 ]
             )
@@ -622,9 +646,15 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 fm_sb_col,
             )
 
+        with b.if_(fm_status.ne("")):
+            dl.fill_rrect(state.vp_x + 6, state.vp_y + state.vp_h - 20, state.vp_w - 12, 16, 6, M3_TERTIARY_CONT)
+            dl.clip_push(state.vp_x + 10, state.vp_y + state.vp_h - 20, state.vp_w - 20, 16)
+            dl.text(fm_status, state.vp_x + 12, state.vp_y + state.vp_h - 17, 10, M3_TERTIARY, 1)
+            dl.clip_pop()
+
     with b.when_broadcast_received("os:init_apps"):
         b.hide()
-        b.set_vars([(fm_sb_drag, 0), (fm_sb_hover, 0), (fm_sb_vis, 0)])
+        b.set_vars([(fm_sb_drag, 0), (fm_sb_hover, 0), (fm_sb_vis, 0), (fm_status, "")])
         _emit_vfs_call(b, state, VFS_OP_RESOLVE, 1, "/home/user")
         with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_home, no_home):
             with ok_home:

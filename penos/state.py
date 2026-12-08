@@ -209,6 +209,7 @@ class OSState:
     vm_spawn_args: ListRef
     assoc_req_path: VarRef
     assoc_res_app: VarRef
+    assoc_cfg_app: VarRef
 
     # Z-ordered Window Table (1 = bottom, N = top)
     win_id: ListRef
@@ -363,6 +364,7 @@ class OSState:
             vm_spawn_args=stage.add_list("VM_SPAWN_ARGS"),
             assoc_req_path=stage.add_var("assoc_req_path", ""),
             assoc_res_app=stage.add_var("assoc_res_app", ""),
+            assoc_cfg_app=stage.add_var("assoc_cfg_app", ""),
             win_id=stage.add_list("WIN_ID"),
             win_app=stage.add_list("WIN_APP"),
             win_title=stage.add_list("WIN_TITLE"),
