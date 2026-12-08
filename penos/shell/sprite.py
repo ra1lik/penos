@@ -1,7 +1,7 @@
 """Shell sprite assembly: TTY state, input event loop, history, and viewport draw."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite, answer, floor, join, letter_of, str_length
+from sb3gen import BlockBuilder, Project, Sprite, answer, floor, join, letter_of, round_, str_length
 
 from ..config import (
     COL_TERM_CYAN,
@@ -56,9 +56,43 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     bs_k = sp.add_var("bs_k", 0)
     bs_len = sp.add_var("bs_len", 0)
     max_scr = sp.add_var("max_scr", 0)
+    sh_sb_drag = sp.add_var("sh_sb_drag", 0)
+    sh_sb_hover = sp.add_var("sh_sb_hover", 0)
+    sh_prev_hov = sp.add_var("sh_prev_hov", 0)
+    sh_sb_off = sp.add_var("sh_sb_off", 0)
+    sh_sb_vis = sp.add_var("sh_sb_vis", 0)
+    sh_sb_x0 = sp.add_var("sh_sb_x0", 0)
+    sh_sb_x1 = sp.add_var("sh_sb_x1", 0)
+    sh_sb_y = sp.add_var("sh_sb_y", 0)
+    sh_sb_h = sp.add_var("sh_sb_h", 0)
+    sh_sb_th = sp.add_var("sh_sb_th", 14)
+    sh_sb_ty = sp.add_var("sh_sb_ty", 0)
+    sh_sb_span = sp.add_var("sh_sb_span", 0)
+    sh_sb_max = sp.add_var("sh_sb_max", 0)
+    sh_sb_page = sp.add_var("sh_sb_page", 1)
+    sh_sb_frac = sp.add_var("sh_sb_frac", 0)
 
     tty_draw_proc = build_tty_procs(
-        sp, b, state, dl, sh_input, cursor_on, tty_dirty_input, tty_dirty_cursor
+        sp,
+        b,
+        state,
+        dl,
+        sh_input,
+        cursor_on,
+        tty_dirty_input,
+        tty_dirty_cursor,
+        sh_sb_drag,
+        sh_sb_hover,
+        sh_sb_vis,
+        sh_sb_x0,
+        sh_sb_x1,
+        sh_sb_y,
+        sh_sb_h,
+        sh_sb_th,
+        sh_sb_ty,
+        sh_sb_span,
+        sh_sb_max,
+        sh_sb_page,
     )
     sh_procs = build_shell_procs(sp, b, state, cw)
 
@@ -105,6 +139,64 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
 
         # In edit mode, Shell does not consume keyboard/wheel events
         with b.if_(state.os_mode.eq("edit")):
+            b.set_vars([(sh_sb_drag, 0), (sh_sb_hover, 0)])
+            b.stop_this_script()
+
+        # Active scrollbar thumb drag
+        with b.if_(sh_sb_drag.eq(1)):
+            with b.if_else(state.ms_down.eq(0)) as (shd_end, shd_cont):
+                with shd_end:
+                    b.set_vars([(sh_sb_drag, 0), (state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+                with shd_cont:
+                    with b.if_((sh_sb_max > 0).and_(sh_sb_span > 0)):
+                        b.set_var(sh_sb_frac, (state.ms_y - sh_sb_off - sh_sb_y) / sh_sb_span)
+                        b.clamp_var(sh_sb_frac, 0, 1)
+                        b.set_var(bs_k, round_((1 - sh_sb_frac) * sh_sb_max))
+                        b.clamp_var(bs_k, 0, sh_sb_max)
+                        with b.if_(bs_k.ne(state.tty_scroll)):
+                            b.set_var(state.tty_scroll, bs_k)
+                            b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+            b.stop_this_script()
+
+        # Scrollbar hover highlight (zero idle redraws)
+        b.set_var(sh_prev_hov, sh_sb_hover)
+        b.set_var(sh_sb_hover, 0)
+        with b.if_(
+            (state.ms_down.eq(0))
+            .and_(sh_sb_vis.eq(1))
+            .and_((state.os_mode.eq("tty")).or_(state.wm_kb_target.eq("term")))
+            .and_(state.ms_x >= sh_sb_x0)
+            .and_(state.ms_x < sh_sb_x1)
+            .and_(state.ms_y >= sh_sb_y)
+            .and_(state.ms_y < sh_sb_y + sh_sb_h)
+        ):
+            b.set_var(sh_sb_hover, 1)
+        with b.if_(sh_sb_hover.ne(sh_prev_hov)):
+            b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+
+        # Scrollbar thumb drag start / track click
+        with b.if_(
+            (state.ms_pressed.eq(1))
+            .and_(sh_sb_vis.eq(1))
+            .and_((state.os_mode.eq("tty")).or_(state.wm_ms_target.eq("term")))
+            .and_(state.ms_x >= sh_sb_x0)
+            .and_(state.ms_x < sh_sb_x1)
+            .and_(state.ms_y >= sh_sb_y)
+            .and_(state.ms_y < sh_sb_y + sh_sb_h)
+        ):
+            with b.if_else(
+                (state.ms_y >= sh_sb_ty).and_(state.ms_y < sh_sb_ty + sh_sb_th)
+            ) as (sh_hit_th, sh_hit_tr):
+                with sh_hit_th:
+                    b.set_vars([(sh_sb_drag, 1), (sh_sb_off, state.ms_y - sh_sb_ty)])
+                with sh_hit_tr:
+                    with b.if_else(state.ms_y < sh_sb_ty) as (sh_tr_up, sh_tr_dn):
+                        with sh_tr_up:
+                            b.change_var(state.tty_scroll, sh_sb_page)
+                        with sh_tr_dn:
+                            b.change_var(state.tty_scroll, 0 - sh_sb_page)
+                    b.clamp_var(state.tty_scroll, 0, sh_sb_max)
+            b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
             b.stop_this_script()
 
         # Mouse wheel scroll (works in TTY or GUI when hovered/focused)
@@ -256,6 +348,9 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                 (cur_t, 0),
                 (tty_dirty_input, 0),
                 (tty_dirty_cursor, 0),
+                (sh_sb_drag, 0),
+                (sh_sb_hover, 0),
+                (sh_sb_vis, 0),
                 (state.tty_scroll, 0),
                 (state.sh_cwd_id, 1),
                 (state.sh_cwd_path, "/"),

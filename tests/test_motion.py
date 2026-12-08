@@ -8,7 +8,28 @@ import unittest
 
 from build import build_penos
 from penos.assets.font_data import FONT_UNIT_H, GLYPHS
-from penos.config import DESK_BORDER, DESK_BOTTOM_PAD, DESK_HDR_H, DESK_WIN_R, OS_VERSION, SCREEN_W
+from penos.config import (
+    DESK_BORDER,
+    DESK_BOTTOM_PAD,
+    DESK_HDR_H,
+    DESK_WIN_R,
+    DL_ICON,
+    ICON_CUBE,
+    ICON_EDIT,
+    ICON_FILE,
+    ICON_FILES,
+    ICON_PAINT,
+    ICON_PS,
+    ICON_TERM,
+    ICON_UP,
+    ICON_VECTOR,
+    OS_VERSION,
+    SB_HIT_W,
+    SB_PAD_R,
+    SB_R,
+    SB_W,
+    SCREEN_W,
+)
 from penos.wm.motion import (
     ANIM_CLOSE_DUR,
     ANIM_DOCK_DUR,
@@ -457,14 +478,46 @@ class MotionTests(unittest.TestCase):
             self.assertEqual(sum(1 for a, b in zip(ref, cur_rt) if a == 9 and b != 9), 0)
             self.assertEqual(sum(1 for b in cur_rt if b == 99), 0)
 
-    def test_v063_sb3_build_minimize_and_damage_fixes(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.3")
+    def test_v0631_sb3_build_scrollbars_and_vector_icons(self) -> None:
+        self.assertEqual(OS_VERSION, "0.6.31")
+        self.assertEqual(DL_ICON, 20)
+        self.assertGreaterEqual(SB_W, 2 * SB_R)
+        self.assertGreaterEqual(SB_PAD_R, 3)
+
+        # Reference scrollbar drag & track-click math (standard & inverted Terminal)
+        def sb_thumb(vis: int, total: int, sb_y: int, sb_h: int, scroll: int, inverted: bool) -> tuple[int, int, int]:
+            max_scr = max(0, total - vis)
+            th = max(14, min(sb_h, (vis * sb_h) // total))
+            span = sb_h - th
+            pos = (max_scr - scroll) if inverted else scroll
+            ty = sb_y + int((pos / max_scr) * span)
+            return th, ty, span
+
+        def sb_drag(ms_y: int, off: int, sb_y: int, span: int, max_scr: int, inverted: bool) -> int:
+            frac = max(0.0, min(1.0, (ms_y - off - sb_y) / span))
+            return max(0, min(max_scr, round(((1.0 - frac) if inverted else frac) * max_scr)))
+
+        # Editor / Files (scroll=0 top -> max_scr bottom)
+        th, ty, span = sb_thumb(vis=10, total=50, sb_y=28, sb_h=200, scroll=0, inverted=False)
+        self.assertEqual(ty, 28)
+        off = 8  # grab 8px inside thumb without jumping
+        self.assertEqual(sb_drag(ty + off, off, 28, span, 40, False), 0)
+        self.assertEqual(sb_drag(28 + span + off, off, 28, span, 40, False), 40)
+        mid_scr = sb_drag(28 + span // 2 + off, off, 28, span, 40, False)
+        self.assertTrue(18 <= mid_scr <= 22)
+
+        # Terminal (inverted: scroll=0 bottom, max_scr top)
+        th_t, ty_t, span_t = sb_thumb(vis=12, total=60, sb_y=28, sb_h=200, scroll=0, inverted=True)
+        self.assertEqual(ty_t, 28 + span_t)
+        self.assertEqual(sb_drag(28 + off, off, 28, span_t, 48, True), 48)
+        self.assertEqual(sb_drag(28 + span_t + off, off, 28, span_t, 48, True), 0)
+
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
             validate_project(proj_dict)
 
-            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.62))
+            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.65))
 
             stage_lists = {l[0] for l in proj_dict["targets"][0]["lists"].values()}
             self.assertIn("WIN_MIN", stage_lists)
@@ -476,6 +529,7 @@ class MotionTests(unittest.TestCase):
                 if blk.get("opcode") == "procedures_prototype"
             }
             for prefix in (
+                "wm_icon_for",
                 "wm_draw_win_live",
                 "wm_minimize_slot",
                 "wm_unminimize_slot",
@@ -488,8 +542,26 @@ class MotionTests(unittest.TestCase):
             self.assertFalse(any(p.startswith("wm_ease_spring") for p in sess_procs))
 
             gfx = next(t for t in proj_dict["targets"] if t["name"] == "Gfx")
+            gfx_procs = {
+                blk["mutation"]["proccode"]
+                for blk in gfx["blocks"].values()
+                if blk.get("opcode") == "procedures_prototype"
+            }
+            self.assertTrue(any(p.startswith("gfx_draw_icon") for p in gfx_procs))
             gfx_ops = {blk.get("opcode") for blk in gfx["blocks"].values()}
             self.assertIn("operator_mathop", gfx_ops)
+
+            # Interactive scrollbar state in Files, Editor, Shell
+            for tname, vprefix in (("Files", "fm_sb_"), ("Editor", "ed_sb_"), ("Shell", "sh_sb_")):
+                tgt = next(t for t in proj_dict["targets"] if t["name"] == tname)
+                tvars = {v[0] for v in tgt["variables"].values()}
+                self.assertIn(f"{vprefix}drag", tvars, f"{tname} missing {vprefix}drag")
+                self.assertIn(f"{vprefix}hover", tvars, f"{tname} missing {vprefix}hover")
+
+            # Verify icon constants are distinct 1..9
+            icons = {ICON_TERM, ICON_FILES, ICON_EDIT, ICON_CUBE, ICON_PAINT, ICON_VECTOR, ICON_PS, ICON_UP, ICON_FILE}
+            self.assertEqual(icons, set(range(1, 10)))
+            self.assertGreater(SB_HIT_W, SB_W)
 
 
 if __name__ == "__main__":

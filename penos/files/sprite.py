@@ -5,9 +5,11 @@ from sb3gen import (
     BlockBuilder,
     Project,
     Sprite,
+    contains,
     floor,
     join,
     letter_of,
+    round_,
     str_length,
 )
 
@@ -25,12 +27,18 @@ from ..config import (
     DIRTY_FULL,
     FM_BAR_H,
     FM_ROW_H,
+    ICON_FILE,
+    ICON_FILES,
+    ICON_PS,
+    ICON_UP,
+    ICON_VECTOR,
     KB_BACKSPACE,
     KB_DOWN,
     KB_ENTER,
     KB_SCROLL_DOWN,
     KB_SCROLL_UP,
     KB_UP,
+    M3_AMBER,
     M3_ON_PRIMARY_CONT,
     M3_ON_SURFACE,
     M3_ON_SURFACE_VAR,
@@ -43,6 +51,10 @@ from ..config import (
     M3_SURF_HIGH,
     M3_SURF_HIGHEST,
     M3_SURF_LOW,
+    SB_HIT_W,
+    SB_PAD_R,
+    SB_R,
+    SB_W,
     VFS_OK,
     VFS_OP_GET_PATH,
     VFS_OP_LIST,
@@ -91,6 +103,22 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
     fm_sb_th = sp.add_var("fm_sb_th", 14)
     fm_sb_ty = sp.add_var("fm_sb_ty", 0)
     fm_total = sp.add_var("fm_total", 0)
+    fm_sb_vis = sp.add_var("fm_sb_vis", 0)
+    fm_sb_x0 = sp.add_var("fm_sb_x0", 0)
+    fm_sb_x1 = sp.add_var("fm_sb_x1", 0)
+    fm_sb_drag = sp.add_var("fm_sb_drag", 0)
+    fm_sb_off = sp.add_var("fm_sb_off", 0)
+    fm_sb_hover = sp.add_var("fm_sb_hover", 0)
+    fm_prev_hov = sp.add_var("fm_prev_hov", 0)
+    fm_sb_y = sp.add_var("fm_sb_y", 0)
+    fm_sb_h = sp.add_var("fm_sb_h", 0)
+    fm_sb_span = sp.add_var("fm_sb_span", 0)
+    fm_sb_max = sp.add_var("fm_sb_max", 0)
+    fm_sb_page = sp.add_var("fm_sb_page", 1)
+    fm_sb_frac = sp.add_var("fm_sb_frac", 0)
+    fm_sb_col = sp.add_var("fm_sb_col", M3_OUTLINE)
+    fm_ic_id = sp.add_var("fm_ic_id", ICON_FILE)
+    fm_ic_col = sp.add_var("fm_ic_col", M3_PRIMARY)
 
     with b.def_proc(
         "fm_load_dir",
@@ -232,10 +260,65 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.def_proc("fm_tick", [], warp=True) as (tick_proc, _):
         with b.if_(state.os_mode.ne("gui")):
+            b.set_vars([(fm_sb_drag, 0), (fm_sb_hover, 0)])
             b.stop_this_script()
 
-        # Mouse click inside client rect (routed by Session)
+        # Active scrollbar thumb drag
+        with b.if_(fm_sb_drag.eq(1)):
+            with b.if_else(state.ms_down.eq(0)) as (fmd_end, fmd_cont):
+                with fmd_end:
+                    b.set_vars([(fm_sb_drag, 0), (state.app_dirty_files, DIRTY_FULL)])
+                with fmd_cont:
+                    with b.if_((fm_sb_max > 0).and_(fm_sb_span > 0)):
+                        b.set_var(fm_sb_frac, (state.ms_y - fm_sb_off - fm_sb_y) / fm_sb_span)
+                        b.clamp_var(fm_sb_frac, 0, 1)
+                        b.set_var(fm_idx, round_(fm_sb_frac * fm_sb_max))
+                        b.clamp_var(fm_idx, 0, fm_sb_max)
+                        with b.if_(fm_idx.ne(fm_scroll)):
+                            b.set_var(fm_scroll, fm_idx)
+                            b.set_var(state.app_dirty_files, DIRTY_FULL)
+            b.stop_this_script()
+
+        # Scrollbar hover highlight (zero idle redraws)
+        b.set_var(fm_prev_hov, fm_sb_hover)
+        b.set_var(fm_sb_hover, 0)
+        with b.if_(
+            (state.ms_down.eq(0))
+            .and_(fm_sb_vis.eq(1))
+            .and_(state.wm_kb_target.eq("files"))
+            .and_(state.ms_x >= fm_sb_x0)
+            .and_(state.ms_x < fm_sb_x1)
+            .and_(state.ms_y >= fm_sb_y)
+            .and_(state.ms_y < fm_sb_y + fm_sb_h)
+        ):
+            b.set_var(fm_sb_hover, 1)
+        with b.if_(fm_sb_hover.ne(fm_prev_hov)):
+            b.set_var(state.app_dirty_files, DIRTY_FULL)
+
+        # Mouse click inside client rect (routed by Session, vp_* set by set_vp_proc)
         with b.if_((state.wm_ms_target.eq("files")).and_(state.ms_pressed.eq(1))):
+            # Scrollbar thumb drag / track click (absorbs click)
+            with b.if_(
+                (fm_sb_vis.eq(1))
+                .and_(state.ms_x >= fm_sb_x0)
+                .and_(state.ms_x < fm_sb_x1)
+                .and_(state.ms_y >= fm_sb_y)
+                .and_(state.ms_y < fm_sb_y + fm_sb_h)
+            ):
+                with b.if_else(
+                    (state.ms_y >= fm_sb_ty).and_(state.ms_y < fm_sb_ty + fm_sb_th)
+                ) as (fm_hit_th, fm_hit_tr):
+                    with fm_hit_th:
+                        b.set_vars([(fm_sb_drag, 1), (fm_sb_off, state.ms_y - fm_sb_ty)])
+                    with fm_hit_tr:
+                        with b.if_else(state.ms_y < fm_sb_ty) as (fm_tr_up, fm_tr_dn):
+                            with fm_tr_up:
+                                b.change_var(fm_scroll, 0 - fm_sb_page)
+                            with fm_tr_dn:
+                                b.change_var(fm_scroll, fm_sb_page)
+                        b.clamp_var(fm_scroll, 0, fm_sb_max)
+                b.set_var(state.app_dirty_files, DIRTY_FULL)
+                b.stop_this_script()
             with b.if_else(state.ms_y < state.vp_y + FM_BAR_H) as (in_tb, in_body):
                 with in_tb:
                     with b.if_else(fm_mode.eq(0)) as (tb_dir, tb_file):
@@ -428,34 +511,39 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                     with b.if_(fm_idx <= fm_names.length()):
                         b.set_var(fm_ry, state.vp_y + FM_BAR_H + 4 + fm_row * FM_ROW_H)
                         with b.if_(fm_idx.eq(fm_sel)):
-                            dl.fill_rrect(state.vp_x + 6, fm_ry, state.vp_w - 16, 16, 6, M3_PRIMARY_CONT)
+                            dl.fill_rrect(state.vp_x + 6, fm_ry, state.vp_w - 20, 16, 6, M3_PRIMARY_CONT)
                         b.set_var(fm_tp, fm_types[fm_idx])
                         with b.if_(fm_tp.eq("up")):
-                            dl.fill_circle(state.vp_x + 15, fm_ry + 8, 3, COL_TERM_AMBER)
+                            dl.icon(ICON_UP, state.vp_x + 10, fm_ry + 3, 10, COL_TERM_AMBER)
                             dl.text(
                                 fm_names[fm_idx], state.vp_x + 24, fm_ry + 3, 11, COL_TERM_AMBER, 1
                             )
                         with b.if_(fm_tp.eq("d")):
-                            dl.fill_circle(state.vp_x + 15, fm_ry + 8, 3, COL_TERM_CYAN)
+                            dl.icon(ICON_FILES, state.vp_x + 10, fm_ry + 3, 10, COL_TERM_CYAN)
                             dl.text(
                                 fm_names[fm_idx], state.vp_x + 24, fm_ry + 3, 11, M3_ON_SURFACE, 1
                             )
                             dl.text(
                                 "dir",
-                                state.vp_x + state.vp_w - 42,
+                                state.vp_x + state.vp_w - 48,
                                 fm_ry + 3,
                                 10,
                                 COL_TERM_MUTED,
                                 1,
                             )
                         with b.if_(fm_tp.eq("f")):
-                            dl.fill_circle(state.vp_x + 15, fm_ry + 8, 3, M3_PRIMARY)
+                            b.set_vars([(fm_ic_id, ICON_FILE), (fm_ic_col, M3_PRIMARY)])
+                            with b.if_(contains(fm_names[fm_idx], ".ps")):
+                                b.set_vars([(fm_ic_id, ICON_PS), (fm_ic_col, M3_SECONDARY)])
+                            with b.if_(contains(fm_names[fm_idx], ".vec")):
+                                b.set_vars([(fm_ic_id, ICON_VECTOR), (fm_ic_col, M3_AMBER)])
+                            dl.icon(fm_ic_id, state.vp_x + 10, fm_ry + 3, 10, fm_ic_col)
                             dl.text(
                                 fm_names[fm_idx], state.vp_x + 24, fm_ry + 3, 11, M3_ON_SURFACE, 1
                             )
                             dl.text(
                                 fm_sizes[fm_idx],
-                                state.vp_x + state.vp_w - 50,
+                                state.vp_x + state.vp_w - 56,
                                 fm_ry + 3,
                                 10,
                                 COL_TERM_MUTED,
@@ -489,30 +577,54 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                     b.change_var(fm_row, 1)
                 b.set_var(fm_total, fm_lines.length())
 
-        # Visual M3 scrollbar
-        with b.if_(fm_total > fm_vis):
-            b.set_var(fm_max_scr, fm_total - fm_vis)
+        # Visual M3 scrollbar (symmetric 6px pill inset 4px from right edge)
+        b.set_var(fm_sb_vis, 0)
+        with b.if_((fm_total > fm_vis).and_(state.vp_h - FM_BAR_H - 8 > 16)):
+            b.set_vars(
+                [
+                    (fm_sb_vis, 1),
+                    (fm_sb_max, fm_total - fm_vis),
+                    (fm_sb_x0, state.vp_x + state.vp_w - SB_HIT_W),
+                    (fm_sb_x1, state.vp_x + state.vp_w),
+                    (fm_sb_y, state.vp_y + FM_BAR_H + 4),
+                    (fm_sb_h, state.vp_h - FM_BAR_H - 8),
+                    (fm_sb_page, fm_vis - 1),
+                ]
+            )
+            b.max_to(fm_sb_page, 1, fm_sb_page)
             dl.fill_rrect(
-                state.vp_x + state.vp_w - 6,
-                state.vp_y + FM_BAR_H + 4,
-                4,
-                state.vp_h - FM_BAR_H - 8,
-                2,
-                M3_SURF_DEFAULT,
+                state.vp_x + state.vp_w - SB_W - SB_PAD_R,
+                fm_sb_y,
+                SB_W,
+                fm_sb_h,
+                SB_R,
+                M3_SURF_HIGH,
             )
-            b.set_var(fm_sb_th, floor((fm_vis / fm_total) * (state.vp_h - FM_BAR_H - 8)))
-            b.clamp_var(fm_sb_th, 14, state.vp_h - FM_BAR_H - 8)
-            b.set_var(
+            b.set_var(fm_sb_th, floor((fm_vis / fm_total) * fm_sb_h))
+            b.clamp_var(fm_sb_th, 14, fm_sb_h)
+            b.set_var(fm_sb_span, fm_sb_h - fm_sb_th)
+            b.set_var(fm_sb_ty, fm_sb_y + floor((fm_scroll / fm_sb_max) * fm_sb_span))
+            with b.if_else(fm_sb_drag.eq(1)) as (fsc_d, fsc_nd):
+                with fsc_d:
+                    b.set_var(fm_sb_col, M3_PRIMARY)
+                with fsc_nd:
+                    with b.if_else(fm_sb_hover.eq(1)) as (fsc_h, fsc_n):
+                        with fsc_h:
+                            b.set_var(fm_sb_col, M3_ON_SURFACE_VAR)
+                        with fsc_n:
+                            b.set_var(fm_sb_col, M3_OUTLINE)
+            dl.fill_rrect(
+                state.vp_x + state.vp_w - SB_W - SB_PAD_R,
                 fm_sb_ty,
-                state.vp_y
-                + FM_BAR_H
-                + 4
-                + floor((fm_scroll / fm_max_scr) * (state.vp_h - FM_BAR_H - 8 - fm_sb_th)),
+                SB_W,
+                fm_sb_th,
+                SB_R,
+                fm_sb_col,
             )
-            dl.fill_rrect(state.vp_x + state.vp_w - 6, fm_sb_ty, 4, fm_sb_th, 2, M3_OUTLINE)
 
     with b.when_broadcast_received("os:init_apps"):
         b.hide()
+        b.set_vars([(fm_sb_drag, 0), (fm_sb_hover, 0), (fm_sb_vis, 0)])
         _emit_vfs_call(b, state, VFS_OP_RESOLVE, 1, "/home/user")
         with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_home, no_home):
             with ok_home:

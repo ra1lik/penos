@@ -1,7 +1,7 @@
 """Session Manager & Window Environments (tilewm + desktop) with 240 FPS damage replay."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite, floor, join, letter_of, round_, str_length, timer
+from sb3gen import BlockBuilder, Project, Sprite, contains, floor, join, letter_of, round_, str_length, timer
 
 from ..config import (
     COL_WM_PREFIX_BG,
@@ -25,6 +25,13 @@ from ..config import (
     DESK_WIN_R,
     DIRTY_FULL,
     DIRTY_PARTIAL,
+    ICON_CUBE,
+    ICON_EDIT,
+    ICON_FILES,
+    ICON_PAINT,
+    ICON_PS,
+    ICON_TERM,
+    ICON_VECTOR,
     KB_CHAR,
     KB_LEFT,
     KB_RIGHT,
@@ -148,6 +155,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
     wm_len = sp.add_var("wm_len", 0)
     wm_ry = sp.add_var("wm_ry", 0)
     wm_foc_f = sp.add_var("wm_foc_f", 0)
+    wm_icon_id = sp.add_var("wm_icon_id", ICON_PS)
 
     lnch_open = sp.add_var("lnch_open", 0)
     lnch_x = sp.add_var("lnch_x", DESK_DOCK_X)
@@ -1714,6 +1722,33 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
     b.set_column("wm_draw", header_note="WM SCENE CACHE RENDERER & STRIP DRAG")
 
+    with b.def_proc(
+        "wm_icon_for",
+        ["app_arg", "label_arg"],
+        warp=True,
+        comment="Resolve vector micro-icon ID into wm_icon_id.",
+    ) as (icon_for_proc, args):
+        app_arg, label_arg = args
+        with b.if_(app_arg.eq("term")):
+            b.set_var(wm_icon_id, ICON_TERM)
+            b.stop_this_script()
+        with b.if_(app_arg.eq("files")):
+            b.set_var(wm_icon_id, ICON_FILES)
+            b.stop_this_script()
+        with b.if_(app_arg.eq("edit")):
+            b.set_var(wm_icon_id, ICON_EDIT)
+            b.stop_this_script()
+        with b.if_(contains(label_arg, "cube")):
+            b.set_var(wm_icon_id, ICON_CUBE)
+            b.stop_this_script()
+        with b.if_(contains(label_arg, "paint")):
+            b.set_var(wm_icon_id, ICON_PAINT)
+            b.stop_this_script()
+        with b.if_(contains(label_arg, "vec")):
+            b.set_var(wm_icon_id, ICON_VECTOR)
+            b.stop_this_script()
+        b.set_var(wm_icon_id, ICON_PS)
+
     with b.def_proc("wm_draw_wallpaper", [], warp=True) as (draw_wall_proc, _):
         dl.fill_rect(0, 0, SCREEN_W, SCREEN_H, M3_SURFACE)
         with b.if_(state.wm_env.eq("desktop")):
@@ -1773,10 +1808,10 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         )
         dl.line(
             state.win_x[slot] + state.win_w[slot] - 63,
-            state.win_y[slot] + 13,
+            state.win_y[slot] + 12,
             state.win_x[slot] + state.win_w[slot] - 55,
-            state.win_y[slot] + 13,
-            1,
+            state.win_y[slot] + 12,
+            1.4,
             wm_tcol,
         )
 
@@ -1806,24 +1841,31 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     state.win_y[slot] + 8,
                     8,
                     8,
-                    1,
+                    1.3,
                     wm_tcol,
                 )
             with ic_res:
                 dl.stroke_rect(
                     state.win_x[slot] + state.win_w[slot] - 39,
-                    state.win_y[slot] + 7,
+                    state.win_y[slot] + 8,
                     6,
                     6,
-                    1,
+                    1.2,
                     M3_ON_SURFACE_VAR,
                 )
-                dl.stroke_rect(
-                    state.win_x[slot] + state.win_w[slot] - 42,
+                dl.fill_rect(
+                    state.win_x[slot] + state.win_w[slot] - 41,
                     state.win_y[slot] + 10,
                     6,
                     6,
-                    1,
+                    wm_btn_c,
+                )
+                dl.stroke_rect(
+                    state.win_x[slot] + state.win_w[slot] - 41,
+                    state.win_y[slot] + 10,
+                    6,
+                    6,
+                    1.2,
                     wm_tcol,
                 )
 
@@ -1850,7 +1892,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             state.win_y[slot] + 9,
             state.win_x[slot] + state.win_w[slot] - 12,
             state.win_y[slot] + 15,
-            1,
+            1.4,
             wm_tcol,
         )
         dl.line(
@@ -1858,7 +1900,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             state.win_y[slot] + 9,
             state.win_x[slot] + state.win_w[slot] - 18,
             state.win_y[slot] + 15,
-            1,
+            1.4,
             wm_tcol,
         )
 
@@ -1898,12 +1940,21 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_var(wm_tcol, M3_ON_PRIMARY_CONT)
                     with lh_n:
                         b.set_var(wm_tcol, M3_ON_SURFACE)
+                b.call(icon_for_proc, lnch_targets[wm_i], lnch_labels[wm_i])
                 with b.if_else(lnch_kinds[wm_i].eq("builtin")) as (lk_b, lk_p):
                     with lk_b:
-                        dl.fill_circle(lnch_x + 16, wm_ry + 10, 3, M3_PRIMARY)
+                        with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lbi_h, lbi_n):
+                            with lbi_h:
+                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_ON_PRIMARY_CONT)
+                            with lbi_n:
+                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_PRIMARY)
                         dl.text("sys", lnch_x + lnch_w - 30, wm_ry + 6, 9, M3_MUTED, 1)
                     with lk_p:
-                        dl.fill_circle(lnch_x + 16, wm_ry + 10, 3, M3_SECONDARY)
+                        with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lpi_h, lpi_n):
+                            with lpi_h:
+                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_ON_PRIMARY_CONT)
+                            with lpi_n:
+                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_SECONDARY)
                         dl.text("bin", lnch_x + lnch_w - 30, wm_ry + 6, 9, M3_MUTED, 1)
                 dl.text(lnch_labels[wm_i], lnch_x + 26, wm_ry + 5, 10, wm_tcol, 1)
                 b.change_var(wm_i, 1)
@@ -1978,21 +2029,22 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 dl.fill_rect(vx, vy, vw, DESK_HDR_H, wm_hcol)
         dl.line(vx + 2, vy + DESK_HDR_H, vx + vw - 2, vy + DESK_HDR_H, 1, M3_OUTLINE_VAR)
 
-        # Clipped header contents (dot, title, and buttons hide gracefully on narrow vw)
+        # Clipped header contents (icon, title, and buttons hide gracefully on narrow vw)
         dl.clip_push(vx + 2, vy + 2, vw - 4, DESK_HDR_H - 4)
         with b.if_(vw > 24):
+            b.call(icon_for_proc, state.win_app[slot], state.win_title[slot])
             with b.if_else(wm_foc_f.eq(1)) as (ld_y, ld_n):
                 with ld_y:
-                    dl.fill_circle(vx + 11, vy + 12, 3, M3_PRIMARY)
+                    dl.icon(wm_icon_id, vx + 7, vy + 7, 10, M3_PRIMARY)
                 with ld_n:
-                    dl.fill_circle(vx + 11, vy + 12, 3, M3_OUTLINE)
+                    dl.icon(wm_icon_id, vx + 7, vy + 7, 10, M3_ON_SURFACE_VAR)
         with b.if_(vw > 76):
             with b.if_else(vw >= 118) as (tw_btns, tw_nobtns):
                 with tw_btns:
-                    dl.clip_push(vx + 18, vy + 2, vw - 90, DESK_HDR_H - 4)
+                    dl.clip_push(vx + 20, vy + 2, vw - 92, DESK_HDR_H - 4)
                 with tw_nobtns:
-                    dl.clip_push(vx + 18, vy + 2, vw - 24, DESK_HDR_H - 4)
-            dl.text(state.win_title[slot], vx + 20, vy + 7, 10, wm_tcol, 1)
+                    dl.clip_push(vx + 20, vy + 2, vw - 26, DESK_HDR_H - 4)
+            dl.text(state.win_title[slot], vx + 21, vy + 7, 10, wm_tcol, 1)
             dl.clip_pop()
         with b.if_(vw >= 118):
             with b.if_else(wm_foc_f.eq(1)) as (lbf_y, lbf_n):
@@ -2001,22 +2053,23 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 with lbf_n:
                     b.set_vars([(wm_btn_c, M3_SURF_HIGH), (wm_tcol, M3_MUTED)])
             dl.fill_rrect(vx + vw - 68, vy + 4, 18, 16, 8, wm_btn_c)
-            dl.line(vx + vw - 63, vy + 13, vx + vw - 55, vy + 13, 1, wm_tcol)
+            dl.line(vx + vw - 63, vy + 12, vx + vw - 55, vy + 12, 1.4, wm_tcol)
             dl.fill_rrect(vx + vw - 46, vy + 4, 18, 16, 8, wm_btn_c)
             with b.if_else(state.win_max[slot].eq(0)) as (lic_max, lic_res):
                 with lic_max:
-                    dl.stroke_rect(vx + vw - 41, vy + 8, 8, 8, 1, wm_tcol)
+                    dl.stroke_rect(vx + vw - 41, vy + 8, 8, 8, 1.3, wm_tcol)
                 with lic_res:
-                    dl.stroke_rect(vx + vw - 39, vy + 7, 6, 6, 1, M3_ON_SURFACE_VAR)
-                    dl.stroke_rect(vx + vw - 42, vy + 10, 6, 6, 1, wm_tcol)
+                    dl.stroke_rect(vx + vw - 39, vy + 8, 6, 6, 1.2, M3_ON_SURFACE_VAR)
+                    dl.fill_rect(vx + vw - 41, vy + 10, 6, 6, wm_btn_c)
+                    dl.stroke_rect(vx + vw - 41, vy + 10, 6, 6, 1.2, wm_tcol)
             with b.if_else(wm_foc_f.eq(1)) as (lcf_y, lcf_n):
                 with lcf_y:
                     b.set_vars([(wm_btn_c, M3_TERTIARY_CONT), (wm_tcol, M3_TERTIARY)])
                 with lcf_n:
                     b.set_vars([(wm_btn_c, M3_SURF_HIGH), (wm_tcol, M3_MUTED)])
             dl.fill_rrect(vx + vw - 24, vy + 4, 18, 16, 8, wm_btn_c)
-            dl.line(vx + vw - 18, vy + 9, vx + vw - 12, vy + 15, 1, wm_tcol)
-            dl.line(vx + vw - 12, vy + 9, vx + vw - 18, vy + 15, 1, wm_tcol)
+            dl.line(vx + vw - 18, vy + 9, vx + vw - 12, vy + 15, 1.4, wm_tcol)
+            dl.line(vx + vw - 12, vy + 9, vx + vw - 18, vy + 15, 1.4, wm_tcol)
         dl.clip_pop()
 
         # Live clipped client content (keeps logical win_cw/win_ch intact during Open/Close/Min)
@@ -2144,20 +2197,21 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     1,
                     M3_OUTLINE_VAR,
                 )
+                b.call(icon_for_proc, state.win_app[slot], state.win_title[slot])
                 with b.if_else(wm_foc_f.eq(1)) as (df_y, df_n):
                     with df_y:
-                        dl.fill_circle(state.win_x[slot] + 11, state.win_y[slot] + 12, 3, M3_PRIMARY)
+                        dl.icon(wm_icon_id, state.win_x[slot] + 7, state.win_y[slot] + 7, 10, M3_PRIMARY)
                     with df_n:
-                        dl.fill_circle(state.win_x[slot] + 11, state.win_y[slot] + 12, 3, M3_OUTLINE)
+                        dl.icon(wm_icon_id, state.win_x[slot] + 7, state.win_y[slot] + 7, 10, M3_ON_SURFACE_VAR)
                 dl.clip_push(
-                    state.win_x[slot] + 18,
+                    state.win_x[slot] + 20,
                     state.win_y[slot] + 2,
-                    state.win_w[slot] - 90,
+                    state.win_w[slot] - 92,
                     DESK_HDR_H - 4,
                 )
                 dl.text(
                     state.win_title[slot],
-                    state.win_x[slot] + 20,
+                    state.win_x[slot] + 21,
                     state.win_y[slot] + 7,
                     10,
                     wm_tcol,
@@ -2298,10 +2352,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_var(wm_nx, 90 + (wm_i - 1) * (wm_tw + 4))
                         b.set_var(wm_slot, state.win_id.item_num(dock_ids[wm_i]))
                         with b.if_(wm_slot > 0):
+                            b.call(icon_for_proc, state.win_app[wm_slot], state.win_title[wm_slot])
                             with b.if_else(state.win_min[wm_slot].eq(1)) as (tf_min, tf_vis):
                                 with tf_min:
-                                    dl.clip_push(wm_nx + 6, by + 5, wm_tw - 12, 18)
-                                    dl.text(state.win_title[wm_slot], wm_nx + 8, by + 8, 10, M3_MUTED, 1)
+                                    dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, M3_MUTED)
+                                    dl.clip_push(wm_nx + 17, by + 5, wm_tw - 21, 18)
+                                    dl.text(state.win_title[wm_slot], wm_nx + 18, by + 8, 10, M3_MUTED, 1)
                                     dl.clip_pop()
                                     dl.line(
                                         wm_nx + wm_tw * 0.5 - 6,
@@ -2314,13 +2370,14 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                 with tf_vis:
                                     with b.if_else(dock_ids[wm_i].eq(state.wm_focus_id)) as (tf_y, tf_n):
                                         with tf_y:
-                                            dl.fill_circle(wm_nx + 9, by + 14, 2.5, M3_PRIMARY)
-                                            dl.clip_push(wm_nx + 14, by + 5, wm_tw - 18, 18)
-                                            dl.text(state.win_title[wm_slot], wm_nx + 15, by + 9, 10, M3_ON_PRIMARY_CONT, 1)
+                                            dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, M3_PRIMARY)
+                                            dl.clip_push(wm_nx + 17, by + 5, wm_tw - 21, 18)
+                                            dl.text(state.win_title[wm_slot], wm_nx + 18, by + 9, 10, M3_ON_PRIMARY_CONT, 1)
                                             dl.clip_pop()
                                         with tf_n:
-                                            dl.clip_push(wm_nx + 6, by + 5, wm_tw - 12, 18)
-                                            dl.text(state.win_title[wm_slot], wm_nx + 8, by + 9, 10, M3_ON_SURFACE_VAR, 1)
+                                            dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, M3_ON_SURFACE_VAR)
+                                            dl.clip_push(wm_nx + 17, by + 5, wm_tw - 21, 18)
+                                            dl.text(state.win_title[wm_slot], wm_nx + 18, by + 9, 10, M3_ON_SURFACE_VAR, 1)
                                             dl.clip_pop()
                         b.change_var(wm_i, 1)
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from sb3gen import (
     BlockBuilder,
+    ListRef,
     ProcHandle,
     Sprite,
     costume_number,
@@ -31,6 +32,7 @@ class TextProcs:
     font_init: ProcHandle
     text: ProcHandle
     measure_text: ProcHandle
+    hex_tbl: ListRef
 
 
 def build_text_procs(
@@ -336,4 +338,5 @@ def build_text_procs(
         font_init=font_init,
         text=text_proc,
         measure_text=measure_proc,
+        hex_tbl=hex_tbl,
     )

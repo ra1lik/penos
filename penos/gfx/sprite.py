@@ -15,6 +15,7 @@ from ..config import (
     DL_FILL_RECT,
     DL_FILL_RRECT,
     DL_FILL_TRI,
+    DL_ICON,
     DL_LINE,
     DL_SC_MARK_FPS,
     DL_SC_PATCH_FPS,
@@ -29,6 +30,7 @@ from ..config import (
 )
 from ..state import OSState
 from .clip import build_clip_procs
+from .icons import build_icon_procs
 from .primitives import build_primitive_procs
 from .text import build_text_procs
 
@@ -42,6 +44,7 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
     clip = build_clip_procs(sp, b, state)
     prim = build_primitive_procs(sp, b, state, clip)
     text = build_text_procs(sp, b, state, clip)
+    icons = build_icon_procs(sp, b, state, clip, text)
 
     b.set_column("flush", header_note="DISPLAY-LIST DISPATCHER, SCENE CACHE & DAMAGE REPLAY")
     fl_i = sp.add_var("fl_i", 0)
@@ -80,6 +83,7 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
             .or_(fl_op.eq(DL_FILL_TRI))
             .or_(fl_op.eq(DL_FILL_RRECT))
             .or_(fl_op.eq(DL_STROKE_RRECT))
+            .or_(fl_op.eq(DL_ICON))
             .or_(fl_op.eq(DL_CLIP_PUSH))
             .or_(fl_op.eq(DL_CLIP_POP))
         ):
@@ -204,6 +208,17 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
                 sc_p1_l[sidx],
                 sc_p2_l[sidx],
                 sc_str_l[sidx],
+            )
+            b.stop_this_script()
+
+        with b.if_(sc_op.eq(DL_ICON)):
+            b.call(
+                icons.draw_icon,
+                sc_p1_l[sidx],
+                sc_x_l[sidx],
+                sc_y_l[sidx],
+                sc_w_l[sidx],
+                sc_p2_l[sidx],
             )
             b.stop_this_script()
 
@@ -338,6 +353,17 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
             )
             b.stop_this_script()
 
+        with b.if_(fl_op.eq(DL_ICON)):
+            b.call(
+                icons.draw_icon,
+                state.dl_p1[idx],
+                state.dl_x[idx],
+                state.dl_y[idx],
+                state.dl_w[idx],
+                state.dl_p2[idx],
+            )
+            b.stop_this_script()
+
         with b.if_(fl_op.eq(DL_CLIP_PUSH)):
             b.call(
                 clip.clip_push,
@@ -446,6 +472,7 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
         b.delete_all(sc_str_l)
         b.set_vars([(gfx_rec_sc, 0), (sc_fps_idx, 0), (clip.in_dmg, 0)])
         b.call(text.font_init)
+        b.call(icons.icon_init)
         b.call(clip.clip_reset)
 
     with b.when_broadcast_received("gfx:flush"):

@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.6.3"
+OS_VERSION = "0.6.31"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -129,6 +129,24 @@ DL_SC_PATCH_FPS = 16   # s = new FPS text; update SC_STR[sc_fps_idx]
 DL_FILL_TRI = 17       # x=x0, y=y0, w=x1, h=y1, p1=x2, p2=y2, s=color
 DL_FILL_RRECT = 18     # x, y, w, h, p1 = radius, p2 = color
 DL_STROKE_RRECT = 19   # x, y, w, h, p1 = radius, p2 = thickness, s = color
+DL_ICON = 20           # x, y, w = size, p1 = icon_id, p2 = color
+
+# Unified vector micro-icon IDs (rendered by Gfx gfx_draw_icon)
+ICON_TERM = 1
+ICON_FILES = 2
+ICON_EDIT = 3
+ICON_CUBE = 4
+ICON_PAINT = 5
+ICON_VECTOR = 6
+ICON_PS = 7
+ICON_UP = 8
+ICON_FILE = 9
+
+# Unified scrollbar geometry
+SB_W = 6
+SB_R = 3
+SB_PAD_R = 4
+SB_HIT_W = 12
 
 # Stage 3/6 GUI / WM / Mouse / Files layout & M3 Expressive palette
 TILE_BAR_H = 24

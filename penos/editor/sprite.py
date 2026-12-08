@@ -41,6 +41,7 @@ from ..config import (
     KB_UP,
     M3_ON_PRIMARY_CONT,
     M3_ON_SURFACE,
+    M3_ON_SURFACE_VAR,
     M3_OUTLINE,
     M3_PRIMARY,
     M3_PRIMARY_CONT,
@@ -52,6 +53,10 @@ from ..config import (
     M3_SURF_LOW,
     M3_TERTIARY,
     M3_TERTIARY_CONT,
+    SB_HIT_W,
+    SB_PAD_R,
+    SB_R,
+    SB_W,
     SCREEN_H,
     SCREEN_W,
     VFS_OK,
@@ -105,6 +110,20 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
     ed_max_scr = sp.add_var("ed_max_scr", 0)
     ed_sb_th = sp.add_var("ed_sb_th", 14)
     ed_sb_ty = sp.add_var("ed_sb_ty", 0)
+    ed_sb_vis = sp.add_var("ed_sb_vis", 0)
+    ed_sb_x0 = sp.add_var("ed_sb_x0", 0)
+    ed_sb_x1 = sp.add_var("ed_sb_x1", 0)
+    ed_sb_drag = sp.add_var("ed_sb_drag", 0)
+    ed_sb_off = sp.add_var("ed_sb_off", 0)
+    ed_sb_hover = sp.add_var("ed_sb_hover", 0)
+    ed_prev_hov = sp.add_var("ed_prev_hov", 0)
+    ed_sb_y = sp.add_var("ed_sb_y", 0)
+    ed_sb_h = sp.add_var("ed_sb_h", 0)
+    ed_sb_span = sp.add_var("ed_sb_span", 0)
+    ed_sb_max = sp.add_var("ed_sb_max", 0)
+    ed_sb_page = sp.add_var("ed_sb_page", 1)
+    ed_sb_frac = sp.add_var("ed_sb_frac", 0)
+    ed_sb_col = sp.add_var("ed_sb_col", M3_OUTLINE)
 
     with b.def_proc("ed_mark_dirty", [], warp=True) as (dirty_proc, _):
         b.set_vars([(state.app_dirty_edit, DIRTY_FULL), (state.os_dirty, DIRTY_FULL)])
@@ -273,6 +292,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.def_proc("ed_tick", [], warp=True) as (tick_proc, _):
         with b.if_((state.os_mode.ne("edit")).and_(state.os_mode.ne("gui"))):
+            b.set_vars([(ed_sb_drag, 0), (ed_sb_hover, 0)])
             b.stop_this_script()
 
         with b.if_else(state.os_mode.eq("edit")) as (m_tty, m_gui):
@@ -281,6 +301,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
             with m_gui:
                 b.set_var(ed_i, state.win_app.item_num("edit"))
                 with b.if_(ed_i <= 0):
+                    b.set_vars([(ed_sb_drag, 0), (ed_sb_hover, 0)])
                     b.stop_this_script()
                 b.set_vars(
                     [
@@ -293,11 +314,66 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
 
         b.set_var(ed_cw, (state.font_mono_adv * ED_FONT_SIZE) / state.font_unit_h)
 
+        # Active scrollbar thumb drag
+        with b.if_(ed_sb_drag.eq(1)):
+            with b.if_else(state.ms_down.eq(0)) as (edd_end, edd_cont):
+                with edd_end:
+                    b.set_var(ed_sb_drag, 0)
+                    b.call(dirty_proc)
+                with edd_cont:
+                    with b.if_((ed_sb_max > 0).and_(ed_sb_span > 0)):
+                        b.set_var(ed_sb_frac, (state.ms_y - ed_sb_off - ed_sb_y) / ed_sb_span)
+                        b.clamp_var(ed_sb_frac, 0, 1)
+                        b.set_var(ed_idx, round_(ed_sb_frac * ed_sb_max))
+                        b.clamp_var(ed_idx, 0, ed_sb_max)
+                        with b.if_(ed_idx.ne(ed_scroll)):
+                            b.set_var(ed_scroll, ed_idx)
+                            b.call(dirty_proc)
+            b.stop_this_script()
+
+        # Scrollbar hover highlight (zero idle redraws)
+        b.set_var(ed_prev_hov, ed_sb_hover)
+        b.set_var(ed_sb_hover, 0)
+        with b.if_(
+            (state.ms_down.eq(0))
+            .and_(ed_sb_vis.eq(1))
+            .and_((state.os_mode.eq("edit")).or_(state.wm_kb_target.eq("edit")))
+            .and_(state.ms_x >= ed_sb_x0)
+            .and_(state.ms_x < ed_sb_x1)
+            .and_(state.ms_y >= ed_sb_y)
+            .and_(state.ms_y < ed_sb_y + ed_sb_h)
+        ):
+            b.set_var(ed_sb_hover, 1)
+        with b.if_(ed_sb_hover.ne(ed_prev_hov)):
+            b.call(dirty_proc)
+
         # Mouse clicks
         with b.if_(
             (state.ms_pressed.eq(1))
             .and_((state.os_mode.eq("edit")).or_(state.wm_ms_target.eq("edit")))
         ):
+            # Scrollbar thumb drag / track click (absorbs click)
+            with b.if_(
+                (ed_sb_vis.eq(1))
+                .and_(state.ms_x >= ed_sb_x0)
+                .and_(state.ms_x < ed_sb_x1)
+                .and_(state.ms_y >= ed_sb_y)
+                .and_(state.ms_y < ed_sb_y + ed_sb_h)
+            ):
+                with b.if_else(
+                    (state.ms_y >= ed_sb_ty).and_(state.ms_y < ed_sb_ty + ed_sb_th)
+                ) as (ed_hit_th, ed_hit_tr):
+                    with ed_hit_th:
+                        b.set_vars([(ed_sb_drag, 1), (ed_sb_off, state.ms_y - ed_sb_ty)])
+                    with ed_hit_tr:
+                        with b.if_else(state.ms_y < ed_sb_ty) as (ed_tr_up, ed_tr_dn):
+                            with ed_tr_up:
+                                b.change_var(ed_scroll, 0 - ed_sb_page)
+                            with ed_tr_dn:
+                                b.change_var(ed_scroll, ed_sb_page)
+                        b.clamp_var(ed_scroll, 0, ed_sb_max)
+                b.call(dirty_proc)
+                b.stop_this_script()
             with b.if_else(state.ms_y < ed_vy + ED_BAR_H) as (in_tb, in_body):
                 with in_tb:
                     with b.if_((state.ms_x >= ed_vx + 6).and_(state.ms_x < ed_vx + 44)):
@@ -510,7 +586,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
         b.set_var(ed_vis, floor((ed_vh - ED_BAR_H - 6) / ED_LINE_H))
         with b.if_(ed_vis < 1):
             b.set_var(ed_vis, 1)
-        b.set_var(ed_max_c, floor((ed_vw - 40) / ed_cw))
+        b.set_var(ed_max_c, floor((ed_vw - 48) / ed_cw))
         with b.if_(ed_max_c < 10):
             b.set_var(ed_max_c, 10)
 
@@ -520,7 +596,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
             with b.if_(ed_idx <= ed_lines.length()):
                 b.set_var(ed_ry, ed_vy + ED_BAR_H + 3 + ed_row * ED_LINE_H)
                 with b.if_(ed_idx.eq(ed_cur_line)):
-                    dl.fill_rrect(ed_vx + 4, ed_ry, ed_vw - 12, ED_LINE_H, 4, M3_SURF_HIGH)
+                    dl.fill_rrect(ed_vx + 4, ed_ry, ed_vw - 18, ED_LINE_H, 4, M3_SURF_HIGH)
                 dl.text(ed_idx, ed_vx + 6, ed_ry + 2, 10, COL_ED_GUTTER, 1)
 
                 # Clip text horizontally to ed_max_c chars
@@ -542,32 +618,56 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                     dl.fill_rect(ed_cx, ed_ry + 1, 2, ED_LINE_H - 2, M3_PRIMARY)
             b.change_var(ed_row, 1)
 
-        with b.if_(ed_lines.length() > ed_vis):
-            b.set_var(ed_max_scr, ed_lines.length() - ed_vis)
+        b.set_var(ed_sb_vis, 0)
+        with b.if_((ed_lines.length() > ed_vis).and_(ed_vh - ED_BAR_H - 8 > 16)):
+            b.set_vars(
+                [
+                    (ed_sb_vis, 1),
+                    (ed_sb_max, ed_lines.length() - ed_vis),
+                    (ed_sb_x0, ed_vx + ed_vw - SB_HIT_W),
+                    (ed_sb_x1, ed_vx + ed_vw),
+                    (ed_sb_y, ed_vy + ED_BAR_H + 4),
+                    (ed_sb_h, ed_vh - ED_BAR_H - 8),
+                    (ed_sb_page, ed_vis - 1),
+                ]
+            )
+            b.max_to(ed_sb_page, 1, ed_sb_page)
             dl.fill_rrect(
-                ed_vx + ed_vw - 6,
-                ed_vy + ED_BAR_H + 4,
-                4,
-                ed_vh - ED_BAR_H - 8,
-                2,
-                M3_SURF_DEFAULT,
+                ed_vx + ed_vw - SB_W - SB_PAD_R,
+                ed_sb_y,
+                SB_W,
+                ed_sb_h,
+                SB_R,
+                M3_SURF_HIGH,
             )
-            b.set_var(ed_sb_th, floor((ed_vis / ed_lines.length()) * (ed_vh - ED_BAR_H - 8)))
-            b.clamp_var(ed_sb_th, 14, ed_vh - ED_BAR_H - 8)
-            b.set_var(
+            b.set_var(ed_sb_th, floor((ed_vis / ed_lines.length()) * ed_sb_h))
+            b.clamp_var(ed_sb_th, 14, ed_sb_h)
+            b.set_var(ed_sb_span, ed_sb_h - ed_sb_th)
+            b.set_var(ed_sb_ty, ed_sb_y + floor((ed_scroll / ed_sb_max) * ed_sb_span))
+            with b.if_else(ed_sb_drag.eq(1)) as (esc_d, esc_nd):
+                with esc_d:
+                    b.set_var(ed_sb_col, M3_PRIMARY)
+                with esc_nd:
+                    with b.if_else(ed_sb_hover.eq(1)) as (esc_h, esc_n):
+                        with esc_h:
+                            b.set_var(ed_sb_col, M3_ON_SURFACE_VAR)
+                        with esc_n:
+                            b.set_var(ed_sb_col, M3_OUTLINE)
+            dl.fill_rrect(
+                ed_vx + ed_vw - SB_W - SB_PAD_R,
                 ed_sb_ty,
-                ed_vy
-                + ED_BAR_H
-                + 4
-                + floor((ed_scroll / ed_max_scr) * (ed_vh - ED_BAR_H - 8 - ed_sb_th)),
+                SB_W,
+                ed_sb_th,
+                SB_R,
+                ed_sb_col,
             )
-            dl.fill_rrect(ed_vx + ed_vw - 6, ed_sb_ty, 4, ed_sb_th, 2, M3_OUTLINE)
 
         with b.if_(state.os_mode.eq("edit")):
             b.set_var(state.os_dirty, 0)
 
     with b.when_broadcast_received("os:init_apps"):
         b.hide()
+        b.set_vars([(ed_sb_drag, 0), (ed_sb_hover, 0), (ed_sb_vis, 0)])
         b.delete_all(ed_lines)
         b.add_to_list(ed_lines, "")
 

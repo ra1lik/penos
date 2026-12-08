@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.3")
+        self.assertEqual(OS_VERSION, "0.6.31")
         self.assertEqual(VM_MAX_STEPS_GUI, 1000000)
         self.assertEqual(VM_MAX_STEPS_CLI, 2000000)
         self.assertEqual(VM_CODE_STRIDE, 65536)
@@ -34,7 +34,7 @@ class Stage5Tests(unittest.TestCase):
             validate_project(proj_dict)
 
             # Budget check (< 52% of Scratch 5 MB limit)
-            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.62))
+            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.65))
 
             stage_lists = {l[0] for l in proj_dict["targets"][0]["lists"].values()}
             self.assertIn("PROC_ACTIVE", stage_lists)

@@ -35,6 +35,7 @@ from .config import (
     DL_FILL_RECT,
     DL_FILL_RRECT,
     DL_FILL_TRI,
+    DL_ICON,
     DL_LINE,
     DL_SC_MARK_FPS,
     DL_SC_PATCH_FPS,
@@ -485,6 +486,9 @@ class DisplayListWriter:
 
     def sc_patch_fps(self, text: Any) -> None:
         self.b.call(self._push_proc, DL_SC_PATCH_FPS, 0, 0, 0, 0, 0, 0, text)
+
+    def icon(self, icon_id: Any, x: Any, y: Any, size: Any, color: Any) -> None:
+        self.b.call(self._push_proc, DL_ICON, x, y, size, 0, icon_id, color, "")
 
 
 class ConsoleWriter:

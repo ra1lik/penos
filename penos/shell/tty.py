@@ -22,12 +22,18 @@ from ..config import (
     COL_TERM_MUTED,
     COL_TERM_TEXT,
     DIRTY_FULL,
+    M3_ON_SURFACE_VAR,
     M3_OUTLINE,
+    M3_PRIMARY,
     M3_SECONDARY,
     M3_SECONDARY_CONT,
-    M3_SURF_DEFAULT,
+    M3_SURF_HIGH,
     OS_NAME,
     OS_VERSION,
+    SB_HIT_W,
+    SB_PAD_R,
+    SB_R,
+    SB_W,
     SCREEN_H,
     SCREEN_W,
     TTY_FONT_SIZE,
@@ -48,6 +54,18 @@ def build_tty_procs(
     cursor_on: VarRef,
     tty_dirty_input: VarRef,
     tty_dirty_cursor: VarRef,
+    sb_drag: VarRef,
+    sb_hover: VarRef,
+    sb_vis: VarRef,
+    sb_x0: VarRef,
+    sb_x1: VarRef,
+    sb_y_out: VarRef,
+    sb_h_out: VarRef,
+    sb_th_out: VarRef,
+    sb_ty_out: VarRef,
+    sb_span_out: VarRef,
+    sb_max_out: VarRef,
+    sb_page_out: VarRef,
 ) -> ProcHandle:
     b.set_column("tty_render", header_note="VIEWPORT-CLIPPED TTY RENDERER (240 FPS PARTIAL REDRAW)")
 
@@ -70,20 +88,43 @@ def build_tty_procs(
     pv_disp = sp.add_var("pv_disp", "")
     pv_cur_x = sp.add_var("pv_cur_x", 0)
     pv_k = sp.add_var("pv_k", 0)
-    sb_th = sp.add_var("tty_sb_th", 14)
-    sb_ty = sp.add_var("tty_sb_ty", 0)
+    sb_col = sp.add_var("tty_sb_col", M3_OUTLINE)
 
     with b.def_proc("tty_draw_scrollbar", ["sb_y", "sb_h"], warp=True) as (sb_proc, args):
         sb_y, sb_h = args
+        b.set_var(sb_vis, 0)
         with b.if_((tty_n > tty_out_rows).and_(tty_max_scr > 0).and_(sb_h > 16)):
-            dl.fill_rrect(state.vp_x + state.vp_w - 6, sb_y, 4, sb_h, 2, M3_SURF_DEFAULT)
-            b.set_var(sb_th, floor((tty_out_rows / tty_n) * sb_h))
-            b.clamp_var(sb_th, 14, sb_h)
-            b.set_var(
-                sb_ty,
-                sb_y + floor(((tty_max_scr - state.tty_scroll) / tty_max_scr) * (sb_h - sb_th)),
+            b.set_vars(
+                [
+                    (sb_vis, 1),
+                    (sb_x0, state.vp_x + state.vp_w - SB_HIT_W),
+                    (sb_x1, state.vp_x + state.vp_w),
+                    (sb_y_out, sb_y),
+                    (sb_h_out, sb_h),
+                    (sb_max_out, tty_max_scr),
+                    (sb_page_out, tty_out_rows - 1),
+                ]
             )
-            dl.fill_rrect(state.vp_x + state.vp_w - 6, sb_ty, 4, sb_th, 2, M3_OUTLINE)
+            with b.if_(sb_page_out < 1):
+                b.set_var(sb_page_out, 1)
+            dl.fill_rrect(state.vp_x + state.vp_w - SB_W - SB_PAD_R, sb_y, SB_W, sb_h, SB_R, M3_SURF_HIGH)
+            b.set_var(sb_th_out, floor((tty_out_rows / tty_n) * sb_h))
+            b.clamp_var(sb_th_out, 14, sb_h)
+            b.set_var(sb_span_out, sb_h - sb_th_out)
+            b.set_var(
+                sb_ty_out,
+                sb_y + floor(((tty_max_scr - state.tty_scroll) / tty_max_scr) * sb_span_out),
+            )
+            with b.if_else(sb_drag.eq(1)) as (tsc_d, tsc_nd):
+                with tsc_d:
+                    b.set_var(sb_col, M3_PRIMARY)
+                with tsc_nd:
+                    with b.if_else(sb_hover.eq(1)) as (tsc_h, tsc_n):
+                        with tsc_h:
+                            b.set_var(sb_col, M3_ON_SURFACE_VAR)
+                        with tsc_n:
+                            b.set_var(sb_col, M3_OUTLINE)
+            dl.fill_rrect(state.vp_x + state.vp_w - SB_W - SB_PAD_R, sb_ty_out, SB_W, sb_th_out, SB_R, sb_col)
 
     with b.def_proc(
         "tty_build_prompt_view",
@@ -133,7 +174,7 @@ def build_tty_procs(
 
         # Compute grid dynamically from viewport & Stage font metrics
         b.set_var(tty_char_w, (state.font_mono_adv * TTY_FONT_SIZE) / state.font_unit_h)
-        b.set_var(state.tty_cols, floor((state.vp_w - 2 * TTY_PAD_X - 6) / tty_char_w))
+        b.set_var(state.tty_cols, floor((state.vp_w - 2 * TTY_PAD_X - 12) / tty_char_w))
         with b.if_(state.tty_cols < 8):
             b.set_var(state.tty_cols, 8)
         b.set_var(state.tty_rows, floor((state.vp_h - tty_hdr_h - 2 * TTY_PAD_Y) / TTY_LINE_H))
