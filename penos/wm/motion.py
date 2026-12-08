@@ -1,4 +1,4 @@
-"""Material 3 Expressive Motion constants, easing curves, and v0.6.3 live-content state machine."""
+"""Material 3 Expressive Motion constants, easing curves, and v0.6.4 Z-order painter state machine."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,7 +13,11 @@ from ..config import (
     DESK_HDR_H,
     DESK_MIN_H,
     DESK_MIN_W,
+    DESK_SHADOW_DX,
+    DESK_SHADOW_DY,
     DESK_WIN_R,
+    DIRTY_FULL,
+    DIRTY_PARTIAL,
     SCREEN_H,
     SCREEN_W,
 )
@@ -118,10 +122,19 @@ class _SimWin:
     h: float
     maxed: bool = False
     minimized: bool = False
+    dirty: int = 0
     rx: float = 0.0
     ry: float = 0.0
     rw: float = 0.0
     rh: float = 0.0
+
+    @property
+    def cx(self) -> float:
+        return self.x if self.maxed else self.x + DESK_BORDER
+
+    @property
+    def cy(self) -> float:
+        return self.y + DESK_HDR_H
 
     @property
     def cw(self) -> float:
@@ -132,8 +145,61 @@ class _SimWin:
         return (self.h - DESK_HDR_H) if self.maxed else (self.h - DESK_HDR_H - DESK_BOTTOM_PAD)
 
 
+def aabb_contains(outer: tuple[float, float, float, float], inner: tuple[float, float, float, float]) -> bool:
+    """Return True if outer (x, y, w, h) completely covers inner (x, y, w, h)."""
+    ox, oy, ow, oh = outer
+    ix, iy, iw, ih = inner
+    return ox <= ix and oy <= iy and ox + ow >= ix + iw and oy + oh >= iy + ih
+
+
+def aabb_intersects(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    """Return True if two (x, y, w, h) boxes have non-empty area overlap."""
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    return ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by
+
+
+def is_window_occluded(
+    wins: list[_SimWin], idx: int, wa_kind: int = 0, wa_win_id: int = 0
+) -> bool:
+    """Mirror Session wm_is_occluded: True if any non-minimized, non-animating window j > idx covers idx."""
+    target = wins[idx]
+    inner = (target.x, target.y, target.w, target.h)
+    for j in range(idx + 1, len(wins)):
+        above = wins[j]
+        if not above.minimized and (wa_kind == 0 or above.wid != wa_win_id):
+            if aabb_contains((above.x, above.y, above.w, above.h), inner):
+                return True
+    return False
+
+
+def has_overlap_above(
+    wins: list[_SimWin],
+    idx: int,
+    lnch_open: int = 0,
+    lnch_rect: tuple[float, float, float, float] = (float(DESK_DOCK_X), 180.0, 164.0, 120.0),
+    exp_active: int = 0,
+    exp_rect: tuple[float, float, float, float] = (140.0, 6.0, 360.0, 24.0),
+) -> bool:
+    """Mirror Session wm_has_overlap: True if client rect of idx intersects any higher window or active overlay."""
+    target = wins[idx]
+    crect = (target.cx, target.cy, target.cw, target.ch)
+    for j in range(idx + 1, len(wins)):
+        above = wins[j]
+        if not above.minimized:
+            if aabb_intersects(crect, (above.x, above.y, above.w + DESK_SHADOW_DX, above.h + DESK_SHADOW_DY)):
+                return True
+    if lnch_open == 1:
+        lx, ly, lw, lh = lnch_rect
+        if aabb_intersects(crect, (lx, ly, lw + 2.0, lh + 3.0)):
+            return True
+    if exp_active == 1 and aabb_intersects(crect, exp_rect):
+        return True
+    return False
+
+
 class MotionSim:
-    """Reference state machine mirroring Session v0.6.3 live-content transitions."""
+    """Reference state machine mirroring Session v0.6.4 Z-order painter & optimizations."""
 
     def __init__(self) -> None:
         self.wins: list[_SimWin] = []
@@ -141,20 +207,25 @@ class MotionSim:
         self.focus_id: int = 0
         self.next_id: int = 1
         self.full_dirty: bool = False
-        self.sc_valid: bool = False
-        self.sc_excluded_id: int = 0
+        self.bar_dirty: bool = False
+        self.fps_dirty: bool = False
+        self.hover_dirty: int = 0
+        self.drag_active: int = 0
+        self.drag_old_x: float = 0.0
+        self.drag_old_y: float = 0.0
+        self.resize_active: int = 0
+        self.resize_old_w: float = 0.0
+        self.resize_old_h: float = 0.0
         self.live_draws: list[tuple[int, float, float, float, float, float, float, float]] = []
 
         # Single unified active window transition slot (wa_kind: 0=none, 1=open, 2=morph, 3=close, 4=min, 5=unmin)
         self.wa_kind: int = 0
-        self.wa_snap: int = 0
         self.wa_win_id: int = 0
         self.wa_t0: float = 0.0
         self.wa_dur: float = 0.0
         self.wa_sx = self.wa_sy = self.wa_sw = self.wa_sh = self.wa_sr = 0.0
         self.wa_tx = self.wa_ty = self.wa_tw = self.wa_th = self.wa_er = 0.0
         self.wa_cx = self.wa_cy = self.wa_cw = self.wa_ch = self.wa_cr = 0.0
-        self.wa_px = self.wa_py = self.wa_pw = self.wa_ph = 0.0
 
         # App Launcher + hover slide (0px <-> lnch_h)
         self.lnch_open: int = 0
@@ -167,8 +238,6 @@ class MotionSim:
         self.lnch_ch: float = 0.0
         self.lnch_coff: float = 0.0
         self.lnch_cy: float = self.lnch_y
-        self.lnch_py: float = self.lnch_y
-        self.lnch_ph: float = 0.0
 
         self.lh_active: int = 0
         self.lh_vis: int = 0
@@ -186,7 +255,7 @@ class MotionSim:
         self.exp_prev_active: int = 0
         self.exp_anim: int = 0
         self.exp_t0: float = 0.0
-        self.exp_sy = self.exp_ey = self.exp_cy = self.exp_py = float(ANIM_EXP_Y_HIDE)
+        self.exp_sy = self.exp_ey = self.exp_cy = float(ANIM_EXP_Y_HIDE)
 
     def _find_win(self, wid: int) -> _SimWin | None:
         for w in self.wins:
@@ -239,7 +308,6 @@ class MotionSim:
         self._focus_top_visible()
         self.sync_dock_pill(now, animate=True)
         self.full_dirty = True
-        self.sc_excluded_id = 0
 
     def finish_wa(self, now: float) -> None:
         if self.wa_kind == 0:
@@ -248,9 +316,7 @@ class MotionSim:
         wid = self.wa_win_id
         win = self._find_win(wid)
         self.wa_kind = 0
-        self.wa_snap = 0
         self.wa_win_id = 0
-        self.sc_excluded_id = 0
         if kind == 3:
             if win is not None:
                 self._finalize_close(now, wid)
@@ -279,7 +345,6 @@ class MotionSim:
         cx = x + w * 0.5
         cy = y + h * 0.5
         self.wa_kind = 1
-        self.wa_snap = 1
         self.wa_win_id = wid
         self.wa_t0 = now
         self.wa_dur = ANIM_OPEN_DUR
@@ -304,14 +369,6 @@ class MotionSim:
             self.wa_sh,
             self.wa_sr,
         )
-        self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = (
-            self.wa_sx,
-            self.wa_sy,
-            self.wa_sw,
-            self.wa_sh,
-        )
-        self.sc_valid = True
-        self.sc_excluded_id = wid
         return wid
 
     def close_window(self, now: float, wid: int) -> None:
@@ -326,7 +383,6 @@ class MotionSim:
             return
         if self.wa_kind > 0 and self.wa_win_id == wid:
             sx, sy, sw, sh, sr = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr
-            self.wa_snap = 1
         else:
             self.finish_wa(now)
             win = self._find_win(wid)
@@ -334,7 +390,6 @@ class MotionSim:
                 return
             sx, sy, sw, sh = win.x, win.y, win.w, win.h
             sr = 0.0 if win.maxed else float(DESK_WIN_R)
-            self.wa_snap = 1
 
         self.wa_kind = 3
         self.wa_win_id = wid
@@ -349,13 +404,10 @@ class MotionSim:
             sr,
         )
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
-        self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = sx, sy, sw, sh
 
         # Immediately release focus to next visible window, while win & proc stay alive until t>=1
         self._focus_top_visible(wid)
         self.sync_dock_pill(now, animate=True)
-        self.sc_valid = True
-        self.sc_excluded_id = wid
 
     def minimize_window(self, now: float, wid: int) -> None:
         win = self._find_win(wid)
@@ -365,7 +417,6 @@ class MotionSim:
             return
         if self.wa_kind > 0 and self.wa_win_id == wid:
             sx, sy, sw, sh, sr = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr
-            self.wa_snap = 1
         else:
             self.finish_wa(now)
             win = self._find_win(wid)
@@ -373,7 +424,6 @@ class MotionSim:
                 return
             sx, sy, sw, sh = win.x, win.y, win.w, win.h
             sr = 0.0 if win.maxed else float(DESK_WIN_R)
-            self.wa_snap = 1
 
         win.minimized = True
         ax, aw = dock_anchor_rect(self.dock_ids, wid)
@@ -390,12 +440,9 @@ class MotionSim:
             float(DESK_WIN_R),
         )
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
-        self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = sx, sy, sw, sh
 
         self._focus_top_visible(wid)
         self.sync_dock_pill(now, animate=True)
-        self.sc_valid = True
-        self.sc_excluded_id = wid
 
     def unminimize_window(self, now: float, wid: int) -> None:
         win = self._find_win(wid)
@@ -403,7 +450,6 @@ class MotionSim:
             return
         if self.wa_kind == 4 and self.wa_win_id == wid:
             sx, sy, sw, sh, sr = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr
-            self.wa_snap = 1
         else:
             self.finish_wa(now)
             win = self._find_win(wid)
@@ -411,7 +457,6 @@ class MotionSim:
                 return
             ax, aw = dock_anchor_rect(self.dock_ids, wid)
             sx, sy, sw, sh, sr = ax, float(ANIM_DOCK_TOP), aw, 0.0, float(DESK_WIN_R)
-            self.wa_snap = 1
 
         win.minimized = False
         self.wins = [item for item in self.wins if item.wid != wid] + [win]
@@ -425,10 +470,7 @@ class MotionSim:
         self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = sx, sy, sw, sh, sr
         self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = win.x, win.y, win.w, win.h, er
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
-        self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = sx, sy, sw, sh
         self.sync_dock_pill(now, animate=True)
-        self.sc_valid = True
-        self.sc_excluded_id = wid
 
     def click_dock_tab(self, now: float, wid: int) -> None:
         win = self._find_win(wid)
@@ -454,7 +496,6 @@ class MotionSim:
                 return
             sx, sy, sw, sh = win.x, win.y, win.w, win.h
             sr = 0.0 if win.maxed else float(DESK_WIN_R)
-            self.wa_snap = 1
 
         if not win.maxed:
             if self.wa_kind == 0:
@@ -474,9 +515,6 @@ class MotionSim:
         self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = sx, sy, sw, sh, sr
         self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = tx, ty, tw, th, er
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
-        self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = sx, sy, sw, sh
-        self.sc_valid = True
-        self.sc_excluded_id = wid
 
     def focus_window(self, now: float, wid: int) -> None:
         if not self.can_receive_input(wid):
@@ -492,6 +530,42 @@ class MotionSim:
 
     def start_drag(self, now: float) -> None:
         self.finish_wa(now)
+        if self.wins:
+            top = self.wins[-1]
+            self.drag_active = 1
+            self.drag_old_x = top.x
+            self.drag_old_y = top.y
+
+    def drag_move(self, dx: float, dy: float) -> None:
+        if self.drag_active == 1 and self.wins:
+            top = self.wins[-1]
+            top.x = clamp(top.x + dx, 0.0, float(SCREEN_W) - top.w)
+            top.y = clamp(top.y + dy, 0.0, float(SCREEN_H - DESK_BAR_H) - top.h)
+
+    def end_drag(self) -> None:
+        self.drag_active = 0
+
+    def start_resize(self, now: float) -> None:
+        self.finish_wa(now)
+        if self.wins:
+            top = self.wins[-1]
+            self.resize_active = 1
+            self.resize_old_w = top.w
+            self.resize_old_h = top.h
+
+    def resize_move(self, dw: float, dh: float) -> None:
+        if self.resize_active == 1 and self.wins:
+            top = self.wins[-1]
+            top.w = clamp(top.w + dw, float(DESK_MIN_W), float(SCREEN_W) - top.x)
+            top.h = clamp(top.h + dh, float(DESK_MIN_H), float(SCREEN_H - DESK_BAR_H) - top.y)
+
+    def end_resize(self) -> None:
+        self.resize_active = 0
+
+    def mark_partial(self, wid: int) -> None:
+        win = self._find_win(wid)
+        if win is not None and win.dirty == 0:
+            win.dirty = DIRTY_PARTIAL
 
     def open_launcher(self, now: float) -> None:
         self.lnch_open = 1
@@ -504,8 +578,6 @@ class MotionSim:
             self.lnch_ch = self.lnch_sh
             self.lnch_coff = self.lnch_soff
             self.lnch_cy = self.lnch_y + (self.lnch_h - self.lnch_ch) + self.lnch_coff
-            self.lnch_py = self.lnch_cy
-            self.lnch_ph = self.lnch_ch
         self.lnch_t0 = now
         self.lnch_anim = 1
         self.lh_vis = 1
@@ -525,8 +597,6 @@ class MotionSim:
             self.lnch_ch = self.lnch_h
             self.lnch_coff = 0.0
             self.lnch_cy = self.lnch_y
-            self.lnch_py = self.lnch_y
-            self.lnch_ph = self.lnch_h
         self.lnch_t0 = now
         self.lnch_anim = 2
 
@@ -592,12 +662,6 @@ class MotionSim:
                     self.wa_ch = max(float(DESK_MIN_H), self.wa_ch)
                     win.x, win.y, win.w, win.h = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch
                 self._record_live_draw(win)
-                self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = (
-                    self.wa_cx,
-                    self.wa_cy,
-                    self.wa_cw,
-                    self.wa_ch,
-                )
 
         if self.lnch_anim in (1, 2):
             busy = True
@@ -624,8 +688,6 @@ class MotionSim:
                     self.lnch_ch = max(0.0, lerp(self.lnch_sh, float(ANIM_LNCH_MIN_H), e))
                     self.lnch_coff = lerp(self.lnch_soff, float(ANIM_LNCH_OFF_Y), e)
                 self.lnch_cy = self.lnch_y + (self.lnch_h - self.lnch_ch) + self.lnch_coff
-                self.lnch_py = self.lnch_cy
-                self.lnch_ph = self.lnch_ch
         elif self.lnch_anim in (3, 4):
             busy = True
 
@@ -664,22 +726,122 @@ class MotionSim:
             else:
                 e = ease_out_cubic(t) if self.exp_anim == 1 else ease_in_cubic(t)
                 self.exp_cy = lerp(self.exp_sy, self.exp_ey, e)
-                self.exp_py = self.exp_cy
         elif self.exp_anim in (3, 4):
             busy = True
 
         # Finish-frame cleanup
         if self.lnch_anim in (3, 4):
-            if self.lnch_anim == 4:
-                self.lnch_py, self.lnch_ph = self.lnch_y, self.lnch_h
             self.lnch_anim = 0
         if self.lh_active == 2:
             self.lh_active = 0
         if self.dk_active == 2:
             self.dk_active = 0
         if self.exp_anim in (3, 4):
-            if self.exp_anim == 4:
-                self.exp_py = self.exp_cy
             self.exp_anim = 0
 
         return busy
+
+    def _draw_full_scene(self) -> list[str]:
+        cmds: list[str] = ["wallpaper"]
+        for i, win in enumerate(self.wins):
+            if not win.minimized and (self.wa_kind == 0 or win.wid != self.wa_win_id):
+                if not is_window_occluded(self.wins, i, self.wa_kind, self.wa_win_id):
+                    cmds.append(f"win:{win.wid}")
+        if self.wa_kind > 0 and self._find_win(self.wa_win_id) is not None:
+            cmds.append(f"win_live:{self.wa_win_id}")
+        cmds.append("dock")
+        if self.lnch_open == 1 or self.lnch_anim in (1, 2, 4):
+            cmds.append("launcher")
+        if self.exp_active == 1 or self.exp_anim in (1, 2, 4):
+            cmds.append("export")
+        self.full_dirty = False
+        self.bar_dirty = False
+        self.fps_dirty = False
+        self.hover_dirty = 0
+        for win in self.wins:
+            win.dirty = 0
+        return cmds
+
+    def render_frame(self, now: float) -> list[str]:
+        """Mirror Session wm_draw: return ordered draw ops for one frame (empty list = 0 redraws)."""
+        busy = False
+        if self.drag_active == 0 and self.resize_active == 0:
+            busy = self.step(now)
+
+        if self.drag_active == 1:
+            if self.wins:
+                top = self.wins[-1]
+                if top.x == self.drag_old_x and top.y == self.drag_old_y and not self.full_dirty:
+                    return []
+                cmds = self._draw_full_scene()
+                self.drag_old_x = top.x
+                self.drag_old_y = top.y
+                return cmds
+            return []
+
+        if self.resize_active == 1:
+            if self.wins:
+                top = self.wins[-1]
+                if top.w == self.resize_old_w and top.h == self.resize_old_h and not self.full_dirty:
+                    return []
+                cmds = self._draw_full_scene()
+                self.resize_old_w = top.w
+                self.resize_old_h = top.h
+                return cmds
+            return []
+
+        any_full = False
+        any_dirty = False
+        for win in self.wins:
+            if win.dirty > 0:
+                if win.minimized and (self.wa_kind == 0 or win.wid != self.wa_win_id):
+                    win.dirty = 0
+                else:
+                    if win.dirty == DIRTY_FULL:
+                        any_full = True
+                    any_dirty = True
+
+        if self.full_dirty or self.bar_dirty or busy or any_full:
+            return self._draw_full_scene()
+
+        if not self.fps_dirty and self.hover_dirty == 0 and not any_dirty:
+            return []
+
+        lnch_rect = (float(DESK_DOCK_X), self.lnch_y, 164.0, self.lnch_h)
+        need_full = False
+        for i, win in enumerate(self.wins):
+            if win.dirty == DIRTY_PARTIAL:
+                if win.minimized:
+                    win.dirty = 0
+                elif is_window_occluded(self.wins, i, 0, 0):
+                    win.dirty = 0
+                elif has_overlap_above(self.wins, i, self.lnch_open, lnch_rect, self.exp_active):
+                    need_full = True
+                    break
+
+        if need_full:
+            return self._draw_full_scene()
+
+        cmds: list[str] = []
+        for win in self.wins:
+            if win.dirty == DIRTY_PARTIAL:
+                cmds.append(f"partial:{win.wid}")
+                win.dirty = 0
+
+        if self.hover_dirty == 1:
+            cmds.append("dock")
+            self.fps_dirty = False
+        elif self.fps_dirty:
+            cmds.append("fps")
+            self.fps_dirty = False
+
+        if self.hover_dirty == 2 and self.wins:
+            top = self.wins[-1]
+            if not top.minimized and top.wid == self.focus_id:
+                cmds.append(f"btns:{top.wid}")
+
+        if self.hover_dirty == 3 and self.lnch_open == 1:
+            cmds.append("launcher")
+
+        self.hover_dirty = 0
+        return cmds

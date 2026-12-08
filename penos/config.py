@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.6.31"
+OS_VERSION = "0.6.4"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -121,11 +121,6 @@ DL_LINE = 8        # x = x0, y = y0, w = x1, h = y1, p1 = thickness, p2 = color
 DL_FILL_CIRCLE = 9 # x = cx, y = cy, w = radius, p1 = color
 DL_STROKE_CIRCLE = 10  # x = cx, y = cy, w = radius, p1 = thickness, p2 = color
 DL_TEXT = 11       # x, y, w = size, p1 = color, p2 = mono (0|1), s = text
-DL_SC_RESET = 12   # clear SC_* and begin recording clip-safe scene commands
-DL_SC_STOP = 13    # stop recording into SC_*
-DL_DAMAGE_REPLAY = 14  # x, y, w, h: clip_push damage rect, replay SC_*, clip_pop
-DL_SC_MARK_FPS = 15    # record SC_OP.length() as sc_fps_idx
-DL_SC_PATCH_FPS = 16   # s = new FPS text; update SC_STR[sc_fps_idx]
 DL_FILL_TRI = 17       # x=x0, y=y0, w=x1, h=y1, p1=x2, p2=y2, s=color
 DL_FILL_RRECT = 18     # x, y, w, h, p1 = radius, p2 = color
 DL_STROKE_RRECT = 19   # x, y, w, h, p1 = radius, p2 = thickness, s = color
@@ -165,7 +160,6 @@ DESK_BORDER = 2
 DESK_BOTTOM_PAD = 6
 DESK_SHADOW_DX = 2
 DESK_SHADOW_DY = 3
-DESK_DMG_PAD = 8
 
 DESK_MIN_W = 160
 DESK_MIN_H = 120

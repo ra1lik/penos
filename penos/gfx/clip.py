@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sb3gen import BlockBuilder, ListRef, ProcHandle, Sprite, VarRef
+from sb3gen import BlockBuilder, ListRef, ProcHandle, Sprite
 
 from ..config import HALF_H, HALF_W, SCREEN_H, SCREEN_W
 from ..state import OSState
@@ -20,11 +20,6 @@ class ClipProcs:
     stk_y0: ListRef
     stk_x1: ListRef
     stk_y1: ListRef
-    in_dmg: VarRef
-    dmg_x0: VarRef
-    dmg_y0: VarRef
-    dmg_x1: VarRef
-    dmg_y1: VarRef
 
 
 def build_clip_procs(sp: Sprite, b: BlockBuilder, state: OSState) -> ClipProcs:
@@ -53,11 +48,6 @@ def build_clip_procs(sp: Sprite, b: BlockBuilder, state: OSState) -> ClipProcs:
     lb_nx1 = sp.add_var("lb_nx1", 0)
     lb_ny1 = sp.add_var("lb_ny1", 0)
     cp_idx = sp.add_var("cp_idx", 0)
-    in_dmg = sp.add_var("cl_in_dmg", 0)
-    dmg_x0 = sp.add_var("cl_dmg_x0", 0)
-    dmg_y0 = sp.add_var("cl_dmg_y0", 0)
-    dmg_x1 = sp.add_var("cl_dmg_x1", SCREEN_W)
-    dmg_y1 = sp.add_var("cl_dmg_y1", SCREEN_H)
 
     def _update_clip_empty() -> None:
         with b.if_else((state.clip_x0 < state.clip_x1).and_(state.clip_y0 < state.clip_y1)) as (
@@ -142,15 +132,6 @@ def build_clip_procs(sp: Sprite, b: BlockBuilder, state: OSState) -> ClipProcs:
                 (lb_cy1, state.clip_y1 - r),
             ]
         )
-        with b.if_(in_dmg.eq(1)):
-            with b.if_(state.clip_x0.eq(dmg_x0)):
-                b.max_to(lb_cx0, 0, state.clip_x0 - 0.5)
-            with b.if_(state.clip_y0.eq(dmg_y0)):
-                b.max_to(lb_cy0, 0, state.clip_y0 - 0.5)
-            with b.if_(state.clip_x1.eq(dmg_x1)):
-                b.min_to(lb_cx1, SCREEN_W, state.clip_x1 + 0.5)
-            with b.if_(state.clip_y1.eq(dmg_y1)):
-                b.min_to(lb_cy1, SCREEN_H, state.clip_y1 + 0.5)
         with b.if_((lb_cx0 > lb_cx1).or_(lb_cy0 > lb_cy1)):
             b.stop_this_script()
 
@@ -223,9 +204,4 @@ def build_clip_procs(sp: Sprite, b: BlockBuilder, state: OSState) -> ClipProcs:
         stk_y0=stk_y0,
         stk_x1=stk_x1,
         stk_y1=stk_y1,
-        in_dmg=in_dmg,
-        dmg_x0=dmg_x0,
-        dmg_y0=dmg_y0,
-        dmg_x1=dmg_x1,
-        dmg_y1=dmg_y1,
     )

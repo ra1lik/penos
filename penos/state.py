@@ -30,17 +30,12 @@ from .config import (
     DL_CLIP_PUSH,
     DL_CLIP_RESET,
     DL_CLIP_SET,
-    DL_DAMAGE_REPLAY,
     DL_FILL_CIRCLE,
     DL_FILL_RECT,
     DL_FILL_RRECT,
     DL_FILL_TRI,
     DL_ICON,
     DL_LINE,
-    DL_SC_MARK_FPS,
-    DL_SC_PATCH_FPS,
-    DL_SC_RESET,
-    DL_SC_STOP,
     DL_STROKE_CIRCLE,
     DL_STROKE_RECT,
     DL_STROKE_RRECT,
@@ -471,21 +466,6 @@ class DisplayListWriter:
         mono: Any = 0,
     ) -> None:
         self.b.call(self._push_proc, DL_TEXT, x, y, size, 0, color, mono, text)
-
-    def sc_reset(self) -> None:
-        self.b.call(self._push_proc, DL_SC_RESET, 0, 0, 0, 0, 0, 0, "")
-
-    def sc_stop(self) -> None:
-        self.b.call(self._push_proc, DL_SC_STOP, 0, 0, 0, 0, 0, 0, "")
-
-    def damage_replay(self, x: Any, y: Any, w: Any, h: Any) -> None:
-        self.b.call(self._push_proc, DL_DAMAGE_REPLAY, x, y, w, h, 0, 0, "")
-
-    def sc_mark_fps(self) -> None:
-        self.b.call(self._push_proc, DL_SC_MARK_FPS, 0, 0, 0, 0, 0, 0, "")
-
-    def sc_patch_fps(self, text: Any) -> None:
-        self.b.call(self._push_proc, DL_SC_PATCH_FPS, 0, 0, 0, 0, 0, 0, text)
 
     def icon(self, icon_id: Any, x: Any, y: Any, size: Any, color: Any) -> None:
         self.b.call(self._push_proc, DL_ICON, x, y, size, 0, icon_id, color, "")

@@ -1,4 +1,4 @@
-"""Automated tests for PenOS Stage 3: mouse, Session/WM, Files, scene cache & damage replay."""
+"""Automated tests for PenOS Stage 3: mouse, Session/WM, Files, and Z-order painter invariants."""
 from __future__ import annotations
 
 import os
@@ -13,7 +13,7 @@ from sb3gen import validate_project
 
 class Stage3Tests(unittest.TestCase):
     def test_version_and_repo_packages(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.31")
+        self.assertEqual(OS_VERSION, "0.6.4")
         names = {p[0] for p in REPO_PACKAGES}
         self.assertTrue({"tree", "calc", "tilewm", "desktop"}.issubset(names))
 
@@ -88,16 +88,16 @@ class Stage3Tests(unittest.TestCase):
             ):
                 self.assertIn(req_l, stage_lists)
 
-            # Gfx must define SC_* lists for retained scene cache + damage replay and cl_in_dmg
+            # Gfx must NOT define SC_* lists or cl_in_dmg (removed in v0.6.4), while keeping CLIP_STK_*
             gfx_tgt = next(t for t in proj_dict["targets"] if t["name"] == "Gfx")
             gfx_lists = {l[0] for l in gfx_tgt["lists"].values()}
             self.assertTrue(
-                {"SC_OP", "SC_X", "SC_Y", "SC_W", "SC_H", "SC_P1", "SC_P2", "SC_STR"}.issubset(
-                    gfx_lists
-                )
+                {"CLIP_STK_X0", "CLIP_STK_Y0", "CLIP_STK_X1", "CLIP_STK_Y1"}.issubset(gfx_lists)
             )
+            for legacy_list in ("SC_OP", "SC_X", "SC_Y", "SC_W", "SC_H", "SC_P1", "SC_P2", "SC_STR"):
+                self.assertNotIn(legacy_list, gfx_lists)
             gfx_vars = {v[0] for v in gfx_tgt["variables"].values()}
-            self.assertIn("cl_in_dmg", gfx_vars)
+            self.assertNotIn("cl_in_dmg", gfx_vars)
 
             # Session must NOT define wm_draw_cursor (system cursor only)
             sess_tgt = next(t for t in proj_dict["targets"] if t["name"] == "Session")

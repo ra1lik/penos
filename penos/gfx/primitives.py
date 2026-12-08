@@ -123,8 +123,6 @@ def build_primitive_procs(
         b.set_vars([(rw, rx1 - rx0), (rh, ry1 - ry0)])
         with b.if_((rw <= 0).or_(rh <= 0)):
             b.stop_this_script()
-        with b.if_((clip.in_dmg.eq(1)).and_((rw < 1).or_(rh < 1))):
-            b.stop_this_script()
 
         b.pen_color(color)
         b.min_to(min_d, rw, rh)

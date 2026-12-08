@@ -1,18 +1,16 @@
-"""Unit tests for PenOS v0.6.3 Minimize/Unminimize, Close-to-center, non-linear motion audit, damage_replay & SB3 build."""
+"""Unit tests for PenOS v0.6.4 Z-order painter, Occlusion Culling, idle/drag skipping, motion & SB3 build."""
 from __future__ import annotations
 
-import math
 import os
 import tempfile
 import unittest
 
 from build import build_penos
-from penos.assets.font_data import FONT_UNIT_H, GLYPHS
+import penos.config as cfg
 from penos.config import (
     DESK_BORDER,
     DESK_BOTTOM_PAD,
     DESK_HDR_H,
-    DESK_WIN_R,
     DL_ICON,
     ICON_CUBE,
     ICON_EDIT,
@@ -53,6 +51,8 @@ from penos.wm.motion import (
     ease_in_cubic,
     ease_out_cubic,
     ease_out_quart,
+    has_overlap_above,
+    is_window_occluded,
 )
 from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
@@ -319,170 +319,110 @@ class MotionTests(unittest.TestCase):
         sim.step(9.1 + ANIM_DOCK_DUR + 0.01)
         self.assertAlmostEqual(sim.dk_cx, ra[0])
 
-    def test_damage_replay_pixel_integrity_across_slow_drag_steps(self) -> None:
-        """Simulate 1..5px drag steps over rounded headers, buttons & text: 0 erased text & 0 gaps."""
-        w, h, s = 100, 80, 4
+    def test_idle_and_stationary_drag_resize_zero_redraws_and_lightweight_hover(self) -> None:
+        sim = MotionSim()
+        w1 = sim.open_window(0.0, 40, 30, 260, 180)
+        sim.render_frame(0.5)
+        # Idle after animation completes -> 0 redraws
+        self.assertEqual(sim.render_frame(0.6), [])
+        self.assertEqual(sim.render_frame(0.7), [])
 
-        def render_scene(clip_rect: tuple[int, int, int, int], in_dmg: bool, buf: list[int]) -> None:
-            cx0, cy0, cx1, cy1 = clip_rect
+        # Drag with dx=0, dy=0 -> 0 redraws; moving -> full Z-pass; clamped -> 0 redraws
+        sim.start_drag(1.0)
+        self.assertEqual(sim.render_frame(1.01), [])
+        sim.drag_move(0.0, 0.0)
+        self.assertEqual(sim.render_frame(1.02), [])
+        sim.drag_move(12.0, -5.0)
+        self.assertEqual(sim.render_frame(1.03), ["wallpaper", f"win:{w1}", "dock"])
+        sim.drag_move(0.0, 0.0)
+        self.assertEqual(sim.render_frame(1.04), [])
+        sim.drag_move(-1000.0, -1000.0)  # hits (0, 0) clamp
+        self.assertEqual(sim.render_frame(1.05), ["wallpaper", f"win:{w1}", "dock"])
+        sim.drag_move(-10.0, -10.0)  # still clamped at (0, 0) -> 0 redraws
+        self.assertEqual(sim.render_frame(1.06), [])
+        sim.end_drag()
+        self.assertEqual(sim.render_frame(1.07), [])
 
-            def draw_capsule(x0: float, y0: float, x1: float, y1: float, diam: float, col: int) -> None:
-                r = max(1.0, diam) * 0.5
-                dx, dy = x1 - x0, y1 - y0
-                l2 = dx * dx + dy * dy
-                r2 = r * r
-                for py in range(
-                    max(0, int(math.floor((min(y0, y1) - r) * s))),
-                    min(h * s, int(math.ceil((max(y0, y1) + r) * s)) + 1),
-                ):
-                    y = (py + 0.5) / s
-                    for px in range(
-                        max(0, int(math.floor((min(x0, x1) - r) * s))),
-                        min(w * s, int(math.ceil((max(x0, x1) + r) * s)) + 1),
-                    ):
-                        x = (px + 0.5) / s
-                        t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / l2))
-                        if (x - (x0 + t * dx)) ** 2 + (y - (y0 + t * dy)) ** 2 <= r2:
-                            buf[py * w * s + px] = col
+        # Resize with dw=0, dh=0 -> 0 redraws; resizing -> full Z-pass
+        sim.start_resize(1.1)
+        self.assertEqual(sim.render_frame(1.11), [])
+        sim.resize_move(0.0, 0.0)
+        self.assertEqual(sim.render_frame(1.12), [])
+        sim.resize_move(20.0, 15.0)
+        self.assertEqual(sim.render_frame(1.13), ["wallpaper", f"win:{w1}", "dock"])
+        sim.end_resize()
+        self.assertEqual(sim.render_frame(1.14), [])
 
-            def fill_rect(x: float, y: float, rw: float, rh: float, col: int) -> None:
-                rx0, ry0, rx1, ry1 = max(cx0, x), max(cy0, y), min(cx1, x + rw), min(cy1, y + rh)
-                if rx1 <= rx0 or ry1 <= ry0:
-                    return
-                if in_dmg and (rx1 - rx0 < 1 or ry1 - ry0 < 1):
-                    return
-                for py in range(max(0, int(round(ry0 * s))), min(h * s, int(round(ry1 * s)))):
-                    row = py * w * s
-                    for px in range(max(0, int(round(rx0 * s))), min(w * s, int(round(rx1 * s)))):
-                        buf[row + px] = col
+        # Lightweight hover & FPS updates without full scene redraw
+        sim.hover_dirty = 2
+        self.assertEqual(sim.render_frame(1.2), [f"btns:{w1}"])
+        sim.hover_dirty = 1
+        self.assertEqual(sim.render_frame(1.21), ["dock"])
+        sim.fps_dirty = True
+        self.assertEqual(sim.render_frame(1.22), ["fps"])
+        self.assertEqual(sim.render_frame(1.23), [])
 
-            def fill_rrect(x: float, y: float, rw: float, rh: float, r: float, col: int) -> None:
-                if x + rw <= cx0 or x >= cx1 or y + rh <= cy0 or y >= cy1:
-                    return
-                rr = min(r, rw * 0.5, rh * 0.5)
-                if x >= cx0 and x + rw <= cx1 and y >= cy0 and y + rh <= cy1:
-                    draw_capsule(x + rr, y + rr, x + rw - rr, y + rr, rr * 2, col)
-                    if rh > rr * 2 + 0.25:
-                        draw_capsule(x + rr, y + rh - rr, x + rw - rr, y + rh - rr, rr * 2, col)
-                        if rh > rr * 2 + 0.5:
-                            fill_rect(x, y + rr, rw, rh - rr * 2, col)
-                    return
-                if rh > rr * 2:
-                    fill_rect(x, y + rr, rw, rh - rr * 2, col)
-                alx, aty, arx, aby = cx0 + 0.5, cy0 + 0.5, cx1 - 0.5, cy1 - 0.5
-                for cap in (0, 1):
-                    cy = max(aty, y + 0.5) if cap == 0 else max(aty, y + rh - rr)
-                    cend = min(aby, y + rr) if cap == 0 else min(aby, y + rh - 0.5)
-                    while cy <= cend:
-                        cdy = (y + rr) - cy if cap == 0 else cy - (y + rh - rr)
-                        pin = rr - math.sqrt(max(0.0, rr * rr - cdy * cdy))
-                        clx, crx = max(alx, x + pin + 0.5), min(arx, x + rw - pin - 0.5)
-                        if clx <= crx:
-                            draw_capsule(clx, cy, crx, cy, 1.0, col)
-                        if cy < cend:
-                            cy = min(cend, cy + 0.85)
-                        else:
-                            break
+    def test_occlusion_culling_and_z_order_painter_and_partial_overlap(self) -> None:
+        sim = MotionSim()
+        w1 = sim.open_window(0.0, 60, 40, 200, 140)
+        sim.render_frame(0.5)
+        w2 = sim.open_window(0.6, 50, 30, 240, 170)  # completely covers w1
+        sim.render_frame(1.2)
 
-            def clip_line(x0: float, y0: float, x1: float, y1: float, r: float, col: int) -> None:
-                if in_dmg:
-                    lcx0, lcy0, lcx1, lcy1 = (
-                        max(0.0, cx0 - 0.5),
-                        max(0.0, cy0 - 0.5),
-                        min(float(w), cx1 + 0.5),
-                        min(float(h), cy1 + 0.5),
-                    )
-                else:
-                    lcx0, lcy0, lcx1, lcy1 = cx0 + r, cy0 + r, cx1 - r, cy1 - r
-                if lcx0 > lcx1 or lcy0 > lcy1:
-                    return
-                dx, dy = x1 - x0, y1 - y0
-                if dx == 0 and dy == 0:
-                    if lcx0 <= x0 <= lcx1 and lcy0 <= y0 <= lcy1:
-                        draw_capsule(x0, y0, x0, y0, r * 2, col)
-                    return
-                t0, t1 = 0.0, 1.0
-                for p, q in ((-dx, x0 - lcx0), (dx, lcx1 - x0), (-dy, y0 - lcy0), (dy, lcy1 - y0)):
-                    if p == 0:
-                        if q < 0:
-                            return
-                    else:
-                        t = q / p
-                        if p < 0:
-                            if t > t1:
-                                return
-                            if t > t0:
-                                t0 = t
-                        else:
-                            if t < t0:
-                                return
-                            if t < t1:
-                                t1 = t
-                if t0 <= t1:
-                    draw_capsule(x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy, r * 2, col)
+        # w1 is occluded by w2 -> skipped in full Z-pass and in DIRTY_PARTIAL
+        self.assertTrue(is_window_occluded(sim.wins, 0))
+        sim.full_dirty = True
+        self.assertEqual(sim.render_frame(1.3), ["wallpaper", f"win:{w2}", "dock"])
+        sim.mark_partial(w1)
+        self.assertEqual(sim.render_frame(1.31), [])
 
-            def draw_text(txt: str, x: float, y: float, size: float, col: int) -> None:
-                sc = size / FONT_UNIT_H
-                pw = max(1.0, size * 0.115)
-                r = pw * 0.5
-                if y + 14 * sc + r < cy0 or y - r > cy1:
-                    return
-                gx = x
-                for ch in txt:
-                    _, polys = GLYPHS[ch]
-                    for poly in polys:
-                        for i in range(len(poly)):
-                            px, py = gx + poly[i][0] * sc, y + poly[i][1] * sc
-                            if i == 0:
-                                if len(poly) == 1:
-                                    clip_line(px, py, px, py, r, col)
-                            else:
-                                clip_line(gx + poly[i - 1][0] * sc, y + poly[i - 1][1] * sc, px, py, r, col)
-                    gx += 8 * sc
+        # Minimize w2 -> w2 no longer occludes w1 during/after minimize
+        sim.minimize_window(1.4, w2)
+        cmds_min = sim.render_frame(1.4 + ANIM_MIN_DUR * 0.5)
+        self.assertEqual(cmds_min, ["wallpaper", f"win:{w1}", f"win_live:{w2}", "dock"])
+        sim.render_frame(1.4 + ANIM_MIN_DUR + 0.02)
+        self.assertFalse(is_window_occluded(sim.wins, 0))
 
-            fill_rect(0, 0, w, h, 1)
-            fill_rrect(4, 4, w - 8, h - 8, 8, 2)
-            fill_rrect(4, 4, w - 8, 24, 8, 3)
-            fill_rect(4, 20, w - 8, 8, 3)
-            draw_text("Editor", 24, 11, 10, 9)
-            fill_rect(6, 28, w - 12, 24, 3)
-            fill_rrect(10, 32, 42, 16, 8, 4)
-            draw_text("Save", 16, 35, 10, 9)
-            fill_rrect(10, 56, 80, 16, 6, 5)
-            draw_text("hello.py", 16, 59, 11, 9)
+        # Partially overlapping window w3 above w1 -> both drawn in Z-order
+        w3 = sim.open_window(2.0, 180, 90, 220, 150)
+        sim.render_frame(2.5)
+        self.assertFalse(is_window_occluded(sim.wins, 0))
+        self.assertTrue(has_overlap_above(sim.wins, 0))
 
-        ref = [0] * (w * s * h * s)
-        render_scene((0, 0, w, h), False, ref)
-        for step in (1, 2, 3, 5):
-            # Downward drag
-            cur = [99] * (w * s * h * s)
-            for old_y in range(0, h, step):
-                new_y = min(h, old_y + step)
-                render_scene((0, max(0, old_y - 8), w, min(h, new_y + 8)), True, cur)
-            self.assertEqual(sum(1 for a, b in zip(ref, cur) if a == 9 and b != 9), 0)
-            self.assertEqual(sum(1 for b in cur if b == 99), 0)
+        # Unoverlapped top window DIRTY_PARTIAL -> fast partial redraw only
+        sim.mark_partial(w3)
+        self.assertEqual(sim.render_frame(2.6), [f"partial:{w3}"])
 
-            # Upward drag
-            cur_up = [99] * (w * s * h * s)
-            for old_y in range(h, 0, -step):
-                new_y = max(0, old_y - step)
-                render_scene((0, max(0, new_y - 8), w, min(h, old_y + 8)), True, cur_up)
-            self.assertEqual(sum(1 for a, b in zip(ref, cur_up) if a == 9 and b != 9), 0)
-            self.assertEqual(sum(1 for b in cur_up if b == 99), 0)
+        # Overlapped lower window DIRTY_PARTIAL -> escalates to clean Z-pass
+        sim.mark_partial(w1)
+        self.assertEqual(sim.render_frame(2.7), ["wallpaper", f"win:{w1}", f"win:{w3}", "dock"])
 
-            # Rightward drag
-            cur_rt = [99] * (w * s * h * s)
-            for old_x in range(0, w, step):
-                new_x = min(w, old_x + step)
-                render_scene((max(0, old_x - 8), 0, min(w, new_x + 8), h), True, cur_rt)
-            self.assertEqual(sum(1 for a, b in zip(ref, cur_rt) if a == 9 and b != 9), 0)
-            self.assertEqual(sum(1 for b in cur_rt if b == 99), 0)
+        # Open launcher + export banner -> overlays render on top in strict Z-order, and overlap triggers Z-pass
+        sim.open_launcher(3.0)
+        sim.set_export_active(3.0, 1)
+        cmds_ov = sim.render_frame(3.0 + ANIM_LNCH_OPEN_DUR * 0.5)
+        self.assertEqual(
+            cmds_ov,
+            ["wallpaper", f"win:{w1}", f"win:{w3}", "dock", "launcher", "export"],
+        )
+        sim.render_frame(3.5)
 
-    def test_v0631_sb3_build_scrollbars_and_vector_icons(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.31")
+        # w4 positioned under export banner (140, 6, 360, 24): cy=2+24=26 < 30 -> DIRTY_PARTIAL escalates to Z-pass
+        w4 = sim.open_window(4.0, 200, 2, 180, 140)
+        sim.render_frame(4.5)
+        sim.mark_partial(w4)
+        self.assertEqual(
+            sim.render_frame(4.6),
+            ["wallpaper", f"win:{w1}", f"win:{w3}", f"win:{w4}", "dock", "launcher", "export"],
+        )
+
+    def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
+        self.assertEqual(OS_VERSION, "0.6.4")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)
+        for retired in ("DL_SC_RESET", "DL_SC_STOP", "DL_DAMAGE_REPLAY", "DL_SC_MARK_FPS", "DL_SC_PATCH_FPS", "DESK_DMG_PAD"):
+            self.assertFalse(hasattr(cfg, retired), f"Retired config constant still present: {retired}")
 
         # Reference scrollbar drag & track-click math (standard & inverted Terminal)
         def sb_thumb(vis: int, total: int, sb_y: int, sb_h: int, scroll: int, inverted: bool) -> tuple[int, int, int]:
@@ -523,6 +463,9 @@ class MotionTests(unittest.TestCase):
             self.assertIn("WIN_MIN", stage_lists)
 
             sess = next(t for t in proj_dict["targets"] if t["name"] == "Session")
+            sess_vars = {v[0] for v in sess["variables"].values()}
+            for removed_var in ("drag_start_snap", "wa_snap", "an_dock_dmg", "drag_top_dirty", "wm_rmax_w"):
+                self.assertNotIn(removed_var, sess_vars)
             sess_procs = {
                 blk["mutation"]["proccode"]
                 for blk in sess["blocks"].values()
@@ -537,17 +480,30 @@ class MotionTests(unittest.TestCase):
                 "wm_finish_wa",
                 "wm_finalize_close",
                 "wm_anim_step",
+                "wm_is_occluded",
+                "wm_has_overlap",
+                "wm_draw_full_scene",
             ):
                 self.assertTrue(any(p.startswith(prefix) for p in sess_procs), f"Missing {prefix}")
             self.assertFalse(any(p.startswith("wm_ease_spring") for p in sess_procs))
 
             gfx = next(t for t in proj_dict["targets"] if t["name"] == "Gfx")
+            gfx_lists = {l[0] for l in gfx["lists"].values()}
+            for sc_list in ("SC_OP", "SC_X", "SC_Y", "SC_W", "SC_H", "SC_P1", "SC_P2", "SC_STR"):
+                self.assertNotIn(sc_list, gfx_lists)
+            gfx_vars = {v[0] for v in gfx["variables"].values()}
+            for removed_var in ("cl_in_dmg", "cl_dmg_x0", "gfx_rec_sc", "sc_fps_idx"):
+                self.assertNotIn(removed_var, gfx_vars)
             gfx_procs = {
                 blk["mutation"]["proccode"]
                 for blk in gfx["blocks"].values()
                 if blk.get("opcode") == "procedures_prototype"
             }
             self.assertTrue(any(p.startswith("gfx_draw_icon") for p in gfx_procs))
+            self.assertTrue(any(p.startswith("gfx_clip_push") for p in gfx_procs))
+            self.assertTrue(any(p.startswith("gfx_clip_pop") for p in gfx_procs))
+            self.assertFalse(any(p.startswith("gfx_record_sc") for p in gfx_procs))
+            self.assertFalse(any(p.startswith("gfx_dispatch_sc") for p in gfx_procs))
             gfx_ops = {blk.get("opcode") for blk in gfx["blocks"].values()}
             self.assertIn("operator_mathop", gfx_ops)
 
