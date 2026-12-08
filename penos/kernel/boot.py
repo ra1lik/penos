@@ -148,6 +148,7 @@ def build_stage_boot(project: Project, state: OSState) -> None:
         b.delete_all(state.win_cw)
         b.delete_all(state.win_ch)
         b.delete_all(state.win_max)
+        b.delete_all(state.win_min)
         b.delete_all(state.win_rx)
         b.delete_all(state.win_ry)
         b.delete_all(state.win_rw)

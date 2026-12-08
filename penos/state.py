@@ -227,6 +227,7 @@ class OSState:
     win_cw: ListRef
     win_ch: ListRef
     win_max: ListRef
+    win_min: ListRef
     win_rx: ListRef
     win_ry: ListRef
     win_rw: ListRef
@@ -378,6 +379,7 @@ class OSState:
             win_cw=stage.add_list("WIN_CW"),
             win_ch=stage.add_list("WIN_CH"),
             win_max=stage.add_list("WIN_MAX"),
+            win_min=stage.add_list("WIN_MIN"),
             win_rx=stage.add_list("WIN_RX"),
             win_ry=stage.add_list("WIN_RY"),
             win_rw=stage.add_list("WIN_RW"),

@@ -1,4 +1,4 @@
-"""Material 3 Expressive Motion constants, easing curves, and v0.6.2 live-content state machine."""
+"""Material 3 Expressive Motion constants, easing curves, and v0.6.3 live-content state machine."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,11 +18,13 @@ from ..config import (
     SCREEN_W,
 )
 
-# M3 Expressive Motion timing & curve parameters (v0.6.2)
-ANIM_SPRING_S = 1.15  # Dock active pill ONLY
+# M3 Expressive Motion timing & curve parameters (v0.6.3)
+ANIM_SPRING_S = 1.15  # Retained for reference/tests; dock pill uses easeOutCubic
 
-ANIM_OPEN_DUR = 0.22
-ANIM_CLOSE_DUR = 0.18
+ANIM_OPEN_DUR = 0.20
+ANIM_CLOSE_DUR = 0.14
+ANIM_MIN_DUR = 0.18
+ANIM_UNMIN_DUR = 0.22
 ANIM_MORPH_DUR = 0.22
 
 ANIM_LNCH_OPEN_DUR = 0.18
@@ -115,6 +117,7 @@ class _SimWin:
     w: float
     h: float
     maxed: bool = False
+    minimized: bool = False
     rx: float = 0.0
     ry: float = 0.0
     rw: float = 0.0
@@ -130,7 +133,7 @@ class _SimWin:
 
 
 class MotionSim:
-    """Reference state machine mirroring Session v0.6.2 live-content transitions."""
+    """Reference state machine mirroring Session v0.6.3 live-content transitions."""
 
     def __init__(self) -> None:
         self.wins: list[_SimWin] = []
@@ -142,7 +145,7 @@ class MotionSim:
         self.sc_excluded_id: int = 0
         self.live_draws: list[tuple[int, float, float, float, float, float, float, float]] = []
 
-        # Single unified active window transition slot (wa_kind: 0=none, 1=open, 2=morph, 3=close)
+        # Single unified active window transition slot (wa_kind: 0=none, 1=open, 2=morph, 3=close, 4=min, 5=unmin)
         self.wa_kind: int = 0
         self.wa_snap: int = 0
         self.wa_win_id: int = 0
@@ -192,12 +195,23 @@ class MotionSim:
         return None
 
     def can_receive_input(self, wid: int) -> bool:
-        """Return False if wid does not exist or is currently closing."""
-        if self._find_win(wid) is None:
+        """Return False if wid does not exist, is minimized, or is currently closing/minimizing."""
+        win = self._find_win(wid)
+        if win is None or win.minimized:
             return False
-        if self.wa_kind == 3 and self.wa_win_id == wid:
+        if self.wa_kind in (3, 4) and self.wa_win_id == wid:
             return False
         return True
+
+    def _focus_top_visible(self, skip_wid: int = 0) -> None:
+        for idx in range(len(self.wins) - 1, -1, -1):
+            w = self.wins[idx]
+            if not w.minimized and w.wid != skip_wid:
+                self.wins.pop(idx)
+                self.wins.append(w)
+                self.focus_id = w.wid
+                return
+        self.focus_id = 0
 
     def sync_dock_pill(self, now: float, animate: bool = True) -> None:
         rect = dock_tab_rect(self.dock_ids, self.focus_id)
@@ -222,7 +236,7 @@ class MotionSim:
     def _finalize_close(self, now: float, wid: int) -> None:
         self.wins = [item for item in self.wins if item.wid != wid]
         self.dock_ids = [item for item in self.dock_ids if item != wid]
-        self.focus_id = self.wins[-1].wid if self.wins else 0
+        self._focus_top_visible()
         self.sync_dock_pill(now, animate=True)
         self.full_dirty = True
         self.sc_excluded_id = 0
@@ -262,16 +276,17 @@ class MotionSim:
         self.focus_id = wid
         self.sync_dock_pill(now, animate=True)
 
-        ax, aw = dock_anchor_rect(self.dock_ids, wid)
+        cx = x + w * 0.5
+        cy = y + h * 0.5
         self.wa_kind = 1
         self.wa_snap = 1
         self.wa_win_id = wid
         self.wa_t0 = now
         self.wa_dur = ANIM_OPEN_DUR
         self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = (
-            ax,
-            float(ANIM_DOCK_TOP),
-            aw,
+            cx,
+            cy,
+            0.0,
             0.0,
             float(DESK_WIN_R),
         )
@@ -305,6 +320,10 @@ class MotionSim:
             return
         if self.wa_kind == 3 and self.wa_win_id == wid:
             return
+        if win.minimized and not (self.wa_kind == 4 and self.wa_win_id == wid):
+            self.finish_wa(now)
+            self._finalize_close(now, wid)
+            return
         if self.wa_kind > 0 and self.wa_win_id == wid:
             sx, sy, sw, sh, sr = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr
             self.wa_snap = 1
@@ -317,11 +336,51 @@ class MotionSim:
             sr = 0.0 if win.maxed else float(DESK_WIN_R)
             self.wa_snap = 1
 
-        ax, aw = dock_anchor_rect(self.dock_ids, wid)
         self.wa_kind = 3
         self.wa_win_id = wid
         self.wa_t0 = now
         self.wa_dur = ANIM_CLOSE_DUR
+        self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = sx, sy, sw, sh, sr
+        self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = (
+            sx + sw * 0.5,
+            sy + sh * 0.5,
+            0.0,
+            0.0,
+            sr,
+        )
+        self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
+        self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = sx, sy, sw, sh
+
+        # Immediately release focus to next visible window, while win & proc stay alive until t>=1
+        self._focus_top_visible(wid)
+        self.sync_dock_pill(now, animate=True)
+        self.sc_valid = True
+        self.sc_excluded_id = wid
+
+    def minimize_window(self, now: float, wid: int) -> None:
+        win = self._find_win(wid)
+        if win is None or win.minimized:
+            return
+        if self.wa_kind in (3, 4) and self.wa_win_id == wid:
+            return
+        if self.wa_kind > 0 and self.wa_win_id == wid:
+            sx, sy, sw, sh, sr = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr
+            self.wa_snap = 1
+        else:
+            self.finish_wa(now)
+            win = self._find_win(wid)
+            if win is None or win.minimized:
+                return
+            sx, sy, sw, sh = win.x, win.y, win.w, win.h
+            sr = 0.0 if win.maxed else float(DESK_WIN_R)
+            self.wa_snap = 1
+
+        win.minimized = True
+        ax, aw = dock_anchor_rect(self.dock_ids, wid)
+        self.wa_kind = 4
+        self.wa_win_id = wid
+        self.wa_t0 = now
+        self.wa_dur = ANIM_MIN_DUR
         self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = sx, sy, sw, sh, sr
         self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = (
             ax,
@@ -333,12 +392,54 @@ class MotionSim:
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
         self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = sx, sy, sw, sh
 
-        # Immediately release focus to another window, but keep win & proc alive until t>=1
-        remaining = [item.wid for item in self.wins if item.wid != wid]
-        self.focus_id = remaining[-1] if remaining else 0
+        self._focus_top_visible(wid)
         self.sync_dock_pill(now, animate=True)
         self.sc_valid = True
         self.sc_excluded_id = wid
+
+    def unminimize_window(self, now: float, wid: int) -> None:
+        win = self._find_win(wid)
+        if win is None or (self.wa_kind == 3 and self.wa_win_id == wid):
+            return
+        if self.wa_kind == 4 and self.wa_win_id == wid:
+            sx, sy, sw, sh, sr = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr
+            self.wa_snap = 1
+        else:
+            self.finish_wa(now)
+            win = self._find_win(wid)
+            if win is None:
+                return
+            ax, aw = dock_anchor_rect(self.dock_ids, wid)
+            sx, sy, sw, sh, sr = ax, float(ANIM_DOCK_TOP), aw, 0.0, float(DESK_WIN_R)
+            self.wa_snap = 1
+
+        win.minimized = False
+        self.wins = [item for item in self.wins if item.wid != wid] + [win]
+        self.focus_id = wid
+        er = 0.0 if win.maxed else float(DESK_WIN_R)
+
+        self.wa_kind = 5
+        self.wa_win_id = wid
+        self.wa_t0 = now
+        self.wa_dur = ANIM_UNMIN_DUR
+        self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = sx, sy, sw, sh, sr
+        self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = win.x, win.y, win.w, win.h, er
+        self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
+        self.wa_px, self.wa_py, self.wa_pw, self.wa_ph = sx, sy, sw, sh
+        self.sync_dock_pill(now, animate=True)
+        self.sc_valid = True
+        self.sc_excluded_id = wid
+
+    def click_dock_tab(self, now: float, wid: int) -> None:
+        win = self._find_win(wid)
+        if win is None or (self.wa_kind == 3 and self.wa_win_id == wid):
+            return
+        if win.minimized or (self.wa_kind == 4 and self.wa_win_id == wid):
+            self.unminimize_window(now, wid)
+        elif wid == self.focus_id and not (self.wa_kind == 5 and self.wa_win_id == wid):
+            self.minimize_window(now, wid)
+        else:
+            self.focus_window(now, wid)
 
     def toggle_max(self, now: float, wid: int) -> None:
         win = self._find_win(wid)
@@ -475,7 +576,7 @@ class MotionSim:
             if t >= 1.0 or win is None:
                 self.finish_wa(now)
             else:
-                if self.wa_kind == 1:
+                if self.wa_kind in (1, 5):
                     e = ease_out_quart(t)
                 elif self.wa_kind == 2:
                     e = ease_out_cubic(t)
@@ -547,7 +648,7 @@ class MotionSim:
                 self.dk_cw = self.dk_ew
                 self.dk_active = 2
             else:
-                e = ease_spring(t)
+                e = ease_out_cubic(t)
                 self.dk_cx = lerp(self.dk_sx, self.dk_ex, e)
                 self.dk_cw = max(24.0, lerp(self.dk_sw, self.dk_ew, e))
         elif self.dk_active == 2:

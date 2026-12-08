@@ -123,6 +123,8 @@ def build_primitive_procs(
         b.set_vars([(rw, rx1 - rx0), (rh, ry1 - ry0)])
         with b.if_((rw <= 0).or_(rh <= 0)):
             b.stop_this_script()
+        with b.if_((clip.in_dmg.eq(1)).and_((rw < 1).or_(rh < 1))):
+            b.stop_this_script()
 
         b.pen_color(color)
         b.min_to(min_d, rw, rh)
@@ -262,7 +264,13 @@ def build_primitive_procs(
                     b.pen_down()
                     b.goto(c_rx - HALF_W, HALF_H - c_y)
                     b.pen_up()
-            b.change_var(c_y, 0.8)
+            with b.if_else(c_y < c_end) as (more_y, done_y):
+                with more_y:
+                    b.change_var(c_y, 0.8)
+                    with b.if_(c_y > c_end):
+                        b.set_var(c_y, c_end)
+                with done_y:
+                    b.set_var(c_y, c_end + 1)
 
     with b.def_proc(
         "gfx_stroke_circle",
@@ -401,7 +409,13 @@ def build_primitive_procs(
                 b.pen_down()
                 b.goto(tr_rx - HALF_W, HALF_H - tr_cy)
                 b.pen_up()
-            b.change_var(tr_cy, 0.85)
+            with b.if_else(tr_cy < tr_cy_end) as (more_ty, done_ty):
+                with more_ty:
+                    b.change_var(tr_cy, 0.85)
+                    with b.if_(tr_cy > tr_cy_end):
+                        b.set_var(tr_cy, tr_cy_end)
+                with done_ty:
+                    b.set_var(tr_cy, tr_cy_end + 1)
 
     with b.def_proc(
         "gfx_fill_rrect",
@@ -460,15 +474,6 @@ def build_primitive_procs(
                 (pr_aby, state.clip_y1 - 0.5),
             ]
         )
-        with b.if_(clip.in_dmg.eq(1)):
-            with b.if_(state.clip_x0.eq(clip.dmg_x0)):
-                b.max_to(pr_alx, 0, state.clip_x0 - 0.5)
-            with b.if_(state.clip_y0.eq(clip.dmg_y0)):
-                b.max_to(pr_aty, 0, state.clip_y0 - 0.5)
-            with b.if_(state.clip_x1.eq(clip.dmg_x1)):
-                b.min_to(pr_arx, SCREEN_W, state.clip_x1 + 0.5)
-            with b.if_(state.clip_y1.eq(clip.dmg_y1)):
-                b.min_to(pr_aby, SCREEN_H, state.clip_y1 + 0.5)
 
         b.pen_color(color)
         b.pen_size(1)
@@ -490,7 +495,13 @@ def build_primitive_procs(
                 b.pen_down()
                 b.goto(c_rx - HALF_W, HALF_H - c_y)
                 b.pen_up()
-            b.change_var(c_y, 0.85)
+            with b.if_else(c_y < c_end) as (more_y1, done_y1):
+                with more_y1:
+                    b.change_var(c_y, 0.85)
+                    with b.if_(c_y > c_end):
+                        b.set_var(c_y, c_end)
+                with done_y1:
+                    b.set_var(c_y, c_end + 1)
 
         # Bottom rounded cap
         b.max_to(c_y, pr_aty, y + h - pr_rr)
@@ -508,7 +519,13 @@ def build_primitive_procs(
                 b.pen_down()
                 b.goto(c_rx - HALF_W, HALF_H - c_y)
                 b.pen_up()
-            b.change_var(c_y, 0.85)
+            with b.if_else(c_y < c_end) as (more_y2, done_y2):
+                with more_y2:
+                    b.change_var(c_y, 0.85)
+                    with b.if_(c_y > c_end):
+                        b.set_var(c_y, c_end)
+                with done_y2:
+                    b.set_var(c_y, c_end + 1)
 
     with b.def_proc(
         "gfx_rrect_arc",

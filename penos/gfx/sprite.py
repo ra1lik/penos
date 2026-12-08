@@ -1,7 +1,7 @@
 """Gfx sprite assembly: 27 technical costumes, display-list flush loop, and handlers."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite
+from sb3gen import BlockBuilder, Project, Sprite, ceil, floor
 
 from ..assets.font_data import LOWER_LETTER_COSTUMES
 from ..config import (
@@ -396,16 +396,16 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
             b.stop_this_script()
 
         with b.if_(fl_op.eq(DL_DAMAGE_REPLAY)):
-            b.max_to(clip.dmg_x0, 0, state.dl_x[idx])
-            b.max_to(clip.dmg_y0, 0, state.dl_y[idx])
-            b.min_to(clip.dmg_x1, SCREEN_W, state.dl_x[idx] + state.dl_w[idx])
-            b.min_to(clip.dmg_y1, SCREEN_H, state.dl_y[idx] + state.dl_h[idx])
+            b.max_to(clip.dmg_x0, 0, floor(state.dl_x[idx]))
+            b.max_to(clip.dmg_y0, 0, floor(state.dl_y[idx]))
+            b.min_to(clip.dmg_x1, SCREEN_W, ceil(state.dl_x[idx] + state.dl_w[idx]))
+            b.min_to(clip.dmg_y1, SCREEN_H, ceil(state.dl_y[idx] + state.dl_h[idx]))
             b.call(
                 clip.clip_push,
-                state.dl_x[idx],
-                state.dl_y[idx],
-                state.dl_w[idx],
-                state.dl_h[idx],
+                clip.dmg_x0,
+                clip.dmg_y0,
+                clip.dmg_x1 - clip.dmg_x0,
+                clip.dmg_y1 - clip.dmg_y0,
             )
             with b.if_(state.clip_empty.eq(0)):
                 b.set_var(clip.in_dmg, 1)
