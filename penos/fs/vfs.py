@@ -189,6 +189,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         )
         b.call(alloc_proc, "f", 3, "hostname", "penos", "sys")
         b.call(alloc_proc, "f", 3, "pkg.db", "", "sys")
+        b.call(alloc_proc, "f", 3, "assoc.conf", ".vec=/bin/vector.ps", "sys")
         b.call(
             alloc_proc,
             "f",

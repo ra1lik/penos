@@ -1,7 +1,7 @@
 """Runtime sprite assembly: multitasking PenScript VM (4 GUI slots + 1 CLI slot)."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite, join, letter_of
+from sb3gen import BlockBuilder, Project, Sprite, join, letter_of, str_length
 
 from ..config import (
     COL_TERM_RED,
@@ -49,6 +49,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
         proc_code_len=sp.add_list("PROC_CODE_LEN"),
         proc_arr_len=sp.add_list("PROC_ARR_LEN"),
         proc_cstk_len=sp.add_list("PROC_CSTK_LEN"),
+        proc_arg=sp.add_list("PROC_ARG"),
     )
 
     comp = build_compiler_procs(sp, b, state, vm)
@@ -64,14 +65,40 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
     rt_i = sp.add_var("rt_i", 0)
     rt_target_pid = sp.add_var("rt_target_pid", 0)
     rt_spawn_p = sp.add_var("rt_spawn_p", "")
+    rt_spawn_a = sp.add_var("rt_spawn_a", "")
+    rt_lpath = sp.add_var("rt_lpath", "")
+    rt_larg = sp.add_var("rt_larg", "")
+    rt_sp = sp.add_var("rt_sp", 0)
+    rt_len = sp.add_var("rt_len", 0)
+    rt_ch = sp.add_var("rt_ch", "")
 
-    with b.def_proc("rt_launch_file", ["path"], warp=True) as (launch_proc, args):
-        (path_arg,) = args
-        _emit_vfs_call(b, state, VFS_OP_READ, state.sh_cwd_id, path_arg)
+    with b.def_proc("rt_launch_file", ["path", "arg"], warp=True) as (launch_proc, args):
+        path_arg, arg_in = args
+        b.set_vars([(rt_lpath, path_arg), (rt_larg, arg_in)])
+        with b.if_(rt_larg.eq("")):
+            b.set_vars([(rt_len, str_length(path_arg)), (rt_i, 1), (rt_sp, 0)])
+            with b.repeat_until((rt_i > rt_len).or_(rt_sp > 0)):
+                b.set_var(rt_ch, letter_of(rt_i, path_arg))
+                with b.if_(join("a", rt_ch).eq("a ")):
+                    b.set_var(rt_sp, rt_i)
+                b.change_var(rt_i, 1)
+            with b.if_(rt_sp > 1):
+                b.set_vars([(rt_lpath, ""), (rt_i, 1)])
+                with b.repeat_until(rt_i >= rt_sp):
+                    b.set_var(rt_lpath, join(rt_lpath, letter_of(rt_i, path_arg)))
+                    b.change_var(rt_i, 1)
+                b.set_var(rt_i, rt_sp + 1)
+                with b.repeat_until((rt_i > rt_len).or_(join("a", letter_of(rt_i, path_arg)).ne("a "))):
+                    b.change_var(rt_i, 1)
+                with b.repeat_until(rt_i > rt_len):
+                    b.set_var(rt_larg, join(rt_larg, letter_of(rt_i, path_arg)))
+                    b.change_var(rt_i, 1)
+
+        _emit_vfs_call(b, state, VFS_OP_READ, state.sh_cwd_id, rt_lpath)
         with b.if_(state.vfs_res_err.ne(VFS_OK)):
-            _emit_vfs_call(b, state, VFS_OP_READ, 1, join("/bin/", join(path_arg, ".ps")))
+            _emit_vfs_call(b, state, VFS_OP_READ, 1, join("/bin/", join(rt_lpath, ".ps")))
         with b.if_(state.vfs_res_err.ne(VFS_OK)):
-            cw.write(join("run: cannot read ", path_arg), COL_TERM_RED)
+            cw.write(join("run: cannot read ", rt_lpath), COL_TERM_RED)
             b.stop_this_script()
 
         b.call(comp.detect_gui, state.vfs_res_data)
@@ -110,6 +137,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                 b.broadcast_and_wait("wm:cmd")
 
                 b.call(vm_exec.bind_proc, rt_target_pid)
+                b.call(vm_exec.set_args, rt_larg)
                 b.set_var(rt_slot, state.win_app.item_num(join("app", rt_target_pid)))
                 with b.if_(rt_slot > 0):
                     b.call(
@@ -129,6 +157,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
             with is_cli:
                 b.call(comp.compile_src, state.vfs_res_data, 0)
                 b.call(vm_exec.bind_proc, 0)
+                b.call(vm_exec.set_args, rt_larg)
                 b.call(vm_exec.sync_sys, 0, 0, state.vp_w, state.vp_h, 1, "")
                 b.call(vm_exec.run_from, 1, VM_MAX_STEPS_CLI)
 
@@ -145,7 +174,9 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
             b.stop_this_script()
 
         with b.if_(state.vm_req_op.eq("run_file")):
-            b.call(launch_proc, state.vm_req_path)
+            b.set_var(rt_spawn_a, state.vm_req_arg)
+            b.set_var(state.vm_req_arg, "")
+            b.call(launch_proc, state.vm_req_path, rt_spawn_a)
 
     with b.def_proc("rt_tick", [], warp=True) as (tick_proc, _):
         with b.if_(state.os_mode.ne("gui")):
@@ -192,7 +223,12 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
         with b.repeat_until(state.vm_spawn_q.length() <= 0):
             b.set_var(rt_spawn_p, state.vm_spawn_q[1])
             b.delete_item(state.vm_spawn_q, 1)
-            b.call(launch_proc, rt_spawn_p)
+            b.set_var(rt_spawn_a, "")
+            with b.if_(state.vm_spawn_args.length() > 0):
+                b.set_var(rt_spawn_a, state.vm_spawn_args[1])
+                b.delete_item(state.vm_spawn_args, 1)
+            b.delete_all(state.vm_args)
+            b.call(launch_proc, rt_spawn_p, rt_spawn_a)
 
     with b.def_proc("rt_draw", [], warp=True) as (draw_proc, _):
         b.set_var(rt_pid, letter_of(4, state.vp_app) + 0)
@@ -238,6 +274,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
             vm.proc_code_len,
             vm.proc_arr_len,
             vm.proc_cstk_len,
+            vm.proc_arg,
         ):
             b.delete_all(lst)
         with b.repeat(VM_NUM_SLOTS):
@@ -247,6 +284,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
             b.add_to_list(vm.proc_code_len, 0)
             b.add_to_list(vm.proc_arr_len, 0)
             b.add_to_list(vm.proc_cstk_len, 0)
+            b.add_to_list(vm.proc_arg, "")
         with b.repeat(VM_NUM_SLOTS * VM_CSTK_STRIDE):
             b.add_to_list(vm.cstk, 0)
 

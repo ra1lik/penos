@@ -1,4 +1,4 @@
-"""Automated tests for PenOS Stage 5 (v0.5.2): multitasking Runtime v2, VFS/app API, EXPORT_BUF."""
+"""Automated tests for PenOS Stage 5 (v0.5.3): multitasking Runtime v2, resize/max, assoc, arg."""
 from __future__ import annotations
 
 import os
@@ -20,31 +20,38 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.5.2")
-        self.assertEqual(VM_MAX_STEPS_GUI, 250000)
-        self.assertEqual(VM_MAX_STEPS_CLI, 500000)
-        self.assertEqual(VM_CODE_STRIDE, 32768)
-        self.assertEqual(VM_VAR_STRIDE, 4096)
-        self.assertEqual(VM_ARR_STRIDE, 65536)
-        self.assertEqual(VM_CSTK_STRIDE, 256)
+        self.assertEqual(OS_VERSION, "0.5.3")
+        self.assertEqual(VM_MAX_STEPS_GUI, 1000000)
+        self.assertEqual(VM_MAX_STEPS_CLI, 2000000)
+        self.assertEqual(VM_CODE_STRIDE, 65536)
+        self.assertEqual(VM_VAR_STRIDE, 8192)
+        self.assertEqual(VM_ARR_STRIDE, 131072)
+        self.assertEqual(VM_CSTK_STRIDE, 512)
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
             validate_project(proj_dict)
 
-            # Budget check (< 48% of Scratch 5 MB limit)
-            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.48))
+            # Budget check (< 52% of Scratch 5 MB limit)
+            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.52))
 
             stage_lists = {l[0] for l in proj_dict["targets"][0]["lists"].values()}
             self.assertIn("PROC_ACTIVE", stage_lists)
             self.assertIn("PROC_DIRTY", stage_lists)
             self.assertIn("EXPORT_BUF", stage_lists)
             self.assertIn("VM_SPAWN_Q", stage_lists)
+            self.assertIn("VM_SPAWN_ARGS", stage_lists)
+            for wl in ("WIN_MAX", "WIN_RX", "WIN_RY", "WIN_RW", "WIN_RH"):
+                self.assertIn(wl, stage_lists)
 
             stage_vars = {v[0] for v in proj_dict["targets"][0]["variables"].values()}
             self.assertIn("os_clipboard", stage_vars)
             self.assertIn("exp_active", stage_vars)
+            self.assertIn("wm_ms_busy", stage_vars)
+            self.assertIn("vm_req_arg", stage_vars)
+            self.assertIn("assoc_req_path", stage_vars)
+            self.assertIn("assoc_res_app", stage_vars)
 
             list_monitors = [
                 m for m in proj_dict.get("monitors", [])
@@ -55,7 +62,7 @@ class Stage5Tests(unittest.TestCase):
 
             rt = next(t for t in proj_dict["targets"] if t["name"] == "Runtime")
             rt_lists = {l[0] for l in rt["lists"].values()}
-            for expected in ("VM_G", "PROC_PC_INIT", "PROC_PC_TICK", "PROC_PC_DRAW", "PROC_ARR_LEN"):
+            for expected in ("VM_G", "PROC_PC_INIT", "PROC_PC_TICK", "PROC_PC_DRAW", "PROC_ARR_LEN", "PROC_ARG"):
                 self.assertIn(expected, rt_lists)
 
             # Runtime supports kdown via native sensing_keypressed
@@ -79,11 +86,31 @@ class Stage5Tests(unittest.TestCase):
                             cur = rt["blocks"][cur]["parent"]
                         self.assertIn(cur, init_roots)
 
-            # Compiled PenPy apps cube3d.ps and paint.ps are embedded in VFS
+            # Compiled PenPy apps cube3d.ps and paint.ps + /etc/assoc.conf are embedded in VFS
             vfs = next(t for t in proj_dict["targets"] if t["name"] == "VFS")
             vfs_text = str(vfs["blocks"])
             self.assertIn("cube3d.ps", vfs_text)
             self.assertIn("paint.ps", vfs_text)
+            self.assertIn("assoc.conf", vfs_text)
+            self.assertIn(".vec=/bin/vector.ps", vfs_text)
+
+            # Session has mouse capture, resize, and maximize/restore procs
+            sess = next(t for t in proj_dict["targets"] if t["name"] == "Session")
+            sess_vars = {v[0] for v in sess["variables"].values()}
+            self.assertIn("wm_ms_capture", sess_vars)
+            self.assertIn("resize_active", sess_vars)
+            sess_procs = {
+                blk["mutation"]["proccode"]
+                for blk in sess["blocks"].values()
+                if blk.get("opcode") == "procedures_prototype"
+            }
+            self.assertTrue(any(p.startswith("wm_toggle_max") for p in sess_procs))
+            self.assertTrue(any(p.startswith("wm_mark_slot_dirty") for p in sess_procs))
+
+            # Shell, Files, Editor wire assoc:resolve
+            for tname in ("Shell", "Files", "Editor"):
+                tgt = next(t for t in proj_dict["targets"] if t["name"] == tname)
+                self.assertIn("assoc:resolve", str(tgt["blocks"]))
 
             # Shell uses data_showlist/data_hidelist for EXPORT_BUF
             sh = next(t for t in proj_dict["targets"] if t["name"] == "Shell")

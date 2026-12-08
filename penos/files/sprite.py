@@ -174,12 +174,34 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
         b.set_vars([(state.wm_req_op, "open"), (state.wm_req_arg, "edit")])
         b.broadcast_and_wait("wm:cmd")
 
-    with b.def_proc("fm_run_name", ["fname"], warp=True) as (run_name_proc, args):
+    with b.def_proc("fm_smart_open", ["fname"], warp=True) as (smart_open_proc, args):
         (fname,) = args
         b.call(fpath_proc, fname)
-        b.delete_all(state.vm_args)
-        b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, fm_txt)])
-        b.broadcast_and_wait("vm:cmd")
+        b.set_var(fm_len, str_length(fname))
+        with b.if_(
+            (fm_len >= 3)
+            .and_(letter_of(fm_len - 2, fname).eq("."))
+            .and_(letter_of(fm_len - 1, fname).eq("p"))
+            .and_(letter_of(fm_len, fname).eq("s"))
+        ):
+            b.delete_all(state.vm_args)
+            b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, fm_txt), (state.vm_req_arg, "")])
+            b.broadcast_and_wait("vm:cmd")
+            b.stop_this_script()
+        b.set_var(state.assoc_req_path, fm_txt)
+        b.broadcast_and_wait("assoc:resolve")
+        with b.if_(state.assoc_res_app.ne("")):
+            b.delete_all(state.vm_args)
+            b.set_vars(
+                [
+                    (state.vm_req_op, "run_file"),
+                    (state.vm_req_path, state.assoc_res_app),
+                    (state.vm_req_arg, fm_txt),
+                ]
+            )
+            b.broadcast_and_wait("vm:cmd")
+            b.stop_this_script()
+        b.call(edit_name_proc, fname)
 
     with b.def_proc("fm_activate_sel", [], warp=True) as (activate_proc, _):
         with b.if_((fm_sel < 1).or_(fm_sel > fm_names.length())):
@@ -189,22 +211,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
             b.call(load_dir_proc, fm_ids[fm_sel])
             b.stop_this_script()
         with b.if_(fm_tp.eq("f")):
-            with b.if_else(state.kb_shift.eq(1)) as (sh_click, norm_click):
-                with sh_click:
-                    b.set_var(fm_line, fm_names[fm_sel])
-                    b.set_var(fm_len, str_length(fm_line))
-                    with b.if_else(
-                        (fm_len >= 3)
-                        .and_(letter_of(fm_len - 2, fm_line).eq("."))
-                        .and_(letter_of(fm_len - 1, fm_line).eq("p"))
-                        .and_(letter_of(fm_len, fm_line).eq("s"))
-                    ) as (is_ps, is_txt):
-                        with is_ps:
-                            b.call(run_name_proc, fm_line)
-                        with is_txt:
-                            b.call(edit_name_proc, fm_line)
-                with norm_click:
-                    b.call(open_file_proc, fm_names[fm_sel])
+            b.call(smart_open_proc, fm_names[fm_sel])
 
     with b.def_proc("fm_tick", [], warp=True) as (tick_proc, _):
         with b.if_(state.os_mode.ne("gui")):
@@ -233,8 +240,16 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                                         b.call(edit_name_proc, fm_names[fm_sel])
                                 b.stop_this_script()
                             with b.if_(
-                                (state.ms_x >= state.vp_x + state.vp_w - 112)
+                                (state.ms_x >= state.vp_x + state.vp_w - 110)
                                 .and_(state.ms_x < state.vp_x + state.vp_w - 76)
+                            ):
+                                with b.if_((fm_sel >= 1).and_(fm_sel <= fm_names.length())):
+                                    with b.if_(fm_types[fm_sel].eq("f")):
+                                        b.call(smart_open_proc, fm_names[fm_sel])
+                                b.stop_this_script()
+                            with b.if_(
+                                (state.ms_x >= state.vp_x + state.vp_w - 148)
+                                .and_(state.ms_x < state.vp_x + state.vp_w - 112)
                             ):
                                 b.set_vars(
                                     [
@@ -253,7 +268,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                                 b.call(edit_name_proc, fm_file_name)
                                 b.stop_this_script()
                             with b.if_((state.ms_x >= state.vp_x + 86).and_(state.ms_x < state.vp_x + 122)):
-                                b.call(run_name_proc, fm_file_name)
+                                b.call(smart_open_proc, fm_file_name)
                                 b.stop_this_script()
                 with in_body:
                     with b.if_((fm_mode.eq(0)).and_(state.ms_y >= state.vp_y + 22)):
@@ -262,8 +277,16 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                             floor((state.ms_y - (state.vp_y + 22)) / 16) + 1 + fm_scroll,
                         )
                         with b.if_((fm_idx >= 1).and_(fm_idx <= fm_names.length())):
-                            b.set_var(fm_sel, fm_idx)
-                            b.call(activate_proc)
+                            with b.if_else(
+                                (fm_types[fm_idx].eq("f"))
+                                .and_(fm_idx.ne(fm_sel))
+                                .and_(state.kb_shift.eq(0))
+                            ) as (sel_only, act_now):
+                                with sel_only:
+                                    b.set_var(fm_sel, fm_idx)
+                                with act_now:
+                                    b.set_var(fm_sel, fm_idx)
+                                    b.call(activate_proc)
                             b.set_var(state.app_dirty_files, DIRTY_FULL)
 
         # Keyboard navigation when focused
@@ -349,8 +372,10 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 dl.fill_rect(state.vp_x + 4, state.vp_y + 3, 28, 14, COL_WM_BTN)
                 dl.text("Up", state.vp_x + 10, state.vp_y + 5, 10, COL_TERM_TEXT, 1)
                 dl.text(fm_cwd_path, state.vp_x + 36, state.vp_y + 5, 10, COL_TERM_CYAN, 1)
-                dl.fill_rect(state.vp_x + state.vp_w - 112, state.vp_y + 3, 34, 14, COL_WM_BTN)
-                dl.text("Imp", state.vp_x + state.vp_w - 106, state.vp_y + 5, 10, COL_TERM_AMBER, 1)
+                dl.fill_rect(state.vp_x + state.vp_w - 148, state.vp_y + 3, 34, 14, COL_WM_BTN)
+                dl.text("Imp", state.vp_x + state.vp_w - 142, state.vp_y + 5, 10, COL_TERM_AMBER, 1)
+                dl.fill_rect(state.vp_x + state.vp_w - 110, state.vp_y + 3, 32, 14, COL_WM_BTN)
+                dl.text("Run", state.vp_x + state.vp_w - 104, state.vp_y + 5, 10, COL_TERM_CYAN, 1)
                 dl.fill_rect(state.vp_x + state.vp_w - 74, state.vp_y + 3, 34, 14, COL_WM_BTN)
                 dl.text("Edit", state.vp_x + state.vp_w - 70, state.vp_y + 5, 10, COL_TERM_ACCENT, 1)
                 dl.fill_rect(state.vp_x + state.vp_w - 36, state.vp_y + 3, 32, 14, COL_WM_BTN)

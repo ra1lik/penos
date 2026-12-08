@@ -11,24 +11,34 @@ from tools.py2ps import CompileError, compile_file, compile_source, to_oneliner
 
 
 def decode_oneliner_like_penos(raw: str) -> str:
-    """Faithful Python mirror of PenOS Shell sh_decode_import."""
+    """Faithful Python mirror of PenOS Shell sh_decode_import (v0.5.3)."""
     out: list[str] = []
     inq = False
     i = 0
     n = len(raw)
     while i < n:
         ch = raw[i]
-        if ch == '"':
-            inq = not inq
-        if not inq and ch == ";":
-            out.append("\n")
-            if i + 1 < n and raw[i + 1] == " ":
+        if inq:
+            if ch == "\\" and i + 1 < n:
+                out.append("\\" + raw[i + 1])
                 i += 1
-        elif ch == "\\" and i + 1 < n and raw[i + 1] == "n":
-            out.append("\n")
-            i += 1
+            else:
+                if ch == '"':
+                    inq = False
+                out.append(ch)
         else:
-            out.append(ch)
+            if ch == '"':
+                inq = True
+                out.append(ch)
+            elif ch == ";":
+                out.append("\n")
+                if i + 1 < n and raw[i + 1] == " ":
+                    i += 1
+            elif ch == "\\" and i + 1 < n and raw[i + 1] == "n":
+                out.append("\n")
+                i += 1
+            else:
+                out.append(ch)
         i += 1
     return "".join(out)
 
@@ -55,6 +65,7 @@ class RefPenScriptVM:
             "key": "",
             "shift": 0,
             "argc": 0,
+            "arg": "",
             "arg1": "",
             "arg2": "",
             "arg3": "",
@@ -75,9 +86,10 @@ class RefPenScriptVM:
         self.closed: bool = False
         self.exports: list[tuple[str, str]] = []
         self.spawns: list[str] = []
+        self.spawn_args: list[str] = []
         self.kdown_set: set[str] = set()
         self.steps = 0
-        self.max_steps = 250000
+        self.max_steps = 1000000
         self.subs: dict[str, int] = {}
         self.code: list[tuple[Any, ...]] = []
         self._compile(ps_text)
@@ -105,6 +117,9 @@ class RefPenScriptVM:
                         j += 1
                     elif nch == '"':
                         tok += '"'
+                        j += 1
+                    elif nch == "\\":
+                        tok += "\\"
                         j += 1
                     else:
                         tok += ch
@@ -532,7 +547,14 @@ class RefPenScriptVM:
                 self.exports.append((str(self._ev(ins[1])), str(self._ev(ins[2]))))
                 self.vars["err"] = 0
             elif op == "SYS_SPAWN":
-                self.spawns.append(str(self._ev(ins[1])))
+                raw_path = str(self._ev(ins[1]))
+                raw_arg = str(self._ev(ins[2])) if len(ins) > 2 else ""
+                if not raw_arg and " " in raw_path:
+                    p_part, a_part = raw_path.split(" ", 1)
+                    raw_path = p_part
+                    raw_arg = a_part.lstrip(" ")
+                self.spawns.append(raw_path)
+                self.spawn_args.append(raw_arg)
                 self.vars["err"] = 0
             elif op == "WIN_TITLE":
                 self.win_titles.append(str(self._ev(ins[1])))
@@ -637,11 +659,13 @@ sys.print(f"{items[0].pos()},{items[1].pos()}")
         self.assertEqual(vm.prints, ["55,-3"])
 
     def test_oneliner_roundtrip(self) -> None:
-        src = """
+        src = r"""
 from penos import sys
-msg = "hello"
-for i in range(3):
-    sys.print(f"{msg}:{i}")
+msg = "hello;world\nline2"
+q = 'odd " quote; here'
+bs = "a\\b"
+for i in range(2):
+    sys.print(f"{msg}|{q}|{bs}|{i}")
 """
         ps, _ = compile_source(src)
         one = to_oneliner(ps)
@@ -649,7 +673,28 @@ for i in range(3):
         decoded = decode_oneliner_like_penos(one)
         vm = RefPenScriptVM(decoded)
         vm.run()
-        self.assertEqual(vm.prints, ["hello:0", "hello:1", "hello:2"])
+        self.assertEqual(
+            vm.prints,
+            [
+                'hello;world\nline2|odd " quote; here|a\\b|0',
+                'hello;world\nline2|odd " quote; here|a\\b|1',
+            ],
+        )
+
+    def test_arg_and_sys_spawn_with_arg(self) -> None:
+        src = """
+from penos import sys
+sys.print(f"arg={sys.arg}")
+sys.spawn("/bin/vector.ps", "/home/user/demo.vec")
+sys.spawn("/bin/paint.ps /home/user/art.pimg")
+"""
+        ps, _ = compile_source(src)
+        vm = RefPenScriptVM(ps)
+        vm.vars["arg"] = "/home/user/init.vec"
+        vm.run()
+        self.assertEqual(vm.prints, ["arg=/home/user/init.vec"])
+        self.assertEqual(vm.spawns, ["/bin/vector.ps", "/bin/paint.ps"])
+        self.assertEqual(vm.spawn_args, ["/home/user/demo.vec", "/home/user/art.pimg"])
 
     def test_strict_compile_errors_with_line_numbers(self) -> None:
         bad_cases = [

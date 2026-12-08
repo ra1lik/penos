@@ -92,6 +92,7 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.wm_focus_id, 0),
                 (state.wm_kb_target, "term"),
                 (state.wm_ms_target, ""),
+                (state.wm_ms_busy, 0),
                 (state.wm_req_op, ""),
                 (state.wm_req_arg, ""),
                 (state.vp_app, ""),
@@ -103,6 +104,7 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.ed_title, "Editor"),
                 (state.vm_req_op, ""),
                 (state.vm_req_path, ""),
+                (state.vm_req_arg, ""),
                 (state.vm_req_pid, 0),
                 (state.vm_in_exec, 0),
                 (state.vm_app_mode, 0),
@@ -119,6 +121,8 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.exp_active, 0),
                 (state.exp_title, ""),
                 (state.exp_data, ""),
+                (state.assoc_req_path, ""),
+                (state.assoc_res_app, ""),
             ]
         )
         b.call(dl_clear_proc)
@@ -128,6 +132,7 @@ def build_stage_boot(project: Project, state: OSState) -> None:
         b.delete_all(state.export_buf)
         b.hide_list(state.export_buf)
         b.delete_all(state.vm_spawn_q)
+        b.delete_all(state.vm_spawn_args)
         b.delete_all(state.win_id)
         b.delete_all(state.win_app)
         b.delete_all(state.win_title)
@@ -139,6 +144,11 @@ def build_stage_boot(project: Project, state: OSState) -> None:
         b.delete_all(state.win_cy)
         b.delete_all(state.win_cw)
         b.delete_all(state.win_ch)
+        b.delete_all(state.win_max)
+        b.delete_all(state.win_rx)
+        b.delete_all(state.win_ry)
+        b.delete_all(state.win_rw)
+        b.delete_all(state.win_rh)
         b.delete_all(state.proc_active)
         b.delete_all(state.proc_dirty)
         with b.repeat(VM_NUM_SLOTS):

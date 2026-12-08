@@ -43,11 +43,12 @@ SYS_VAR_NAMES = frozenset(
         "vfs_dirs",
         "vfs_files",
         "vfs_bytes",
+        "arg",
     }
 )
 
-CODE_STRIDE_LIMIT = 32768
-VAR_STRIDE_LIMIT = 4096
+CODE_STRIDE_LIMIT = 65536
+VAR_STRIDE_LIMIT = 8192
 
 
 class CompileError(Exception):
@@ -101,7 +102,7 @@ class CompileStats:
 
 def ps_quote(s: str) -> str:
     """Quote a string literal for PenScript vc_tok_line."""
-    out = s.replace('"', '\\"').replace("\n", "\\n")
+    out = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
     return f'"{out}"'
 
 
@@ -566,13 +567,13 @@ class PenPyCompiler:
         if isinstance(node, ast.Name):
             if node.id == "self" and self.cur_func and self.cur_func.owner_class:
                 return self.cur_func.owner_class
-            if node.id in ("env", "cwd", "key", "arg1", "arg2", "arg3", "arg4"):
+            if node.id in ("env", "cwd", "key", "arg", "arg1", "arg2", "arg3", "arg4"):
                 return "str"
             m = self.mangle_var(node.id)
             return self.var_types.get(m)
         if isinstance(node, ast.Attribute):
             chain = _extract_attr_chain(node)
-            if chain in (["sys", "env"], ["sys", "cwd"], ["inp", "key"], ["sys", "arg1"], ["sys", "arg2"], ["sys", "arg3"], ["sys", "arg4"]):
+            if chain in (["sys", "env"], ["sys", "cwd"], ["inp", "key"], ["sys", "arg"], ["sys", "arg1"], ["sys", "arg2"], ["sys", "arg3"], ["sys", "arg4"]):
                 return "str"
             obj_t = self._infer_type(node.value)
             if obj_t and obj_t in self.classes:
@@ -1628,7 +1629,11 @@ class PenPyCompiler:
             return "0"
         if chain == ["sys", "spawn"]:
             p_v = self._emit_expr(node.args[0])
-            self.emit(f"sys_spawn {p_v}")
+            if len(node.args) >= 2:
+                a_v = self._emit_expr(node.args[1])
+                self.emit(f"sys_spawn {p_v} {a_v}")
+            else:
+                self.emit(f"sys_spawn {p_v}")
             return "0"
 
         if chain == ["vfs", "read"]:
@@ -2098,18 +2103,23 @@ def to_oneliner(ps_text: str) -> str:
         s = raw.strip()
         if not s or s.startswith("#"):
             continue
-        # Escape ';' inside quoted string literals if any
         out_chars: list[str] = []
         in_q = False
         i = 0
         while i < len(s):
             ch = s[i]
-            if ch == '"' and (i == 0 or s[i - 1] != "\\"):
-                in_q = not in_q
+            if in_q:
+                if ch == "\\" and i + 1 < len(s):
+                    out_chars.append(ch)
+                    out_chars.append(s[i + 1])
+                    i += 2
+                    continue
+                if ch == '"':
+                    in_q = False
                 out_chars.append(ch)
-            elif ch == ";" and in_q:
-                raise CompileError("semicolon ';' inside string literal cannot be used with --oneliner", 0)
             else:
+                if ch == '"':
+                    in_q = True
                 out_chars.append(ch)
             i += 1
         parts.append("".join(out_chars))

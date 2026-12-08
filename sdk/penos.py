@@ -113,6 +113,7 @@ class _SysAPI:
     focused: int = 1
     env: str = ""
     cwd: str = "/"
+    arg: str = ""
     argc: int = 0
     arg1: str = ""
     arg2: str = ""
@@ -137,8 +138,8 @@ class _SysAPI:
     def export(self, title: str, content: str) -> None:
         """Populate Stage EXPORT_BUF with lines from content and show it for host export."""
 
-    def spawn(self, path: str) -> None:
-        """Queue launch of another .ps GUI app in a free process slot."""
+    def spawn(self, path: str, arg: str = "") -> None:
+        """Queue launch of another .ps GUI app in a free process slot, optionally passing arg."""
 
 
 class _VfsAPI:

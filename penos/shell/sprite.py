@@ -259,22 +259,44 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         )
         with b.repeat_until(imp_i > imp_len):
             b.set_var(imp_ch, letter_of(imp_i, raw_arg))
-            with b.if_(imp_ch.eq('"')):
-                b.set_var(imp_inq, 1 - imp_inq)
-            with b.if_else((imp_inq.eq(0)).and_(imp_ch.eq(";"))) as (is_semi, not_semi):
-                with is_semi:
-                    b.set_var(imp_dec, join(imp_dec, "\n"))
-                    with b.if_((imp_i < imp_len).and_(letter_of(imp_i + 1, raw_arg).eq(" "))):
-                        b.change_var(imp_i, 1)
-                with not_semi:
-                    with b.if_else(
-                        (imp_ch.eq("\\")).and_(imp_i < imp_len).and_(letter_of(imp_i + 1, raw_arg).eq("n"))
-                    ) as (is_esc_nl, norm_ch):
-                        with is_esc_nl:
-                            b.set_var(imp_dec, join(imp_dec, "\n"))
+            with b.if_else(imp_inq.eq(1)) as (in_q, out_q):
+                with in_q:
+                    with b.if_else((imp_ch.eq("\\")).and_(imp_i < imp_len)) as (esc_y, esc_n):
+                        with esc_y:
+                            b.set_var(
+                                imp_dec,
+                                join(imp_dec, join("\\", letter_of(imp_i + 1, raw_arg))),
+                            )
                             b.change_var(imp_i, 1)
-                        with norm_ch:
+                        with esc_n:
+                            with b.if_(imp_ch.eq('"')):
+                                b.set_var(imp_inq, 0)
                             b.set_var(imp_dec, join(imp_dec, imp_ch))
+                with out_q:
+                    with b.if_else(imp_ch.eq('"')) as (q_open, non_q):
+                        with q_open:
+                            b.set_var(imp_inq, 1)
+                            b.set_var(imp_dec, join(imp_dec, imp_ch))
+                        with non_q:
+                            with b.if_else(imp_ch.eq(";")) as (is_semi, not_semi):
+                                with is_semi:
+                                    b.set_var(imp_dec, join(imp_dec, "\n"))
+                                    with b.if_(
+                                        (imp_i < imp_len)
+                                        .and_(join("a", letter_of(imp_i + 1, raw_arg)).eq("a "))
+                                    ):
+                                        b.change_var(imp_i, 1)
+                                with not_semi:
+                                    with b.if_else(
+                                        (imp_ch.eq("\\"))
+                                        .and_(imp_i < imp_len)
+                                        .and_(letter_of(imp_i + 1, raw_arg).eq("n"))
+                                    ) as (is_esc_nl, norm_ch):
+                                        with is_esc_nl:
+                                            b.set_var(imp_dec, join(imp_dec, "\n"))
+                                            b.change_var(imp_i, 1)
+                                        with norm_ch:
+                                            b.set_var(imp_dec, join(imp_dec, imp_ch))
             b.change_var(imp_i, 1)
 
     with b.when_broadcast_received("os:import"):
@@ -335,6 +357,9 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.when_broadcast_received("sh:exec_ext"):
         b.call(sh_procs.execute, state.sh_ext_cmd)
+
+    with b.when_broadcast_received("assoc:resolve"):
+        b.call(sh_procs.assoc_lookup, state.assoc_req_path)
 
     with b.when_broadcast_received("os:export"):
         b.delete_all(state.export_buf)

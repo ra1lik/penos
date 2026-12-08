@@ -94,6 +94,7 @@ SYS_VAR_NAMES: tuple[str, ...] = (
     "vfs_dirs",
     "vfs_files",
     "vfs_bytes",
+    "arg",
 )
 
 
@@ -120,6 +121,7 @@ class VMCodeLists:
     proc_code_len: ListRef
     proc_arr_len: ListRef
     proc_cstk_len: ListRef
+    proc_arg: ListRef
 
 
 @dataclass
@@ -336,7 +338,12 @@ def build_compiler_procs(
                                                     b.set_var(vc_tok, join(vc_tok, '"'))
                                                     b.change_var(vc_j, 1)
                                                 with other_e:
-                                                    b.set_var(vc_tok, join(vc_tok, vc_ch))
+                                                    with b.if_else(vc_nch.eq("\\")) as (is_bs, raw_e):
+                                                        with is_bs:
+                                                            b.set_var(vc_tok, join(vc_tok, "\\"))
+                                                            b.change_var(vc_j, 1)
+                                                        with raw_e:
+                                                            b.set_var(vc_tok, join(vc_tok, vc_ch))
                                 with esc_n:
                                     b.set_var(vc_tok, join(vc_tok, vc_ch))
                 with out_q:
@@ -655,6 +662,11 @@ def build_compiler_procs(
             b.stop_this_script()
         with b.if_((vc_kw.eq("sys_spawn")).and_(vc_ntok >= 2)):
             _compile_arg(2, oa_m, oa_v)
+            with b.if_else(vc_ntok >= 3) as (has_sa, no_sa):
+                with has_sa:
+                    _compile_arg(3, ob_m, ob_v)
+                with no_sa:
+                    b.set_vars([(ob_m, "l"), (ob_v, "")])
             b.call(emit_proc, VM_OP_SYS_SPAWN)
             b.stop_this_script()
 

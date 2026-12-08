@@ -229,8 +229,31 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(state.os_mode.eq("edit")):
             b.set_vars([(state.os_mode, "tty"), (state.os_dirty, DIRTY_FULL)])
         b.delete_all(state.vm_args)
-        b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, ed_path)])
-        b.broadcast_and_wait("vm:cmd")
+        b.set_var(ed_len, str_length(ed_path))
+        with b.if_else(
+            (ed_len >= 3)
+            .and_(letter_of(ed_len - 2, ed_path).eq("."))
+            .and_(letter_of(ed_len - 1, ed_path).eq("p"))
+            .and_(letter_of(ed_len, ed_path).eq("s"))
+        ) as (ed_is_ps, ed_chk_assoc):
+            with ed_is_ps:
+                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, ed_path), (state.vm_req_arg, "")])
+                b.broadcast_and_wait("vm:cmd")
+            with ed_chk_assoc:
+                b.set_var(state.assoc_req_path, ed_path)
+                b.broadcast_and_wait("assoc:resolve")
+                with b.if_else(state.assoc_res_app.ne("")) as (ed_ha, ed_na):
+                    with ed_ha:
+                        b.set_vars(
+                            [
+                                (state.vm_req_op, "run_file"),
+                                (state.vm_req_path, state.assoc_res_app),
+                                (state.vm_req_arg, ed_path),
+                            ]
+                        )
+                    with ed_na:
+                        b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, ed_path), (state.vm_req_arg, "")])
+                b.broadcast_and_wait("vm:cmd")
 
     with b.def_proc("ed_tick", [], warp=True) as (tick_proc, _):
         with b.if_((state.os_mode.ne("edit")).and_(state.os_mode.ne("gui"))):

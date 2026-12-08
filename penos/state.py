@@ -169,6 +169,7 @@ class OSState:
     wm_focus_id: VarRef
     wm_kb_target: VarRef
     wm_ms_target: VarRef
+    wm_ms_busy: VarRef
     wm_req_op: VarRef
     wm_req_arg: VarRef
     vp_app: VarRef
@@ -182,6 +183,7 @@ class OSState:
     ed_title: VarRef
     vm_req_op: VarRef
     vm_req_path: VarRef
+    vm_req_arg: VarRef
     vm_req_pid: VarRef
     vm_in_exec: VarRef
     vm_app_mode: VarRef
@@ -203,6 +205,9 @@ class OSState:
     exp_data: VarRef
     export_buf: ListRef
     vm_spawn_q: ListRef
+    vm_spawn_args: ListRef
+    assoc_req_path: VarRef
+    assoc_res_app: VarRef
 
     # Z-ordered Window Table (1 = bottom, N = top)
     win_id: ListRef
@@ -216,6 +221,11 @@ class OSState:
     win_cy: ListRef
     win_cw: ListRef
     win_ch: ListRef
+    win_max: ListRef
+    win_rx: ListRef
+    win_ry: ListRef
+    win_rw: ListRef
+    win_rh: ListRef
 
     @classmethod
     def create(cls, stage: Stage) -> OSState:
@@ -311,6 +321,7 @@ class OSState:
             wm_focus_id=stage.add_var("wm_focus_id", 0),
             wm_kb_target=stage.add_var("wm_kb_target", "term"),
             wm_ms_target=stage.add_var("wm_ms_target", ""),
+            wm_ms_busy=stage.add_var("wm_ms_busy", 0),
             wm_req_op=stage.add_var("wm_req_op", ""),
             wm_req_arg=stage.add_var("wm_req_arg", ""),
             vp_app=stage.add_var("vp_app", ""),
@@ -322,6 +333,7 @@ class OSState:
             ed_title=stage.add_var("ed_title", "Editor"),
             vm_req_op=stage.add_var("vm_req_op", ""),
             vm_req_path=stage.add_var("vm_req_path", ""),
+            vm_req_arg=stage.add_var("vm_req_arg", ""),
             vm_req_pid=stage.add_var("vm_req_pid", 0),
             vm_in_exec=stage.add_var("vm_in_exec", 0),
             vm_app_mode=stage.add_var("vm_app_mode", 0),
@@ -343,6 +355,9 @@ class OSState:
             exp_data=stage.add_var("exp_data", ""),
             export_buf=stage.add_list("EXPORT_BUF"),
             vm_spawn_q=stage.add_list("VM_SPAWN_Q"),
+            vm_spawn_args=stage.add_list("VM_SPAWN_ARGS"),
+            assoc_req_path=stage.add_var("assoc_req_path", ""),
+            assoc_res_app=stage.add_var("assoc_res_app", ""),
             win_id=stage.add_list("WIN_ID"),
             win_app=stage.add_list("WIN_APP"),
             win_title=stage.add_list("WIN_TITLE"),
@@ -354,6 +369,11 @@ class OSState:
             win_cy=stage.add_list("WIN_CY"),
             win_cw=stage.add_list("WIN_CW"),
             win_ch=stage.add_list("WIN_CH"),
+            win_max=stage.add_list("WIN_MAX"),
+            win_rx=stage.add_list("WIN_RX"),
+            win_ry=stage.add_list("WIN_RY"),
+            win_rw=stage.add_list("WIN_RW"),
+            win_rh=stage.add_list("WIN_RH"),
         )
 
 

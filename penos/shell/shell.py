@@ -11,6 +11,7 @@ from sb3gen import (
     VarRef,
     join,
     letter_of,
+    not_,
     round_,
     str_length,
 )
@@ -51,6 +52,7 @@ class ShellProcs:
     tokenize: ProcHandle
     execute: ProcHandle
     emit_multiline: ProcHandle
+    assoc_lookup: ProcHandle
 
 
 def _emit_vfs_call(
@@ -105,6 +107,18 @@ def build_shell_procs(
     sh_s = sp.add_var("sh_s", "")
     sh_arg = sp.add_var("sh_arg", "")
     sh_col = sp.add_var("sh_col", COL_TERM_TEXT)
+    as_ext = sp.add_var("as_ext", "")
+    as_app = sp.add_var("as_app", "")
+    as_line = sp.add_var("as_line", "")
+    as_lhs = sp.add_var("as_lhs", "")
+    as_rhs = sp.add_var("as_rhs", "")
+    as_out = sp.add_var("as_out", "")
+    as_found = sp.add_var("as_found", 0)
+    as_eq = sp.add_var("as_eq", 0)
+    as_ch = sp.add_var("as_ch", "")
+    as_i = sp.add_var("as_i", 0)
+    as_len = sp.add_var("as_len", 0)
+    as_dot = sp.add_var("as_dot", 0)
 
     with b.def_proc("sh_copy_vm_args", ["start_i"], warp=True) as (copy_vm_args_proc, args):
         (start_i,) = args
@@ -113,6 +127,76 @@ def build_shell_procs(
         with b.repeat_until(sh_i > ex_argc):
             b.add_to_list(state.vm_args, state.cmd_args[sh_i])
             b.change_var(sh_i, 1)
+
+    with b.def_proc("sh_extract_ext", ["path"], warp=True) as (ext_proc, args):
+        (path_arg,) = args
+        b.set_vars([(as_ext, ""), (as_len, str_length(path_arg)), (as_i, str_length(path_arg)), (as_dot, 0)])
+        with b.repeat_until((as_i < 1).or_(as_dot > 0)):
+            b.set_var(as_ch, letter_of(as_i, path_arg))
+            with b.if_else(as_ch.eq("/")) as (is_sl, not_sl):
+                with is_sl:
+                    b.set_var(as_i, 0)
+                with not_sl:
+                    with b.if_(as_ch.eq(".")):
+                        b.set_var(as_dot, as_i)
+            b.change_var(as_i, -1)
+        with b.if_((as_dot > 0).and_(as_dot < as_len)):
+            b.set_var(as_i, as_dot)
+            with b.repeat_until(as_i > as_len):
+                b.set_var(as_ext, join(as_ext, letter_of(as_i, path_arg)))
+                b.change_var(as_i, 1)
+
+    with b.def_proc(
+        "sh_assoc_lookup",
+        ["path"],
+        warp=True,
+        comment="Resolve file extension in /etc/assoc.conf and verify handler exists in VFS.",
+    ) as (assoc_lookup_proc, args):
+        (path_arg,) = args
+        b.set_var(state.assoc_res_app, "")
+        b.call(ext_proc, path_arg)
+        with b.if_(as_ext.eq("")):
+            b.stop_this_script()
+        _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/assoc.conf")
+        with b.if_(state.vfs_res_err.ne(VFS_OK)):
+            b.stop_this_script()
+        b.set_vars(
+            [
+                (sh_s, state.vfs_res_data),
+                (as_len, str_length(sh_s)),
+                (as_i, 1),
+                (as_line, ""),
+                (as_lhs, ""),
+                (as_rhs, ""),
+                (as_eq, 0),
+            ]
+        )
+        with b.repeat_until(as_i > as_len + 1):
+            with b.if_else(as_i <= as_len) as (has_c, at_eof):
+                with has_c:
+                    b.set_var(as_ch, letter_of(as_i, sh_s))
+                with at_eof:
+                    b.set_var(as_ch, "\n")
+            with b.if_else(as_ch.eq("\n")) as (eol_y, eol_n):
+                with eol_y:
+                    with b.if_((as_eq.eq(1)).and_(as_lhs.eq(as_ext)).and_(as_rhs.ne(""))):
+                        _emit_vfs_call(b, state, VFS_OP_RESOLVE, 1, as_rhs)
+                        with b.if_((state.vfs_res_err.eq(VFS_OK)).and_(state.vfs_type[state.vfs_res_id].eq("f"))):
+                            b.set_var(state.assoc_res_app, as_rhs)
+                            b.stop_this_script()
+                    b.set_vars([(as_line, ""), (as_lhs, ""), (as_rhs, ""), (as_eq, 0)])
+                with eol_n:
+                    with b.if_(join("a", as_ch).ne("a\r")):
+                        with b.if_else((as_eq.eq(0)).and_(as_ch.eq("="))) as (hit_eq, body_c):
+                            with hit_eq:
+                                b.set_var(as_eq, 1)
+                            with body_c:
+                                with b.if_else(as_eq.eq(0)) as (in_l, in_r):
+                                    with in_l:
+                                        b.set_var(as_lhs, join(as_lhs, as_ch))
+                                    with in_r:
+                                        b.set_var(as_rhs, join(as_rhs, as_ch))
+            b.change_var(as_i, 1)
 
     with b.def_proc(
         "sh_emit_multiline",
@@ -236,6 +320,7 @@ def build_shell_procs(
         with b.if_(cmd.eq("help")):
             cw.write("Builtins: help clear pwd ls cd mkdir touch rm cat echo", COL_TERM_CYAN)
             cw.write("          uname sysinfo gfxtest pkg startx files edit import export run", COL_TERM_CYAN)
+            cw.write("          assoc open", COL_TERM_CYAN)
             cw.write("Tips: Shift+Enter to paste, '>' or '>>' to redirect,", COL_TERM_MUTED)
             cw.write("      Up/Down history, Shift+Up/Down scroll, 'pkg list'.", COL_TERM_MUTED)
             b.stop_this_script()
@@ -488,13 +573,148 @@ def build_shell_procs(
             b.broadcast_and_wait("os:export")
             b.stop_this_script()
 
+        # assoc [.ext [/bin/app.ps]]
+        with b.if_(cmd.eq("assoc")):
+            with b.if_(ex_argc.eq(1)):
+                _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/assoc.conf")
+                with b.if_else((state.vfs_res_err.eq(VFS_OK)).and_(state.vfs_res_data.ne(""))) as (has_a, no_a):
+                    with has_a:
+                        b.call(emit_ml_proc, state.vfs_res_data, COL_TERM_TEXT)
+                    with no_a:
+                        cw.write("(no associations)", COL_TERM_MUTED)
+                b.stop_this_script()
+
+            b.set_var(as_ext, state.cmd_args[2])
+            with b.if_(letter_of(1, as_ext).ne(".")):
+                b.set_var(as_ext, join(".", as_ext))
+
+            with b.if_(ex_argc.eq(2)):
+                b.call(assoc_lookup_proc, join("file", as_ext))
+                with b.if_else(state.assoc_res_app.ne("")) as (f_ok, f_no):
+                    with f_ok:
+                        cw.write(join(as_ext, join("=", state.assoc_res_app)), COL_TERM_TEXT)
+                    with f_no:
+                        cw.write(join("assoc: no handler for ", as_ext), COL_TERM_MUTED)
+                b.stop_this_script()
+
+            b.set_var(as_app, state.cmd_args[3])
+            _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/assoc.conf")
+            b.set_var(sh_s, "")
+            with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                b.set_var(sh_s, state.vfs_res_data)
+            b.set_vars([(as_len, str_length(sh_s)), (as_i, 1), (as_line, ""), (as_lhs, ""), (as_eq, 0), (as_out, ""), (as_found, 0)])
+            with b.repeat_until(as_i > as_len + 1):
+                with b.if_else(as_i <= as_len) as (has_c, at_eof):
+                    with has_c:
+                        b.set_var(as_ch, letter_of(as_i, sh_s))
+                    with at_eof:
+                        b.set_var(as_ch, "\n")
+                with b.if_else(as_ch.eq("\n")) as (eol_y, eol_n):
+                    with eol_y:
+                        with b.if_(as_line.ne("")):
+                            with b.if_else((as_eq.eq(1)).and_(as_lhs.eq(as_ext))) as (rep_y, rep_n):
+                                with rep_y:
+                                    b.set_var(as_line, join(as_ext, join("=", as_app)))
+                                    b.set_var(as_found, 1)
+                            with b.if_else(as_out.eq("")) as (o_f, o_n):
+                                with o_f:
+                                    b.set_var(as_out, as_line)
+                                with o_n:
+                                    b.set_var(as_out, join(as_out, join("\n", as_line)))
+                        b.set_vars([(as_line, ""), (as_lhs, ""), (as_eq, 0)])
+                    with eol_n:
+                        with b.if_(join("a", as_ch).ne("a\r")):
+                            b.set_var(as_line, join(as_line, as_ch))
+                            with b.if_else((as_eq.eq(0)).and_(as_ch.eq("="))) as (hit_eq, body_c):
+                                with hit_eq:
+                                    b.set_var(as_eq, 1)
+                                with body_c:
+                                    with b.if_(as_eq.eq(0)):
+                                        b.set_var(as_lhs, join(as_lhs, as_ch))
+                b.change_var(as_i, 1)
+            with b.if_(as_found.eq(0)):
+                b.set_var(as_line, join(as_ext, join("=", as_app)))
+                with b.if_else(as_out.eq("")) as (o_f2, o_n2):
+                    with o_f2:
+                        b.set_var(as_out, as_line)
+                    with o_n2:
+                        b.set_var(as_out, join(as_out, join("\n", as_line)))
+            _emit_vfs_call(b, state, VFS_OP_WRITE, 1, "/etc/assoc.conf", as_out, 0, "sys")
+            cw.write(join("assoc: ", join(as_ext, join("=", as_app))), COL_TERM_GREEN)
+            b.stop_this_script()
+
+        # open <path>
+        with b.if_(cmd.eq("open")):
+            with b.if_(ex_argc < 2):
+                cw.write("Usage: open <path>", COL_TERM_CYAN)
+                b.stop_this_script()
+            b.set_var(sh_arg, state.cmd_args[2])
+            b.set_var(sh_n, str_length(sh_arg))
+            with b.if_(
+                (sh_n >= 3)
+                .and_(letter_of(sh_n - 2, sh_arg).eq("."))
+                .and_(letter_of(sh_n - 1, sh_arg).eq("p"))
+                .and_(letter_of(sh_n, sh_arg).eq("s"))
+            ):
+                b.call(copy_vm_args_proc, 3)
+                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, sh_arg), (state.vm_req_arg, "")])
+                b.broadcast_and_wait("vm:cmd")
+                b.stop_this_script()
+            b.call(assoc_lookup_proc, sh_arg)
+            with b.if_(state.assoc_res_app.ne("")):
+                _emit_vfs_call(b, state, VFS_OP_RESOLVE, state.sh_cwd_id, sh_arg)
+                with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_r, no_r):
+                    with ok_r:
+                        _emit_vfs_call(b, state, VFS_OP_GET_PATH, state.vfs_res_id)
+                        b.set_var(sh_s, state.vfs_res_data)
+                    with no_r:
+                        b.set_var(sh_s, sh_arg)
+                b.delete_all(state.vm_args)
+                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.assoc_res_app), (state.vm_req_arg, sh_s)])
+                b.broadcast_and_wait("vm:cmd")
+                b.stop_this_script()
+            b.set_var(state.ed_req_path, sh_arg)
+            b.broadcast_and_wait("ed:open")
+            with b.if_else(state.os_mode.eq("gui")) as (ed_gui, ed_tty):
+                with ed_gui:
+                    b.set_vars([(state.wm_req_op, "open"), (state.wm_req_arg, "edit")])
+                    b.broadcast_and_wait("wm:cmd")
+                with ed_tty:
+                    b.set_vars([(state.os_mode, "edit"), (state.os_dirty, DIRTY_FULL)])
+            b.stop_this_script()
+
         # run <path> [args...]
         with b.if_(cmd.eq("run")):
             with b.if_(ex_argc < 2):
-                cw.write("Usage: run <script.ps> [args...]", COL_TERM_CYAN)
+                cw.write("Usage: run <script.ps|file> [args...]", COL_TERM_CYAN)
                 b.stop_this_script()
+            b.set_var(sh_arg, state.cmd_args[2])
+            b.set_var(sh_n, str_length(sh_arg))
+            with b.if_(
+                (ex_argc.eq(2)).and_(
+                    not_(
+                        (sh_n >= 3)
+                        .and_(letter_of(sh_n - 2, sh_arg).eq("."))
+                        .and_(letter_of(sh_n - 1, sh_arg).eq("p"))
+                        .and_(letter_of(sh_n, sh_arg).eq("s"))
+                    )
+                )
+            ):
+                b.call(assoc_lookup_proc, sh_arg)
+                with b.if_(state.assoc_res_app.ne("")):
+                    _emit_vfs_call(b, state, VFS_OP_RESOLVE, state.sh_cwd_id, sh_arg)
+                    with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_r2, no_r2):
+                        with ok_r2:
+                            _emit_vfs_call(b, state, VFS_OP_GET_PATH, state.vfs_res_id)
+                            b.set_var(sh_s, state.vfs_res_data)
+                        with no_r2:
+                            b.set_var(sh_s, sh_arg)
+                    b.delete_all(state.vm_args)
+                    b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.assoc_res_app), (state.vm_req_arg, sh_s)])
+                    b.broadcast_and_wait("vm:cmd")
+                    b.stop_this_script()
             b.call(copy_vm_args_proc, 3)
-            b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.cmd_args[2])])
+            b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, sh_arg), (state.vm_req_arg, "")])
             b.broadcast_and_wait("vm:cmd")
             b.stop_this_script()
 
@@ -527,7 +747,7 @@ def build_shell_procs(
             b.broadcast_and_wait("pkg:run")
             with b.if_(state.pkg_res_found.eq(0)):
                 b.call(copy_vm_args_proc, 2)
-                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, join("/bin/", cmd))])
+                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, join("/bin/", cmd)), (state.vm_req_arg, "")])
                 b.broadcast_and_wait("vm:cmd")
             b.stop_this_script()
 
@@ -539,12 +759,13 @@ def build_shell_procs(
                 [
                     (state.vm_req_op, "run_file"),
                     (state.vm_req_path, join("/bin/", join(cmd, ".ps"))),
+                    (state.vm_req_arg, ""),
                 ]
             )
             b.broadcast_and_wait("vm:cmd")
             b.stop_this_script()
 
-        # Direct .ps script path execution (e.g. bounce.ps or ./app.ps)
+        # Direct .ps script or associated file execution (e.g. bounce.ps or drawing.vec)
         _emit_vfs_call(b, state, VFS_OP_RESOLVE, state.sh_cwd_id, cmd)
         with b.if_((state.vfs_res_err.eq(VFS_OK)).and_(state.vfs_type[state.vfs_res_id].eq("f"))):
             b.set_var(sh_n, str_length(cmd))
@@ -555,7 +776,14 @@ def build_shell_procs(
                 .and_(letter_of(sh_n, cmd).eq("s"))
             ):
                 b.call(copy_vm_args_proc, 2)
-                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, cmd)])
+                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, cmd), (state.vm_req_arg, "")])
+                b.broadcast_and_wait("vm:cmd")
+                b.stop_this_script()
+            b.call(assoc_lookup_proc, cmd)
+            with b.if_(state.assoc_res_app.ne("")):
+                _emit_vfs_call(b, state, VFS_OP_GET_PATH, state.vfs_res_id)
+                b.delete_all(state.vm_args)
+                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.assoc_res_app), (state.vm_req_arg, state.vfs_res_data)])
                 b.broadcast_and_wait("vm:cmd")
                 b.stop_this_script()
 
@@ -622,4 +850,5 @@ def build_shell_procs(
         tokenize=tok_proc,
         execute=exec_proc,
         emit_multiline=emit_ml_proc,
+        assoc_lookup=assoc_lookup_proc,
     )

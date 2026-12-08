@@ -101,6 +101,7 @@ class VMProcs:
     bind_proc: ProcHandle
     run_from: ProcHandle
     sync_sys: ProcHandle
+    set_args: ProcHandle
     cur_pid: VarRef
     cur_slot: VarRef
 
@@ -173,6 +174,38 @@ def build_vm_procs(
             b.replace_item(vm.arr, cur_arr_base + cur_arr_len, val_arg)
             b.replace_item(vm.proc_arr_len, cur_slot, cur_arr_len)
 
+    with b.def_proc("vm_set_args", ["arg_str"], warp=True) as (set_args_proc, args):
+        (arg_str,) = args
+        b.replace_item(vm.proc_arg, cur_slot, arg_str)
+        b.replace_item(vm.vval, cur_var_base + 27, arg_str)
+        b.set_var(vm_k, state.vm_args.length())
+        with b.if_else(vm_k > 0) as (has_vma, no_vma):
+            with has_vma:
+                b.replace_item(vm.vval, cur_var_base + 17, vm_k)
+                for slot_i in range(1, 5):
+                    with b.if_else(vm_k >= slot_i) as (has_arg, no_arg):
+                        with has_arg:
+                            b.replace_item(vm.vval, cur_var_base + 17 + slot_i, state.vm_args[slot_i])
+                        with no_arg:
+                            b.replace_item(vm.vval, cur_var_base + 17 + slot_i, "")
+                with b.if_(arg_str.eq("")):
+                    b.replace_item(vm.proc_arg, cur_slot, state.vm_args[1])
+                    b.replace_item(vm.vval, cur_var_base + 27, state.vm_args[1])
+            with no_vma:
+                with b.if_else(arg_str.ne("")) as (has_sa, no_sa):
+                    with has_sa:
+                        b.replace_item(vm.vval, cur_var_base + 17, 1)
+                        b.replace_item(vm.vval, cur_var_base + 18, arg_str)
+                        b.replace_item(vm.vval, cur_var_base + 19, "")
+                        b.replace_item(vm.vval, cur_var_base + 20, "")
+                        b.replace_item(vm.vval, cur_var_base + 21, "")
+                    with no_sa:
+                        b.replace_item(vm.vval, cur_var_base + 17, 0)
+                        b.replace_item(vm.vval, cur_var_base + 18, "")
+                        b.replace_item(vm.vval, cur_var_base + 19, "")
+                        b.replace_item(vm.vval, cur_var_base + 20, "")
+                        b.replace_item(vm.vval, cur_var_base + 21, "")
+
     with b.def_proc("vm_sync_sys", ["vx", "vy", "vw", "vh", "vfoc", "vkey"], warp=True) as (
         sync_proc,
         args,
@@ -186,14 +219,23 @@ def build_vm_procs(
         b.replace_item(vm.vval, cur_var_base + 6, vfoc)
         b.replace_item(vm.vval, cur_var_base + 7, state.wm_env)
         b.replace_item(vm.vval, cur_var_base + 8, state.sh_cwd_path)
-        b.replace_item(vm.vval, cur_var_base + 9, state.ms_x - vx)
-        b.replace_item(vm.vval, cur_var_base + 10, state.ms_y - vy)
-        b.replace_item(vm.vval, cur_var_base + 11, state.ms_down)
-
+        b.set_vars([(va, state.ms_x - vx), (vb, state.ms_y - vy)])
+        b.replace_item(vm.vval, cur_var_base + 9, va)
+        b.replace_item(vm.vval, cur_var_base + 10, vb)
+        b.replace_item(vm.vval, cur_var_base + 11, 0)
         b.replace_item(vm.vval, cur_var_base + 12, 0)
         b.replace_item(vm.vval, cur_var_base + 13, 0)
         b.replace_item(vm.vval, cur_var_base + 14, 0)
-        with b.if_(state.wm_ms_target.eq(cur_app_name)):
+        with b.if_(
+            (state.wm_ms_busy.eq(0))
+            .and_(state.wm_ms_target.eq(cur_app_name))
+            .and_(va >= 0)
+            .and_(va < vw)
+            .and_(vb >= 0)
+            .and_(vb < vh)
+        ):
+            with b.if_(state.ms_down.eq(1)):
+                b.replace_item(vm.vval, cur_var_base + 11, 1)
             with b.if_(state.ms_pressed.eq(1)):
                 with b.if_else(state.kb_shift.eq(1)) as (sh_c, norm_c):
                     with sh_c:
@@ -205,15 +247,7 @@ def build_vm_procs(
 
         b.replace_item(vm.vval, cur_var_base + 15, vkey)
         b.replace_item(vm.vval, cur_var_base + 16, state.kb_shift)
-
-        b.set_var(vm_k, state.vm_args.length())
-        b.replace_item(vm.vval, cur_var_base + 17, vm_k)
-        for slot_i in range(1, 5):
-            with b.if_else(vm_k >= slot_i) as (has_arg, no_arg):
-                with has_arg:
-                    b.replace_item(vm.vval, cur_var_base + 17 + slot_i, state.vm_args[slot_i])
-                with no_arg:
-                    b.replace_item(vm.vval, cur_var_base + 17 + slot_i, "")
+        b.replace_item(vm.vval, cur_var_base + 27, vm.proc_arg[cur_slot])
 
     with b.def_proc("vm_eval", ["raw", "mch"], warp=True) as (eval_proc, args):
         raw, mch = args
@@ -889,9 +923,12 @@ def build_vm_procs(
 
         with b.if_(vm_op_cur.eq(VM_OP_SYS_SPAWN)):
             b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
             with b.if_else(state.os_mode.eq("gui")) as (sp_ok, sp_no):
                 with sp_ok:
-                    b.add_to_list(state.vm_spawn_q, vm_ev)
+                    b.add_to_list(state.vm_spawn_q, va)
+                    b.add_to_list(state.vm_spawn_args, vm_ev)
                     b.replace_item(vm.vval, cur_var_base + 23, 0)
                 with sp_no:
                     b.replace_item(vm.vval, cur_var_base + 23, 1)
@@ -1028,6 +1065,7 @@ def build_vm_procs(
         bind_proc=bind_proc,
         run_from=run_proc,
         sync_sys=sync_proc,
+        set_args=set_args_proc,
         cur_pid=cur_pid,
         cur_slot=cur_slot,
     )
