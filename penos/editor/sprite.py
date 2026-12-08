@@ -39,6 +39,19 @@ from ..config import (
     KB_SCROLL_DOWN,
     KB_SCROLL_UP,
     KB_UP,
+    M3_ON_PRIMARY_CONT,
+    M3_ON_SURFACE,
+    M3_OUTLINE,
+    M3_PRIMARY,
+    M3_PRIMARY_CONT,
+    M3_SECONDARY,
+    M3_SECONDARY_CONT,
+    M3_SURF_DEFAULT,
+    M3_SURF_HIGH,
+    M3_SURF_HIGHEST,
+    M3_SURF_LOW,
+    M3_TERTIARY,
+    M3_TERTIARY_CONT,
     SCREEN_H,
     SCREEN_W,
     VFS_OK,
@@ -89,6 +102,9 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
     ed_cx = sp.add_var("ed_cx", 0)
     ed_max_c = sp.add_var("ed_max_c", 40)
     ed_disp = sp.add_var("ed_disp", "")
+    ed_max_scr = sp.add_var("ed_max_scr", 0)
+    ed_sb_th = sp.add_var("ed_sb_th", 14)
+    ed_sb_ty = sp.add_var("ed_sb_ty", 0)
 
     with b.def_proc("ed_mark_dirty", [], warp=True) as (dirty_proc, _):
         b.set_vars([(state.app_dirty_edit, DIRTY_FULL), (state.os_dirty, DIRTY_FULL)])
@@ -284,19 +300,19 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
         ):
             with b.if_else(state.ms_y < ed_vy + ED_BAR_H) as (in_tb, in_body):
                 with in_tb:
-                    with b.if_((state.ms_x >= ed_vx + 4).and_(state.ms_x < ed_vx + 42)):
+                    with b.if_((state.ms_x >= ed_vx + 6).and_(state.ms_x < ed_vx + 44)):
                         b.call(save_proc)
                         b.stop_this_script()
-                    with b.if_((state.ms_x >= ed_vx + 46).and_(state.ms_x < ed_vx + 78)):
+                    with b.if_((state.ms_x >= ed_vx + 48).and_(state.ms_x < ed_vx + 80)):
                         b.call(add_line_proc)
                         b.stop_this_script()
-                    with b.if_((state.ms_x >= ed_vx + 82).and_(state.ms_x < ed_vx + 114)):
+                    with b.if_((state.ms_x >= ed_vx + 84).and_(state.ms_x < ed_vx + 116)):
                         b.call(del_line_proc)
                         b.stop_this_script()
-                    with b.if_((state.ms_x >= ed_vx + 118).and_(state.ms_x < ed_vx + 150)):
+                    with b.if_((state.ms_x >= ed_vx + 120).and_(state.ms_x < ed_vx + 152)):
                         b.call(run_proc)
                         b.stop_this_script()
-                    with b.if_((state.ms_x >= ed_vx + 154).and_(state.ms_x < ed_vx + 190)):
+                    with b.if_((state.ms_x >= ed_vx + 156).and_(state.ms_x < ed_vx + 192)):
                         b.call(quit_proc)
                         b.stop_this_script()
                 with in_body:
@@ -310,6 +326,21 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_var(ed_len, str_length(ed_lines[ed_cur_line]))
                         b.clamp_var(ed_cur_col, 0, ed_len)
                         b.call(dirty_proc)
+
+        # Mouse wheel scroll
+        with b.if_(
+            (state.ms_wheel.ne(0))
+            .and_((state.os_mode.eq("edit")).or_(state.wm_wheel_target.eq("edit")))
+        ):
+            b.set_var(ed_vis, floor((ed_vh - ED_BAR_H - 6) / ED_LINE_H))
+            with b.if_(ed_vis < 1):
+                b.set_var(ed_vis, 1)
+            b.set_var(ed_max_scr, ed_lines.length() - ed_vis)
+            with b.if_(ed_max_scr < 0):
+                b.set_var(ed_max_scr, 0)
+            b.change_var(ed_scroll, 0 - state.ms_wheel * 3)
+            b.clamp_var(ed_scroll, 0, ed_max_scr)
+            b.call(dirty_proc)
 
         # Keyboard events
         with b.if_((state.os_mode.eq("gui")).and_(state.wm_kb_target.ne("edit"))):
@@ -422,21 +453,21 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                     ]
                 )
 
-        dl.fill_rect(ed_vx, ed_vy, ed_vw, ed_vh, COL_ED_BG)
-        dl.fill_rect(ed_vx, ed_vy, ed_vw, ED_BAR_H, COL_WM_BAR)
+        dl.fill_rect(ed_vx, ed_vy, ed_vw, ed_vh, M3_SURF_LOW)
+        dl.fill_rect(ed_vx, ed_vy, ed_vw, ED_BAR_H, M3_SURF_HIGH)
         dl.line(ed_vx, ed_vy + ED_BAR_H, ed_vx + ed_vw, ed_vy + ED_BAR_H, 1, COL_WM_BORDER)
 
-        # Toolbar buttons
-        dl.fill_rect(ed_vx + 4, ed_vy + 3, 38, 16, COL_WM_BTN)
-        dl.text("Save", ed_vx + 10, ed_vy + 6, 10, COL_TERM_GREEN, 1)
-        dl.fill_rect(ed_vx + 46, ed_vy + 3, 32, 16, COL_WM_BTN)
-        dl.text("+Ln", ed_vx + 51, ed_vy + 6, 10, COL_TERM_TEXT, 1)
-        dl.fill_rect(ed_vx + 82, ed_vy + 3, 32, 16, COL_WM_BTN)
-        dl.text("-Ln", ed_vx + 87, ed_vy + 6, 10, COL_TERM_TEXT, 1)
-        dl.fill_rect(ed_vx + 118, ed_vy + 3, 32, 16, COL_WM_BTN)
-        dl.text("Run", ed_vx + 123, ed_vy + 6, 10, COL_TERM_ACCENT, 1)
-        dl.fill_rect(ed_vx + 154, ed_vy + 3, 36, 16, COL_WM_BTN)
-        dl.text("Quit", ed_vx + 159, ed_vy + 6, 10, COL_TERM_AMBER, 1)
+        # Toolbar pill buttons
+        dl.fill_rrect(ed_vx + 6, ed_vy + 4, 38, 16, 8, M3_SECONDARY_CONT)
+        dl.text("Save", ed_vx + 12, ed_vy + 7, 10, M3_SECONDARY, 1)
+        dl.fill_rrect(ed_vx + 48, ed_vy + 4, 32, 16, 8, M3_SURF_HIGHEST)
+        dl.text("+Ln", ed_vx + 53, ed_vy + 7, 10, M3_ON_SURFACE, 1)
+        dl.fill_rrect(ed_vx + 84, ed_vy + 4, 32, 16, 8, M3_SURF_HIGHEST)
+        dl.text("-Ln", ed_vx + 89, ed_vy + 7, 10, M3_ON_SURFACE, 1)
+        dl.fill_rrect(ed_vx + 120, ed_vy + 4, 32, 16, 8, M3_PRIMARY_CONT)
+        dl.text("Run", ed_vx + 125, ed_vy + 7, 10, M3_ON_PRIMARY_CONT, 1)
+        dl.fill_rrect(ed_vx + 156, ed_vy + 4, 36, 16, 8, M3_TERTIARY_CONT)
+        dl.text("Quit", ed_vx + 161, ed_vy + 7, 10, M3_TERTIARY, 1)
 
         b.set_var(ed_cw, (state.font_mono_adv * ED_FONT_SIZE) / state.font_unit_h)
         b.set_var(ed_max_c, floor((ed_vw - 252) / 6))
@@ -489,7 +520,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
             with b.if_(ed_idx <= ed_lines.length()):
                 b.set_var(ed_ry, ed_vy + ED_BAR_H + 3 + ed_row * ED_LINE_H)
                 with b.if_(ed_idx.eq(ed_cur_line)):
-                    dl.fill_rect(ed_vx, ed_ry, ed_vw, ED_LINE_H, COL_ED_CUR_LINE)
+                    dl.fill_rrect(ed_vx + 4, ed_ry, ed_vw - 12, ED_LINE_H, 4, M3_SURF_HIGH)
                 dl.text(ed_idx, ed_vx + 6, ed_ry + 2, 10, COL_ED_GUTTER, 1)
 
                 # Clip text horizontally to ed_max_c chars
@@ -504,12 +535,33 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                         with b.repeat(ed_max_c):
                             b.set_var(ed_disp, join(ed_disp, letter_of(ed_i, ed_txt)))
                             b.change_var(ed_i, 1)
-                dl.text(ed_disp, ed_vx + 34, ed_ry + 2, ED_FONT_SIZE, COL_TERM_TEXT, 1)
+                dl.text(ed_disp, ed_vx + 34, ed_ry + 2, ED_FONT_SIZE, M3_ON_SURFACE, 1)
 
                 with b.if_(ed_idx.eq(ed_cur_line)):
                     b.set_var(ed_cx, ed_vx + 34 + ed_cur_col * ed_cw)
-                    dl.fill_rect(ed_cx, ed_ry + 1, 2, ED_LINE_H - 2, COL_TERM_ACCENT)
+                    dl.fill_rect(ed_cx, ed_ry + 1, 2, ED_LINE_H - 2, M3_PRIMARY)
             b.change_var(ed_row, 1)
+
+        with b.if_(ed_lines.length() > ed_vis):
+            b.set_var(ed_max_scr, ed_lines.length() - ed_vis)
+            dl.fill_rrect(
+                ed_vx + ed_vw - 6,
+                ed_vy + ED_BAR_H + 4,
+                4,
+                ed_vh - ED_BAR_H - 8,
+                2,
+                M3_SURF_DEFAULT,
+            )
+            b.set_var(ed_sb_th, floor((ed_vis / ed_lines.length()) * (ed_vh - ED_BAR_H - 8)))
+            b.clamp_var(ed_sb_th, 14, ed_vh - ED_BAR_H - 8)
+            b.set_var(
+                ed_sb_ty,
+                ed_vy
+                + ED_BAR_H
+                + 4
+                + floor((ed_scroll / ed_max_scr) * (ed_vh - ED_BAR_H - 8 - ed_sb_th)),
+            )
+            dl.fill_rrect(ed_vx + ed_vw - 6, ed_sb_ty, 4, ed_sb_th, 2, M3_OUTLINE)
 
         with b.if_(state.os_mode.eq("edit")):
             b.set_var(state.os_dirty, 0)

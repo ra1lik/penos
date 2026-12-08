@@ -22,6 +22,10 @@ from ..config import (
     COL_TERM_MUTED,
     COL_TERM_TEXT,
     DIRTY_FULL,
+    M3_OUTLINE,
+    M3_SECONDARY,
+    M3_SECONDARY_CONT,
+    M3_SURF_DEFAULT,
     OS_NAME,
     OS_VERSION,
     SCREEN_H,
@@ -66,6 +70,20 @@ def build_tty_procs(
     pv_disp = sp.add_var("pv_disp", "")
     pv_cur_x = sp.add_var("pv_cur_x", 0)
     pv_k = sp.add_var("pv_k", 0)
+    sb_th = sp.add_var("tty_sb_th", 14)
+    sb_ty = sp.add_var("tty_sb_ty", 0)
+
+    with b.def_proc("tty_draw_scrollbar", ["sb_y", "sb_h"], warp=True) as (sb_proc, args):
+        sb_y, sb_h = args
+        with b.if_((tty_n > tty_out_rows).and_(tty_max_scr > 0).and_(sb_h > 16)):
+            dl.fill_rrect(state.vp_x + state.vp_w - 6, sb_y, 4, sb_h, 2, M3_SURF_DEFAULT)
+            b.set_var(sb_th, floor((tty_out_rows / tty_n) * sb_h))
+            b.clamp_var(sb_th, 14, sb_h)
+            b.set_var(
+                sb_ty,
+                sb_y + floor(((tty_max_scr - state.tty_scroll) / tty_max_scr) * (sb_h - sb_th)),
+            )
+            dl.fill_rrect(state.vp_x + state.vp_w - 6, sb_ty, 4, sb_th, 2, M3_OUTLINE)
 
     with b.def_proc(
         "tty_build_prompt_view",
@@ -115,7 +133,7 @@ def build_tty_procs(
 
         # Compute grid dynamically from viewport & Stage font metrics
         b.set_var(tty_char_w, (state.font_mono_adv * TTY_FONT_SIZE) / state.font_unit_h)
-        b.set_var(state.tty_cols, floor((state.vp_w - 2 * TTY_PAD_X) / tty_char_w))
+        b.set_var(state.tty_cols, floor((state.vp_w - 2 * TTY_PAD_X - 6) / tty_char_w))
         with b.if_(state.tty_cols < 8):
             b.set_var(state.tty_cols, 8)
         b.set_var(state.tty_rows, floor((state.vp_h - tty_hdr_h - 2 * TTY_PAD_Y) / TTY_LINE_H))
@@ -171,6 +189,7 @@ def build_tty_procs(
                             dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
                     with foc_n:
                         dl.stroke_rect(pv_cur_x, tty_in_y + 1, 6, 12, 1, COL_TERM_MUTED)
+                b.call(sb_proc, state.vp_y + 4, state.vp_h - 8)
                 b.set_vars([(tty_dirty_input, 0), (tty_dirty_cursor, 0)])
                 b.stop_this_script()
 
@@ -210,14 +229,15 @@ def build_tty_procs(
                 1,
                 COL_TERM_BORDER,
             )
-            dl.text(f"{OS_NAME} {OS_VERSION} tty1", state.vp_x + 8, state.vp_y + 4, 10, COL_TERM_ACCENT, 1)
-            dl.text(state.sh_cwd_path, state.vp_x + 124, state.vp_y + 4, 10, COL_TERM_MUTED, 1)
+            dl.text(f"{OS_NAME} {OS_VERSION} tty1", state.vp_x + 10, state.vp_y + 6, 10, COL_TERM_ACCENT, 1)
+            dl.text(state.sh_cwd_path, state.vp_x + 130, state.vp_y + 6, 10, COL_TERM_MUTED, 1)
+            dl.fill_rrect(state.vp_x + state.vp_w - 72, state.vp_y + 3, 66, 16, 8, M3_SECONDARY_CONT)
             dl.text(
-                join("FPS:", state.os_fps),
+                join("FPS ", state.os_fps),
                 state.vp_x + state.vp_w - 64,
-                state.vp_y + 4,
+                state.vp_y + 6,
                 10,
-                COL_TERM_GREEN,
+                M3_SECONDARY,
                 1,
             )
 
@@ -240,6 +260,7 @@ def build_tty_procs(
             dl.text(pv_disp, state.vp_x + TTY_PAD_X, tty_in_y, TTY_FONT_SIZE, COL_TERM_TEXT, 1)
             with b.if_(cursor_on.eq(1)):
                 dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
+            b.call(sb_proc, state.vp_y + TTY_HDR_H + 4, state.vp_h - TTY_HDR_H - 8)
 
             b.set_vars(
                 [
@@ -254,19 +275,20 @@ def build_tty_procs(
 
         # Partial redraw path (zero full-screen clear!)
         with b.if_(state.os_fps_changed.eq(1)):
-            dl.fill_rect(
+            dl.fill_rrect(
                 state.vp_x + state.vp_w - 72,
-                state.vp_y + 1,
-                70,
-                TTY_HDR_H - 2,
-                COL_TERM_HDR,
+                state.vp_y + 3,
+                66,
+                16,
+                8,
+                M3_SECONDARY_CONT,
             )
             dl.text(
-                join("FPS:", state.os_fps),
+                join("FPS ", state.os_fps),
                 state.vp_x + state.vp_w - 64,
-                state.vp_y + 4,
+                state.vp_y + 6,
                 10,
-                COL_TERM_GREEN,
+                M3_SECONDARY,
                 1,
             )
             b.set_var(state.os_fps_changed, 0)

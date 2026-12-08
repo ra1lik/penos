@@ -13,6 +13,7 @@ from ..config import (
     DL_DAMAGE_REPLAY,
     DL_FILL_CIRCLE,
     DL_FILL_RECT,
+    DL_FILL_RRECT,
     DL_FILL_TRI,
     DL_LINE,
     DL_SC_MARK_FPS,
@@ -21,6 +22,7 @@ from ..config import (
     DL_SC_STOP,
     DL_STROKE_CIRCLE,
     DL_STROKE_RECT,
+    DL_STROKE_RRECT,
     DL_TEXT,
     SCREEN_H,
     SCREEN_W,
@@ -76,6 +78,8 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
             .or_(fl_op.eq(DL_FILL_CIRCLE))
             .or_(fl_op.eq(DL_STROKE_CIRCLE))
             .or_(fl_op.eq(DL_FILL_TRI))
+            .or_(fl_op.eq(DL_FILL_RRECT))
+            .or_(fl_op.eq(DL_STROKE_RRECT))
             .or_(fl_op.eq(DL_CLIP_PUSH))
             .or_(fl_op.eq(DL_CLIP_POP))
         ):
@@ -168,6 +172,31 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(sc_op.eq(DL_FILL_TRI)):
             b.call(
                 prim.fill_tri,
+                sc_x_l[sidx],
+                sc_y_l[sidx],
+                sc_w_l[sidx],
+                sc_h_l[sidx],
+                sc_p1_l[sidx],
+                sc_p2_l[sidx],
+                sc_str_l[sidx],
+            )
+            b.stop_this_script()
+
+        with b.if_(sc_op.eq(DL_FILL_RRECT)):
+            b.call(
+                prim.fill_rrect,
+                sc_x_l[sidx],
+                sc_y_l[sidx],
+                sc_w_l[sidx],
+                sc_h_l[sidx],
+                sc_p1_l[sidx],
+                sc_p2_l[sidx],
+            )
+            b.stop_this_script()
+
+        with b.if_(sc_op.eq(DL_STROKE_RRECT)):
+            b.call(
+                prim.stroke_rrect,
                 sc_x_l[sidx],
                 sc_y_l[sidx],
                 sc_w_l[sidx],
@@ -274,6 +303,31 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(fl_op.eq(DL_FILL_TRI)):
             b.call(
                 prim.fill_tri,
+                state.dl_x[idx],
+                state.dl_y[idx],
+                state.dl_w[idx],
+                state.dl_h[idx],
+                state.dl_p1[idx],
+                state.dl_p2[idx],
+                state.dl_str[idx],
+            )
+            b.stop_this_script()
+
+        with b.if_(fl_op.eq(DL_FILL_RRECT)):
+            b.call(
+                prim.fill_rrect,
+                state.dl_x[idx],
+                state.dl_y[idx],
+                state.dl_w[idx],
+                state.dl_h[idx],
+                state.dl_p1[idx],
+                state.dl_p2[idx],
+            )
+            b.stop_this_script()
+
+        with b.if_(fl_op.eq(DL_STROKE_RRECT)):
+            b.call(
+                prim.stroke_rrect,
                 state.dl_x[idx],
                 state.dl_y[idx],
                 state.dl_w[idx],

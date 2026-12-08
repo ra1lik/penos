@@ -94,6 +94,7 @@ class _InpAPI:
     mshift: int = 0
     key: str = ""
     shift: int = 0
+    mwheel: int = 0
 
     def kdown(self, key_name: str) -> int:
         """Return 1 if key is currently held down (focus-gated in GUI), else 0.

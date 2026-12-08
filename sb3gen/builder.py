@@ -594,6 +594,27 @@ class BlockBuilder:
                 self.target.blocks[hat_id]["next"] = chain.head_id
 
     @contextmanager
+    def when_key_pressed(
+        self, key_option: str, comment: str | None = None, comment_width: int = 340
+    ) -> Iterator[None]:
+        hat_id = self._add_block(
+            "event_whenkeypressed",
+            fields={"KEY_OPTION": [key_option, None]},
+            top_level=True,
+        )
+        self._register_top_script(hat_id)
+        if comment is not None:
+            self.comment_block(hat_id, comment, width=comment_width)
+        chain = _Chain(self.target, parent_id=hat_id)
+        self._stack.append(chain)
+        try:
+            yield
+        finally:
+            self._stack.pop()
+            if chain.head_id is not None:
+                self.target.blocks[hat_id]["next"] = chain.head_id
+
+    @contextmanager
     def when_broadcast_received(
         self, msg_name: str, comment: str | None = None, comment_width: int = 340
     ) -> Iterator[None]:
@@ -601,6 +622,27 @@ class BlockBuilder:
         hat_id = self._add_block(
             "event_whenbroadcastreceived",
             fields={"BROADCAST_OPTION": [msg_name, bid]},
+            top_level=True,
+        )
+        self._register_top_script(hat_id)
+        if comment is not None:
+            self.comment_block(hat_id, comment, width=comment_width)
+        chain = _Chain(self.target, parent_id=hat_id)
+        self._stack.append(chain)
+        try:
+            yield
+        finally:
+            self._stack.pop()
+            if chain.head_id is not None:
+                self.target.blocks[hat_id]["next"] = chain.head_id
+
+    @contextmanager
+    def when_key_pressed(
+        self, key_option: str, comment: str | None = None, comment_width: int = 340
+    ) -> Iterator[None]:
+        hat_id = self._add_block(
+            "event_whenkeypressed",
+            fields={"KEY_OPTION": [key_option, None]},
             top_level=True,
         )
         self._register_top_script(hat_id)

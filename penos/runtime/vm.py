@@ -248,6 +248,11 @@ def build_vm_procs(
         b.replace_item(vm.vval, cur_var_base + 15, vkey)
         b.replace_item(vm.vval, cur_var_base + 16, state.kb_shift)
         b.replace_item(vm.vval, cur_var_base + 27, vm.proc_arg[cur_slot])
+        with b.if_else(state.wm_wheel_target.eq(cur_app_name)) as (wh_y, wh_n):
+            with wh_y:
+                b.replace_item(vm.vval, cur_var_base + 28, state.ms_wheel)
+            with wh_n:
+                b.replace_item(vm.vval, cur_var_base + 28, 0)
 
     with b.def_proc("vm_eval", ["raw", "mch"], warp=True) as (eval_proc, args):
         raw, mch = args

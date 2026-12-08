@@ -1,6 +1,6 @@
 # PenPy Specification (`tools/py2ps.py`)
 
-PenPy is a strictly-checked Python subset compiled ahead-of-time to PenScript (`.ps`) for **PenOS v0.5.3+**.
+PenPy is a strictly-checked Python subset compiled ahead-of-time to PenScript (`.ps`) for **PenOS v0.6.0+**.
 
 ```bash
 python tools/py2ps.py my_app.py -o my_app.ps
@@ -13,7 +13,7 @@ python tools/py2ps.py my_app.py --oneliner   # single-line ';' output for PenOS 
 
 Each running PenOS process has an isolated segment in the VM:
 - **Code**: `65,536` VM instructions max (`1,000,000` steps/frame for GUI, `2,000,000` steps for CLI & `init`)
-- **Variables**: `8,192` variables max (including 27 system vars and temporaries)
+- **Variables**: `8,192` variables max (including 28 system vars and temporaries)
 - **Call stack**: `512` nested calls max
 - **Heap (`VM_ARR`)**: **`131,072` cells** per process, managed by a **bump allocator**
 
@@ -59,7 +59,7 @@ Each running PenOS process has an isolated segment in the VM:
   - `gfx.rgb(r, g, b)` / `rgb(r, g, b)` — clamps `0..255` and returns `"#rrggbb"` hex string
 - **Input & Clipboard**:
   - `inp.kdown(key)` — `1` while key is held (focus-gated in GUI); supports `"w"`, `"space"`, `"up"`/`"down"`/`"left"`/`"right"`, etc.
-  - `inp.mx`, `inp.my`, `inp.mdown`, `inp.mclick`, `inp.mrelease`, `inp.mshift`, `inp.key`, `inp.shift`
+  - `inp.mx`, `inp.my`, `inp.mdown`, `inp.mclick`, `inp.mrelease`, `inp.mshift`, `inp.mwheel` (`+1` up / `-1` down per notch), `inp.key`, `inp.shift`
   - `clip.set(text)`, `clip.get()` — system-wide Stage clipboard shared across all processes
 - **System & VFS**:
   - `sys.dt`, `sys.time`, `sys.fps`, `sys.w`, `sys.h`, `sys.focused`, `sys.env`, `sys.cwd`, `sys.err`, `sys.res`, `sys.arg`, `sys.argc`, `sys.arg1..4`

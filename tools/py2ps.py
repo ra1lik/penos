@@ -44,6 +44,7 @@ SYS_VAR_NAMES = frozenset(
         "vfs_files",
         "vfs_bytes",
         "arg",
+        "mwheel",
     }
 )
 
@@ -1347,6 +1348,9 @@ class PenPyCompiler:
             if chain == ["inp", "shift"]:
                 self.used_vars.add("shift")
                 return "shift"
+            if chain == ["inp", "mwheel"]:
+                self.used_vars.add("mwheel")
+                return "mwheel"
             if chain and len(chain) == 2 and chain[0] == "sys":
                 if chain[1] in SYS_VAR_NAMES:
                     self.used_vars.add(chain[1])

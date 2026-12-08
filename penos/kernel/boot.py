@@ -88,10 +88,13 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.ms_dragging, 0),
                 (state.ms_press_x, HALF_W),
                 (state.ms_press_y, HALF_H),
+                (state.mwheel_acc, 0),
+                (state.ms_wheel, 0),
                 (state.wm_env, ""),
                 (state.wm_focus_id, 0),
                 (state.wm_kb_target, "term"),
                 (state.wm_ms_target, ""),
+                (state.wm_wheel_target, ""),
                 (state.wm_ms_busy, 0),
                 (state.wm_req_op, ""),
                 (state.wm_req_arg, ""),
@@ -173,6 +176,7 @@ def build_stage_boot(project: Project, state: OSState) -> None:
             b.broadcast_and_wait("os:draw")
             b.set_var(k_had_dl, state.dl_op.length())
             b.broadcast_and_wait("gfx:flush")
+            b.set_var(state.ms_wheel, 0)
 
             with b.if_(state.imp_pending.eq(1)):
                 b.broadcast_and_wait("os:import")

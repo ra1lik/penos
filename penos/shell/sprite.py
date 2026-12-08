@@ -1,7 +1,7 @@
 """Shell sprite assembly: TTY state, input event loop, history, and viewport draw."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite, answer, join, letter_of, str_length
+from sb3gen import BlockBuilder, Project, Sprite, answer, floor, join, letter_of, str_length
 
 from ..config import (
     COL_TERM_CYAN,
@@ -19,6 +19,8 @@ from ..config import (
     KB_SCROLL_UP,
     KB_UP,
     TTY_CURSOR_BLINK,
+    TTY_LINE_H,
+    TTY_PAD_Y,
     VFS_OK,
     VFS_OP_GET_PATH,
     VFS_OP_READ,
@@ -74,8 +76,12 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
             b.change_var(bs_k, 1)
         b.set_var(sh_input, bs_tmp)
         b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0)])
-        with b.if_(state.os_dirty.eq(0)):
-            b.set_var(state.os_dirty, DIRTY_PARTIAL)
+        with b.if_else(state.tty_scroll > 0) as (bs_scr, bs_nscr):
+            with bs_scr:
+                b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+            with bs_nscr:
+                with b.if_(state.os_dirty.eq(0)):
+                    b.set_var(state.os_dirty, DIRTY_PARTIAL)
         b.set_var(state.app_dirty_term, DIRTY_FULL)
 
     with b.def_proc("sh_tick", [], warp=True) as (tick_proc, _):
@@ -97,9 +103,34 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                 b.change_var(ev_i, 1)
             b.stop_this_script()
 
-        # In edit mode, Shell does not consume keyboard events
+        # In edit mode, Shell does not consume keyboard/wheel events
         with b.if_(state.os_mode.eq("edit")):
             b.stop_this_script()
+
+        # Mouse wheel scroll (works in TTY or GUI when hovered/focused)
+        with b.if_(
+            (state.ms_wheel.ne(0))
+            .and_((state.os_mode.eq("tty")).or_((state.os_mode.eq("gui")).and_(state.wm_wheel_target.eq("term"))))
+        ):
+            with b.if_else(state.os_mode.eq("gui")) as (mw_gui, mw_tty):
+                with mw_gui:
+                    b.set_var(bs_k, state.win_app.item_num("term"))
+                    with b.if_else(bs_k > 0) as (has_ts, no_ts):
+                        with has_ts:
+                            b.set_var(
+                                max_scr,
+                                state.tty_lines.length()
+                                - (floor((state.win_ch[bs_k] - 2 * TTY_PAD_Y) / TTY_LINE_H) - 1),
+                            )
+                        with no_ts:
+                            b.set_var(max_scr, state.tty_lines.length() - (state.tty_rows - 1))
+                with mw_tty:
+                    b.set_var(max_scr, state.tty_lines.length() - (state.tty_rows - 1))
+            with b.if_(max_scr < 0):
+                b.set_var(max_scr, 0)
+            b.change_var(state.tty_scroll, state.ms_wheel * 3)
+            b.clamp_var(state.tty_scroll, 0, max_scr)
+            b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
 
         # In GUI mode, only blink & read keyboard when Session routes focus to "term"
         with b.if_((state.os_mode.eq("gui")).and_(state.wm_kb_target.ne("term"))):
@@ -147,8 +178,12 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                             with b.if_(sh_hist_pos > 1):
                                 b.change_var(sh_hist_pos, -1)
                     b.set_vars([(sh_input, sh_hist[sh_hist_pos]), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
-                    with b.if_(state.os_dirty.eq(0)):
-                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+                    with b.if_else(state.tty_scroll > 0) as (hu_scr, hu_nscr):
+                        with hu_scr:
+                            b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+                        with hu_nscr:
+                            with b.if_(state.os_dirty.eq(0)):
+                                b.set_var(state.os_dirty, DIRTY_PARTIAL)
 
             with b.if_(ev_t.eq(KB_DOWN)):
                 with b.if_(sh_hist_pos > 0):
@@ -159,8 +194,12 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                         with end_h:
                             b.set_vars([(sh_hist_pos, 0), (sh_input, sh_draft)])
                     b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
-                    with b.if_(state.os_dirty.eq(0)):
-                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+                    with b.if_else(state.tty_scroll > 0) as (hd_scr, hd_nscr):
+                        with hd_scr:
+                            b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+                        with hd_nscr:
+                            with b.if_(state.os_dirty.eq(0)):
+                                b.set_var(state.os_dirty, DIRTY_PARTIAL)
 
             with b.if_(ev_t.eq(KB_SCROLL_UP)):
                 b.set_var(max_scr, state.tty_lines.length() - (state.tty_rows - 1))

@@ -33,6 +33,7 @@ from .config import (
     DL_DAMAGE_REPLAY,
     DL_FILL_CIRCLE,
     DL_FILL_RECT,
+    DL_FILL_RRECT,
     DL_FILL_TRI,
     DL_LINE,
     DL_SC_MARK_FPS,
@@ -41,6 +42,7 @@ from .config import (
     DL_SC_STOP,
     DL_STROKE_CIRCLE,
     DL_STROKE_RECT,
+    DL_STROKE_RRECT,
     DL_TEXT,
     SCREEN_H,
     SCREEN_W,
@@ -163,12 +165,15 @@ class OSState:
     ms_dragging: VarRef
     ms_press_x: VarRef
     ms_press_y: VarRef
+    mwheel_acc: VarRef
+    ms_wheel: VarRef
 
     # Session / Window Manager & App Contract
     wm_env: VarRef
     wm_focus_id: VarRef
     wm_kb_target: VarRef
     wm_ms_target: VarRef
+    wm_wheel_target: VarRef
     wm_ms_busy: VarRef
     wm_req_op: VarRef
     wm_req_arg: VarRef
@@ -317,10 +322,13 @@ class OSState:
             ms_dragging=stage.add_var("ms_dragging", 0),
             ms_press_x=stage.add_var("ms_press_x", 0),
             ms_press_y=stage.add_var("ms_press_y", 0),
+            mwheel_acc=stage.add_var("mwheel_acc", 0),
+            ms_wheel=stage.add_var("ms_wheel", 0),
             wm_env=stage.add_var("wm_env", ""),
             wm_focus_id=stage.add_var("wm_focus_id", 0),
             wm_kb_target=stage.add_var("wm_kb_target", "term"),
             wm_ms_target=stage.add_var("wm_ms_target", ""),
+            wm_wheel_target=stage.add_var("wm_wheel_target", ""),
             wm_ms_busy=stage.add_var("wm_ms_busy", 0),
             wm_req_op=stage.add_var("wm_req_op", ""),
             wm_req_arg=stage.add_var("wm_req_arg", ""),
@@ -420,6 +428,14 @@ class DisplayListWriter:
 
     def stroke_rect(self, x: Any, y: Any, w: Any, h: Any, thickness: Any, color: Any) -> None:
         self.b.call(self._push_proc, DL_STROKE_RECT, x, y, w, h, thickness, color, "")
+
+    def fill_rrect(self, x: Any, y: Any, w: Any, h: Any, r: Any, color: Any) -> None:
+        self.b.call(self._push_proc, DL_FILL_RRECT, x, y, w, h, r, color, "")
+
+    def stroke_rrect(
+        self, x: Any, y: Any, w: Any, h: Any, r: Any, thickness: Any, color: Any
+    ) -> None:
+        self.b.call(self._push_proc, DL_STROKE_RRECT, x, y, w, h, r, thickness, color)
 
     def line(self, x0: Any, y0: Any, x1: Any, y1: Any, thickness: Any, color: Any) -> None:
         self.b.call(self._push_proc, DL_LINE, x0, y0, x1, y1, thickness, color, "")

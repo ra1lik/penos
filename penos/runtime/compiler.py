@@ -95,6 +95,7 @@ SYS_VAR_NAMES: tuple[str, ...] = (
     "vfs_files",
     "vfs_bytes",
     "arg",
+    "mwheel",
 )
 
 

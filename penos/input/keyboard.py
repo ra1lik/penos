@@ -11,6 +11,7 @@ from sb3gen import (
     mouse_down,
     mouse_x,
     mouse_y,
+    not_,
     round_,
 )
 
@@ -232,8 +233,9 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
         "ms_poll",
         [],
         warp=True,
-        comment="Poll mouse coordinates (0..639 x 0..359), button edges, and drag state.",
+        comment="Poll mouse coordinates (0..639 x 0..359), button edges, drag, and wheel.",
     ) as (ms_poll_proc, _):
+        b.set_vars([(state.ms_wheel, state.mwheel_acc), (state.mwheel_acc, 0)])
         b.set_var(ms_nx, round_(mouse_x() + HALF_W))
         b.clamp_var(ms_nx, 0, SCREEN_W - 1)
         b.set_var(ms_ny, round_(HALF_H - mouse_y()))
@@ -308,6 +310,8 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
                 (state.ms_pressed, 0),
                 (state.ms_released, 0),
                 (state.ms_dragging, 0),
+                (state.mwheel_acc, 0),
+                (state.ms_wheel, 0),
             ]
         )
 
@@ -327,6 +331,8 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
                 (state.ms_dragging, 0),
                 (state.ms_press_x, HALF_W),
                 (state.ms_press_y, HALF_H),
+                (state.mwheel_acc, 0),
+                (state.ms_wheel, 0),
             ]
         )
 
@@ -336,6 +342,20 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.when_broadcast_received("kb:sync"):
         b.call(kb_sync_proc)
+
+    with b.when_key_pressed(
+        "up arrow",
+        comment="Mouse wheel UP detection: hat fires without physical key pressed.",
+    ):
+        with b.if_(not_(key_pressed("up arrow"))):
+            b.change_var(state.mwheel_acc, 1)
+
+    with b.when_key_pressed(
+        "down arrow",
+        comment="Mouse wheel DOWN detection: hat fires without physical key pressed.",
+    ):
+        with b.if_(not_(key_pressed("down arrow"))):
+            b.change_var(state.mwheel_acc, -1)
 
     b.auto_layout()
     return sp

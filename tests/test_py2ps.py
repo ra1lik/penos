@@ -64,6 +64,7 @@ class RefPenScriptVM:
             "mshift": 0,
             "key": "",
             "shift": 0,
+            "mwheel": 0,
             "argc": 0,
             "arg": "",
             "arg1": "",
@@ -790,6 +791,30 @@ sys.print(f"{n_len}|{c0}{clast}|{part}|{pref}|{suff}|{neg_s}|{col1}|{col2}|{got_
 
             # Zero per-frame heap growth!
             self.assertEqual(len(vm.arr), heap_after_init)
+
+    def test_mwheel_compilation_and_execution(self) -> None:
+        src = """
+from penos import app, inp, sys
+
+app.window("Zoom", 200, 150)
+zoom = 100
+
+def tick():
+    global zoom
+    if inp.mwheel != 0:
+        zoom += inp.mwheel * 10
+        sys.print(f"z={zoom}|sys={sys.mwheel}")
+"""
+        ps, _ = compile_source(src)
+        vm = RefPenScriptVM(ps)
+        vm.run("init")
+        vm.vars["mwheel"] = 1
+        vm.run("tick")
+        vm.vars["mwheel"] = -1
+        vm.run("tick")
+        vm.vars["mwheel"] = 0
+        vm.run("tick")
+        self.assertEqual(vm.prints, ["z=110|sys=1", "z=100|sys=-1"])
 
 
 if __name__ == "__main__":
