@@ -362,6 +362,11 @@ class _MiniScratchVM:
                 pass
 
     def boot(self) -> None:
+        stage = self.targets["Stage"]
+        for vname, vval in stage["variables"].values():
+            self.stage_vars[vname] = vval
+        for lname, lval in stage["lists"].values():
+            self.stage_lists[lname] = list(lval)
         self.stage_lists["PROC_ACTIVE"] = [0] * 6
         self.stage_lists["PROC_DIRTY"] = [0] * 6
         self.broadcast("os:init_core")
@@ -370,6 +375,8 @@ class _MiniScratchVM:
     def run_shell(self, cmd: str) -> None:
         self.stage_vars["sh_ext_cmd"] = cmd
         self.broadcast("sh:exec_ext", targets_filter=("Shell",))
+        if int(self.stage_vars.get("imp_pending", 0)) == 1:
+            self.broadcast("os:import", targets_filter=("Shell",))
         if int(self.stage_vars.get("snap_pending", 0)) == 1:
             self.broadcast("os:snap_load", targets_filter=("Shell",))
 
@@ -392,7 +399,7 @@ class _MiniScratchVM:
 
 class V065Tests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.5")
+        self.assertEqual(OS_VERSION, "0.6.51")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -402,6 +409,8 @@ class V065Tests(unittest.TestCase):
             for expected in (
                 "SYS_CLIPBOARD",
                 "snap_pending",
+                "wm_active",
+                "snap_wm_env",
                 "cfg_theme",
                 "cfg_accent",
                 "cfg_wallpaper",
@@ -470,6 +479,84 @@ class V065Tests(unittest.TestCase):
             vm.answer_queue.append("BAD_SNAP|123")
             vm.run_shell("snap load")
             self.assertTrue(any("invalid snapshot" in str(l) for l in vm.stage_lists["TTY_LINES"]))
+
+    def test_snapshot_full_desktop_roundtrip_and_auto_startx(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
+            proj_dict, _ = build_penos(out_path, optimize=False)
+            vm = _MiniScratchVM(proj_dict)
+            vm.boot()
+
+            # 1. Install desktop and start graphical session
+            vm.run_shell("pkg install desktop")
+            vm.run_shell("startx desktop")
+            self.assertEqual(int(vm.stage_vars["wm_active"]), 1)
+            self.assertEqual(vm.stage_vars["os_mode"], "gui")
+            self.assertEqual(vm.stage_vars["wm_env"], "desktop")
+
+            # 2. Change live settings (theme + anim_scale)
+            vm.run_shell("cfg set theme ocean")
+            vm.run_shell("cfg set anim_scale 0.5")
+
+            # 3. Overwrite boot files (even with meta='boot' -> must clear 'boot') and import/create across VFS
+            vm.vfs_write("/etc/assoc.conf", ".vec=/bin/vector.ps\n.txt=/bin/note.ps", meta="boot")
+            vm.answer_queue.append('app "ToolA" 200 140; sub init; print "A"; end')
+            vm.run_shell("import /bin/toola.ps")
+            vm.answer_queue.append('app "ToolB" 200 140; sub init; print "B"; end')
+            vm.run_shell("import /home/user/toolb.ps")
+            vm.run_shell("mkdir /usr/local")
+            vm.vfs_write("/usr/local/data.txt", "usr_payload")
+            vm.vfs_write("/root_note.txt", "root_payload")
+            vm.vfs_write("/tmp/ignore.txt", "tmp_ignored")
+
+            # 4. Save snapshot from active desktop session
+            vm.run_shell("snap save")
+            snap_str = str(vm.stage_lists["EXPORT_BUF"][0])
+            self.assertIn("/bin/desktop", snap_str)
+            self.assertIn("/etc/pkg.db", snap_str)
+            self.assertIn("/etc/settings.cfg", snap_str)
+            self.assertIn("/etc/assoc.conf", snap_str)
+            self.assertIn("/bin/toola.ps", snap_str)
+            self.assertIn("/home/user/toolb.ps", snap_str)
+            self.assertIn("/usr/local/data.txt", snap_str)
+            self.assertIn("/root_note.txt", snap_str)
+            self.assertNotIn("/tmp/ignore.txt", snap_str)
+
+            # 5. Clean reboot into TTY
+            vm.boot()
+            self.assertEqual(int(vm.stage_vars["wm_active"]), 0)
+            self.assertEqual(vm.stage_vars["os_mode"], "tty")
+            self.assertEqual(vm.stage_vars["cfg_theme"], "dark")
+            self.assertEqual(float(vm.stage_vars["cfg_anim_scale"]), 1.0)
+            self.assertEqual(vm.vfs_read("/bin/toola.ps")[0], 1)
+            self.assertEqual(vm.vfs_read("/usr/local/data.txt")[0], 1)
+            self.assertEqual(vm.vfs_read("/root_note.txt")[0], 1)
+
+            # 6. Load snapshot from TTY -> restores files, settings, packages, launcher & auto-starts desktop
+            vm.answer_queue.append(snap_str)
+            vm.run_shell("snap load")
+
+            self.assertEqual(vm.vfs_read("/bin/toola.ps")[0], 0)
+            self.assertEqual(vm.vfs_read("/home/user/toolb.ps")[0], 0)
+            self.assertEqual(vm.vfs_read("/usr/local/data.txt"), (0, "usr_payload"))
+            self.assertEqual(vm.vfs_read("/root_note.txt"), (0, "root_payload"))
+            self.assertIn(".txt=/bin/note.ps", vm.vfs_read("/etc/assoc.conf")[1])
+            self.assertIn("desktop=1.0.0", vm.vfs_read("/etc/pkg.db")[1])
+
+            self.assertEqual(vm.stage_vars["cfg_theme"], "ocean")
+            self.assertEqual(float(vm.stage_vars["cfg_anim_scale"]), 0.5)
+            self.assertEqual(int(vm.stage_vars["th_surface"]), THEME_PRESETS["ocean"]["surface"])
+            self.assertIn("toola", vm.target_lists["Session"]["LNCH_LABELS"])
+
+            self.assertEqual(int(vm.stage_vars["wm_active"]), 1)
+            self.assertEqual(vm.stage_vars["os_mode"], "gui")
+            self.assertEqual(vm.stage_vars["wm_env"], "desktop")
+            self.assertEqual(int(vm.target_vars["Session"]["wm_full_dirty"]), 1)
+
+            vm.timer_val = 2.0
+            vm.broadcast("os:draw", targets_filter=("Session",))
+            self.assertGreater(len(vm.stage_lists["DL_OP"]), 0)
+            self.assertIn("Terminal", vm.stage_lists["WIN_TITLE"])
 
     def test_live_settings_shell_and_penpy_syscalls(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

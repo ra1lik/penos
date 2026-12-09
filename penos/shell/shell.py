@@ -263,6 +263,19 @@ def build_shell_procs(
         b.set_vars([(state.wm_req_op, "refresh_launcher"), (state.wm_req_arg, "")])
         b.broadcast_and_wait("wm:cmd")
         cw.write(join("[snap] restored ", join(state.vfs_res_id, " files")), COL_TERM_GREEN)
+        with b.if_(state.snap_wm_env.ne("")):
+            b.set_vars(
+                [
+                    (state.pkg_req_op, "check"),
+                    (state.pkg_req_cmd, state.snap_wm_env),
+                    (state.pkg_res_found, 0),
+                ]
+            )
+            b.broadcast_and_wait("pkg:run")
+            with b.if_(state.pkg_res_found.eq(1)):
+                with b.if_((state.os_mode.ne("gui")).or_(state.wm_env.ne(state.snap_wm_env))):
+                    b.set_vars([(state.wm_req_op, "startx"), (state.wm_req_arg, state.snap_wm_env)])
+                    b.broadcast_and_wait("wm:cmd")
         b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
 
     with b.def_proc(

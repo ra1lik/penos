@@ -495,6 +495,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         b.set_var(imp_raw, answer())
         with b.if_(imp_raw.eq("")):
             cw.write("[snap] cancelled", COL_TERM_MUTED)
+            b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
             b.stop_this_script()
         b.call(sh_procs.apply_snap, imp_raw)
 

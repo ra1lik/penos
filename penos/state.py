@@ -188,6 +188,8 @@ class OSState:
 
     # Session / Window Manager & App Contract
     wm_env: VarRef
+    wm_active: VarRef
+    snap_wm_env: VarRef
     wm_focus_id: VarRef
     wm_kb_target: VarRef
     wm_ms_target: VarRef
@@ -381,6 +383,8 @@ class OSState:
             mwheel_acc=stage.add_var("mwheel_acc", 0),
             ms_wheel=stage.add_var("ms_wheel", 0),
             wm_env=stage.add_var("wm_env", ""),
+            wm_active=stage.add_var("wm_active", 0),
+            snap_wm_env=stage.add_var("snap_wm_env", ""),
             wm_focus_id=stage.add_var("wm_focus_id", 0),
             wm_kb_target=stage.add_var("wm_kb_target", "term"),
             wm_ms_target=stage.add_var("wm_ms_target", ""),

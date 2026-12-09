@@ -627,8 +627,12 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         path_arg, cwd_id = args
         b.call(resolve_proc, path_arg, cwd_id)
         with b.if_(state.vfs_res_err.eq(VFS_OK)):
-            with b.if_(state.vfs_type[state.vfs_res_id].eq("d")):
-                b.set_var(state.vfs_res_err, VFS_ERR_IS_DIR)
+            with b.if_else(state.vfs_type[state.vfs_res_id].eq("d")) as (td_y, td_n):
+                with td_y:
+                    b.set_var(state.vfs_res_err, VFS_ERR_IS_DIR)
+                with td_n:
+                    with b.if_(state.vfs_meta[state.vfs_res_id].eq("boot")):
+                        b.replace_item(state.vfs_meta, state.vfs_res_id, "user")
             b.stop_this_script()
         with b.if_(
             (state.vfs_res_parent <= 0)
@@ -688,7 +692,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
                                 )
                         with ovw_b:
                             b.replace_item(state.vfs_data, state.vfs_res_id, data_arg)
-            with b.if_else(meta_arg.ne("")) as (has_m, no_m):
+            with b.if_else((meta_arg.ne("")).and_(meta_arg.ne("boot"))) as (has_m, no_m):
                 with has_m:
                     b.replace_item(state.vfs_meta, state.vfs_res_id, meta_arg)
                 with no_m:
@@ -704,7 +708,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         ):
             b.stop_this_script()
         b.set_var(sn_ch, meta_arg)
-        with b.if_(sn_ch.eq("")):
+        with b.if_((sn_ch.eq("")).or_(sn_ch.eq("boot"))):
             b.set_var(sn_ch, "user")
         b.call(
             alloc_proc,
@@ -821,6 +825,8 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_var(state.vfs_res_err, VFS_ERR_EXISTS)
                         b.stop_this_script()
                     b.replace_item(state.vfs_parent, mv_src, mv_dst)
+                    with b.if_(state.vfs_meta[mv_src].eq("boot")):
+                        b.replace_item(state.vfs_meta, mv_src, "user")
                     b.set_vars([(state.vfs_res_id, mv_src), (state.vfs_res_err, VFS_OK)])
                     b.stop_this_script()
                 with dst_file:
@@ -835,6 +841,8 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
                     b.replace_item(state.vfs_meta, mv_dst, "")
                     b.replace_item(state.vfs_parent, mv_src, mv_par)
                     b.replace_item(state.vfs_name, mv_src, mv_leaf)
+                    with b.if_(state.vfs_meta[mv_src].eq("boot")):
+                        b.replace_item(state.vfs_meta, mv_src, "user")
                     b.set_vars([(state.vfs_res_id, mv_src), (state.vfs_res_err, VFS_OK)])
                     b.stop_this_script()
 
@@ -942,12 +950,20 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.def_proc("vfs_snap_save", [], warp=True) as (snap_save_proc, _):
         b.set_vars([(sn_out, "PENOS_SNAP1|"), (sn_cnt, 0), (sn_n, state.vfs_type.length()), (sn_i, 1)])
+        with b.if_((state.wm_active.eq(1)).or_(state.os_mode.eq("gui"))):
+            b.set_var(sn_data, state.wm_env)
+            with b.if_((sn_data.ne("desktop")).and_(sn_data.ne("tilewm"))):
+                b.set_var(sn_data, "desktop")
+            b.set_var(
+                sn_out,
+                join(sn_out, join("3:@wm", join(str_length(sn_data), join(":", sn_data)))),
+            )
         with b.repeat_until(sn_i > sn_n):
             with b.if_((state.vfs_type[sn_i].eq("f")).and_(state.vfs_meta[sn_i].ne("boot"))):
                 b.set_var(sn_top, state.vfs_parent[sn_i])
                 with b.repeat_until((sn_top <= 1).or_(state.vfs_parent[sn_top] <= 1)):
                     b.set_var(sn_top, state.vfs_parent[sn_top])
-                with b.if_((sn_top.eq(2)).or_(sn_top.eq(3)).or_(sn_top.eq(4))):
+                with b.if_((sn_top <= 1).or_(state.vfs_name[sn_top].ne("tmp"))):
                     b.call(get_path_proc, sn_i)
                     b.set_var(sn_path, state.vfs_res_data)
                     b.call(snap_enc_proc, state.vfs_data[sn_i])
@@ -991,7 +1007,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
             b.stop_this_script()
 
-        b.set_vars([(sn_pos, 13), (sn_cnt, 0)])
+        b.set_vars([(sn_pos, 13), (sn_cnt, 0), (state.snap_wm_env, "")])
         with b.repeat_until(sn_pos > sn_len):
             # 1. Parse <len_path>:
             b.set_vars([(sn_plen, 0), (sn_k, 0)])
@@ -1060,16 +1076,21 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
                         b.change_var(sn_pos, 1)
                         b.change_var(sn_k, 1)
 
-            # 5. Ensure parent directory exists, then write file
-            with b.if_(sn_slash > 1):
-                b.set_vars([(sn_dir, ""), (sn_k, 1)])
-                with b.repeat(sn_slash - 1):
-                    b.set_var(sn_dir, join(sn_dir, letter_of(sn_k, sn_path)))
-                    b.change_var(sn_k, 1)
-                b.call(mkdir_proc, sn_dir, 1)
-            b.call(write_proc, sn_path, 1, sn_data, 0, "user")
-            with b.if_(state.vfs_res_err.eq(VFS_OK)):
-                b.change_var(sn_cnt, 1)
+            # 5. Handle system @wm key or restore file (ensuring parent directory exists)
+            with b.if_else(join("a", sn_path).eq("a@wm")) as (is_wm, is_file):
+                with is_wm:
+                    with b.if_((sn_data.eq("desktop")).or_(sn_data.eq("tilewm"))):
+                        b.set_var(state.snap_wm_env, sn_data)
+                with is_file:
+                    with b.if_(sn_slash > 1):
+                        b.set_vars([(sn_dir, ""), (sn_k, 1)])
+                        with b.repeat(sn_slash - 1):
+                            b.set_var(sn_dir, join(sn_dir, letter_of(sn_k, sn_path)))
+                            b.change_var(sn_k, 1)
+                        b.call(mkdir_proc, sn_dir, 1)
+                    b.call(write_proc, sn_path, 1, sn_data, 0, "user")
+                    with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                        b.change_var(sn_cnt, 1)
 
         b.set_vars([(state.vfs_res_id, sn_cnt), (state.vfs_res_err, VFS_OK)])
 

@@ -1176,6 +1176,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         b.set_vars(
             [
                 (state.wm_env, ""),
+                (state.wm_active, 0),
                 (state.wm_focus_id, 0),
                 (wm_prefix, 0),
                 (drag_active, 0),
@@ -3090,10 +3091,35 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.when_broadcast_received("os:init_apps"):
         b.hide()
+        b.delete_all(state.win_id)
+        b.delete_all(state.win_app)
+        b.delete_all(state.win_title)
+        b.delete_all(state.win_x)
+        b.delete_all(state.win_y)
+        b.delete_all(state.win_w)
+        b.delete_all(state.win_h)
+        b.delete_all(state.win_cx)
+        b.delete_all(state.win_cy)
+        b.delete_all(state.win_cw)
+        b.delete_all(state.win_ch)
+        b.delete_all(state.win_max)
+        b.delete_all(state.win_min)
+        b.delete_all(state.win_rx)
+        b.delete_all(state.win_ry)
+        b.delete_all(state.win_rw)
+        b.delete_all(state.win_rh)
         b.call(anim_reset_proc)
         b.call(cfg_reload_proc)
         b.set_vars(
             [
+                (state.os_mode, "tty"),
+                (state.wm_env, ""),
+                (state.wm_active, 0),
+                (state.snap_wm_env, ""),
+                (state.wm_focus_id, 0),
+                (state.wm_kb_target, "term"),
+                (state.wm_ms_target, ""),
+                (state.wm_wheel_target, "term"),
                 (wm_next_id, 1),
                 (wm_prefix, 0),
                 (wm_full_dirty, 0),
@@ -3132,6 +3158,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             b.set_vars(
                 [
                     (state.os_mode, "gui"),
+                    (state.wm_active, 1),
                     (state.wm_env, state.wm_req_arg),
                     (wm_prefix, 0),
                     (drag_active, 0),
@@ -3149,6 +3176,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.replace_item(state.proc_active, wm_pid + 1, 0)
                 b.replace_item(state.proc_dirty, wm_pid + 1, 0)
                 b.change_var(wm_pid, 1)
+            b.call(refresh_lnch_proc)
             b.call(open_app_proc, "term")
         with b.if_(state.wm_req_op.eq("open")):
             b.call(open_app_proc, state.wm_req_arg)

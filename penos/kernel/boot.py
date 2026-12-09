@@ -113,6 +113,8 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.mwheel_acc, 0),
                 (state.ms_wheel, 0),
                 (state.wm_env, ""),
+                (state.wm_active, 0),
+                (state.snap_wm_env, ""),
                 (state.wm_focus_id, 0),
                 (state.wm_kb_target, "term"),
                 (state.wm_ms_target, ""),
