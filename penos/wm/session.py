@@ -63,12 +63,15 @@ from ..config import (
     M3_WALL_SHAPE3,
     SCREEN_H,
     SCREEN_W,
+    THEME_PRESETS,
     TILE_BAR_H,
     TILE_BORDER,
     TILE_GAP,
     VFS_OK,
     VFS_OP_LIST,
+    VFS_OP_READ,
     VFS_OP_RESOLVE,
+    VFS_OP_WRITE,
     VM_MAX_GUI_PROCS,
 )
 from ..shell.shell import _emit_vfs_call
@@ -258,6 +261,20 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
     tz_rw = sp.add_var("tz_rw", 0)
     tz_rh = sp.add_var("tz_rh", 0)
 
+    cfg_hex_ok = sp.add_var("cfg_hex_ok", 0)
+    cfg_hex_val = sp.add_var("cfg_hex_val", 0)
+    cfg_i = sp.add_var("cfg_i", 0)
+    cfg_j = sp.add_var("cfg_j", 0)
+    cfg_len = sp.add_var("cfg_len", 0)
+    cfg_ch = sp.add_var("cfg_ch", "")
+    cfg_lhs = sp.add_var("cfg_lhs", "")
+    cfg_rhs = sp.add_var("cfg_rhs", "")
+    cfg_eq = sp.add_var("cfg_eq", 0)
+    cfg_buf = sp.add_var("cfg_buf", "")
+    cfg_r = sp.add_var("cfg_r", 0)
+    cfg_g = sp.add_var("cfg_g", 0)
+    cfg_b = sp.add_var("cfg_b", 0)
+
     with b.def_proc(
         "wm_set_vp_from_slot",
         ["slot"],
@@ -417,6 +434,259 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             b.change_var(wm_i, -1)
         with b.if_(wm_hit > 0):
             b.call(raise_slot_proc, wm_hit)
+
+    hex_chars = "0123456789abcdef"
+
+    with b.def_proc("wm_parse_hex", ["s"], warp=True) as (parse_hex_proc, args):
+        (s_arg,) = args
+        b.set_vars([(cfg_hex_ok, 0), (cfg_hex_val, 0), (cfg_len, str_length(s_arg)), (cfg_i, 0)])
+        with b.if_((cfg_len.eq(7)).and_(letter_of(1, s_arg).eq("#"))):
+            b.set_var(cfg_i, 2)
+        with b.if_((cfg_len.eq(8)).and_(letter_of(1, s_arg).eq("0")).and_(letter_of(2, s_arg).eq("x"))):
+            b.set_var(cfg_i, 3)
+        with b.if_(cfg_i <= 0):
+            b.stop_this_script()
+        b.set_var(cfg_hex_ok, 1)
+        with b.repeat_until((cfg_i > cfg_len).or_(cfg_hex_ok.eq(0))):
+            b.set_var(cfg_ch, letter_of(cfg_i, s_arg))
+            b.set_vars([(cfg_j, 1), (cfg_eq, -1)])
+            with b.repeat_until((cfg_j > 16).or_(cfg_eq >= 0)):
+                with b.if_(join("a", cfg_ch).eq(join("a", letter_of(cfg_j, hex_chars)))):
+                    b.set_var(cfg_eq, cfg_j - 1)
+                b.change_var(cfg_j, 1)
+            with b.if_else(cfg_eq >= 0) as (hx_y, hx_n):
+                with hx_y:
+                    b.set_var(cfg_hex_val, cfg_hex_val * 16 + cfg_eq)
+                with hx_n:
+                    b.set_var(cfg_hex_ok, 0)
+            b.change_var(cfg_i, 1)
+
+    with b.def_proc("wm_cfg_defaults", [], warp=True) as (cfg_def_proc, _):
+        b.set_vars(
+            [
+                (state.cfg_theme, "dark"),
+                (state.cfg_accent, ""),
+                (state.cfg_wallpaper, "default"),
+                (state.cfg_anim_scale, 1),
+                (state.cfg_show_fps, 1),
+                (state.cfg_win_radius, DESK_WIN_R),
+            ]
+        )
+
+    with b.def_proc("wm_cfg_apply_kv", ["k", "v"], warp=True) as (cfg_kv_proc, args):
+        k_arg, v_arg = args
+        b.set_var(state.cfg_res_err, 0)
+        with b.if_(k_arg.eq("theme")):
+            with b.if_else(
+                (v_arg.eq("dark"))
+                .or_(v_arg.eq("light"))
+                .or_(v_arg.eq("ocean"))
+                .or_(v_arg.eq("sunset"))
+            ) as (th_ok, th_no):
+                with th_ok:
+                    b.set_var(state.cfg_theme, v_arg)
+                with th_no:
+                    b.set_var(state.cfg_res_err, 1)
+            b.stop_this_script()
+        with b.if_(k_arg.eq("accent")):
+            with b.if_((v_arg.eq("")).or_(v_arg.eq("none")).or_(v_arg.eq("default"))):
+                b.set_var(state.cfg_accent, "")
+                b.stop_this_script()
+            b.call(parse_hex_proc, v_arg)
+            with b.if_else(cfg_hex_ok.eq(1)) as (ac_ok, ac_no):
+                with ac_ok:
+                    b.set_var(state.cfg_accent, v_arg)
+                with ac_no:
+                    b.set_var(state.cfg_res_err, 1)
+            b.stop_this_script()
+        with b.if_(k_arg.eq("wallpaper")):
+            with b.if_((v_arg.eq("default")).or_(v_arg.eq("minimal")).or_(v_arg.eq("solid"))):
+                b.set_var(state.cfg_wallpaper, v_arg)
+                b.stop_this_script()
+            b.call(parse_hex_proc, v_arg)
+            with b.if_else(cfg_hex_ok.eq(1)) as (wp_ok, wp_no):
+                with wp_ok:
+                    b.set_var(state.cfg_wallpaper, v_arg)
+                with wp_no:
+                    b.set_var(state.cfg_res_err, 1)
+            b.stop_this_script()
+        with b.if_(k_arg.eq("anim_scale")):
+            with b.if_else((v_arg.ne("")).and_((v_arg + 0).eq(v_arg))) as (as_ok, as_no):
+                with as_ok:
+                    b.set_var(cfg_r, v_arg + 0)
+                    b.clamp_var(cfg_r, 0, 3)
+                    b.set_var(state.cfg_anim_scale, cfg_r)
+                with as_no:
+                    b.set_var(state.cfg_res_err, 1)
+            b.stop_this_script()
+        with b.if_(k_arg.eq("show_fps")):
+            with b.if_else((v_arg.eq("0")).or_(v_arg.eq("false")).or_(v_arg.eq(0))) as (sf_0, sf_1):
+                with sf_0:
+                    b.set_var(state.cfg_show_fps, 0)
+                with sf_1:
+                    b.set_var(state.cfg_show_fps, 1)
+            b.stop_this_script()
+        with b.if_(k_arg.eq("win_radius")):
+            with b.if_else((v_arg.ne("")).and_((v_arg + 0).eq(v_arg))) as (wr_ok, wr_no):
+                with wr_ok:
+                    b.set_var(cfg_r, round_(v_arg + 0))
+                    b.clamp_var(cfg_r, 0, 12)
+                    b.set_var(state.cfg_win_radius, cfg_r)
+                with wr_no:
+                    b.set_var(state.cfg_res_err, 1)
+            b.stop_this_script()
+        b.set_var(state.cfg_res_err, 1)
+
+    with b.def_proc("wm_cfg_apply_theme", [], warp=True) as (cfg_theme_proc, _):
+        b.set_vars([(getattr(state, f"th_{k}"), v) for k, v in THEME_PRESETS["dark"].items()])
+        for tname in ("light", "ocean", "sunset"):
+            with b.if_(state.cfg_theme.eq(tname)):
+                b.set_vars([(getattr(state, f"th_{k}"), v) for k, v in THEME_PRESETS[tname].items()])
+
+        with b.if_(state.cfg_accent.ne("")):
+            b.call(parse_hex_proc, state.cfg_accent)
+            with b.if_(cfg_hex_ok.eq(1)):
+                b.set_vars(
+                    [
+                        (state.th_primary, cfg_hex_val),
+                        (state.th_primary_hov, cfg_hex_val),
+                        (state.th_focus_out, cfg_hex_val),
+                        (cfg_r, floor(cfg_hex_val / 65536)),
+                        (cfg_g, floor(cfg_hex_val / 256) % 256),
+                        (cfg_b, cfg_hex_val % 256),
+                    ]
+                )
+                with b.if_else(cfg_r * 299 + cfg_g * 587 + cfg_b * 114 > 128000) as (lum_hi, lum_lo):
+                    with lum_hi:
+                        b.set_var(state.th_on_primary, 0x16141C)
+                    with lum_lo:
+                        b.set_var(state.th_on_primary, 0xFFFFFF)
+
+        b.set_vars([(state.th_wall_col, state.th_surface), (state.th_wall_mode, 0)])
+        with b.if_(state.cfg_wallpaper.eq("minimal")):
+            b.set_var(state.th_wall_mode, 1)
+        with b.if_(state.cfg_wallpaper.eq("solid")):
+            b.set_var(state.th_wall_mode, 2)
+        with b.if_(
+            (state.cfg_wallpaper.ne("default"))
+            .and_(state.cfg_wallpaper.ne("minimal"))
+            .and_(state.cfg_wallpaper.ne("solid"))
+        ):
+            b.call(parse_hex_proc, state.cfg_wallpaper)
+            with b.if_(cfg_hex_ok.eq(1)):
+                b.set_vars([(state.th_wall_col, cfg_hex_val), (state.th_wall_mode, 2)])
+
+        b.set_vars(
+            [
+                (wm_full_dirty, 1),
+                (state.os_dirty, DIRTY_FULL),
+                (state.app_dirty_term, DIRTY_FULL),
+                (state.app_dirty_files, DIRTY_FULL),
+                (state.app_dirty_edit, DIRTY_FULL),
+            ]
+        )
+
+    with b.def_proc("wm_cfg_save", [], warp=True) as (cfg_save_proc, _):
+        b.set_var(
+            cfg_buf,
+            join(
+                "theme=",
+                join(
+                    state.cfg_theme,
+                    join(
+                        "\naccent=",
+                        join(
+                            state.cfg_accent,
+                            join(
+                                "\nwallpaper=",
+                                join(
+                                    state.cfg_wallpaper,
+                                    join(
+                                        "\nanim_scale=",
+                                        join(
+                                            state.cfg_anim_scale,
+                                            join(
+                                                "\nshow_fps=",
+                                                join(
+                                                    state.cfg_show_fps,
+                                                    join("\nwin_radius=", state.cfg_win_radius),
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        _emit_vfs_call(b, state, VFS_OP_WRITE, 1, "/etc/settings.cfg", cfg_buf, 0, "user")
+
+    with b.def_proc("wm_cfg_reload", [], warp=True) as (cfg_reload_proc, _):
+        b.call(cfg_def_proc)
+        _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/settings.cfg")
+        with b.if_(state.vfs_res_err.eq(VFS_OK)):
+            b.set_vars(
+                [
+                    (cfg_buf, state.vfs_res_data),
+                    (cfg_len, str_length(cfg_buf)),
+                    (cfg_i, 1),
+                    (cfg_lhs, ""),
+                    (cfg_rhs, ""),
+                    (cfg_eq, 0),
+                ]
+            )
+            with b.repeat_until(cfg_i > cfg_len + 1):
+                with b.if_else(cfg_i <= cfg_len) as (hc, eof):
+                    with hc:
+                        b.set_var(cfg_ch, letter_of(cfg_i, cfg_buf))
+                    with eof:
+                        b.set_var(cfg_ch, "\n")
+                with b.if_else(cfg_ch.eq("\n")) as (eol_y, eol_n):
+                    with eol_y:
+                        with b.if_((cfg_eq.eq(1)).and_(cfg_lhs.ne(""))):
+                            b.call(cfg_kv_proc, cfg_lhs, cfg_rhs)
+                        b.set_vars([(cfg_lhs, ""), (cfg_rhs, ""), (cfg_eq, 0)])
+                    with eol_n:
+                        with b.if_(join("a", cfg_ch).ne("a\r")):
+                            with b.if_else((cfg_eq.eq(0)).and_(cfg_ch.eq("="))) as (hit_eq, body_c):
+                                with hit_eq:
+                                    b.set_var(cfg_eq, 1)
+                                with body_c:
+                                    with b.if_else(cfg_eq.eq(0)) as (in_l, in_r):
+                                        with in_l:
+                                            b.set_var(cfg_lhs, join(cfg_lhs, cfg_ch))
+                                        with in_r:
+                                            b.set_var(cfg_rhs, join(cfg_rhs, cfg_ch))
+                b.change_var(cfg_i, 1)
+        b.call(cfg_theme_proc)
+        b.set_var(state.cfg_res_err, 0)
+
+    with b.def_proc("wm_cfg_get", ["k"], warp=True) as (cfg_get_proc, args):
+        (k_arg,) = args
+        b.set_vars([(state.cfg_res_val, ""), (state.cfg_res_err, 0)])
+        for k_name, st_var in (
+            ("theme", state.cfg_theme),
+            ("accent", state.cfg_accent),
+            ("wallpaper", state.cfg_wallpaper),
+            ("anim_scale", state.cfg_anim_scale),
+            ("show_fps", state.cfg_show_fps),
+            ("win_radius", state.cfg_win_radius),
+        ):
+            with b.if_(k_arg.eq(k_name)):
+                b.set_var(state.cfg_res_val, st_var)
+                b.stop_this_script()
+        b.set_var(state.cfg_res_err, 1)
+
+    with b.def_proc("wm_anim_prog", ["t0", "base_dur"], warp=True) as (anim_prog_proc, args):
+        t0_arg, dur_arg = args
+        b.set_var(an_tmp, dur_arg * state.cfg_anim_scale)
+        with b.if_else(an_tmp <= 0) as (inst_y, inst_n):
+            with inst_y:
+                b.set_var(an_t, 1)
+            with inst_n:
+                b.set_var(an_t, (an_now - t0_arg) / an_tmp)
 
     with b.def_proc("wm_ease_emph", ["t_in", "mode"], warp=True) as (ease_emph_proc, args):
         t_in, mode = args
@@ -623,7 +893,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     with cm_y:
                         b.set_var(wa_sr, 0)
                     with cm_n:
-                        b.set_var(wa_sr, DESK_WIN_R)
+                        b.set_var(wa_sr, state.cfg_win_radius)
         b.set_vars(
             [
                 (wa_tx, wa_sx + wa_sw * 0.5),
@@ -684,7 +954,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     with mm_y:
                         b.set_var(wa_sr, 0)
                     with mm_n:
-                        b.set_var(wa_sr, DESK_WIN_R)
+                        b.set_var(wa_sr, state.cfg_win_radius)
         b.set_var(wm_slot, state.win_id.item_num(an_tmp))
         with b.if_(wm_slot <= 0):
             b.stop_this_script()
@@ -696,7 +966,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wa_ty, ANIM_DOCK_TOP),
                 (wa_tw, an_tw),
                 (wa_th, 0),
-                (wa_er, DESK_WIN_R),
+                (wa_er, state.cfg_win_radius),
                 (wa_kind, 4),
                 (wa_win_id, an_tmp),
                 (wa_t0, timer()),
@@ -741,7 +1011,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_sy, ANIM_DOCK_TOP),
                         (wa_sw, an_tw),
                         (wa_sh, 0),
-                        (wa_sr, DESK_WIN_R),
+                        (wa_sr, state.cfg_win_radius),
                     ]
                 )
         b.set_var(wm_slot, state.win_id.item_num(an_tmp))
@@ -771,7 +1041,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             with um_mx:
                 b.set_var(wa_er, 0)
             with um_fl:
-                b.set_var(wa_er, DESK_WIN_R)
+                b.set_var(wa_er, state.cfg_win_radius)
         b.call(sync_dock_proc, 1)
 
     with b.def_proc("wm_open_app", ["app_name"], warp=True) as (open_app_proc, args):
@@ -866,17 +1136,17 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_sy, wm_ny + wm_nh * 0.5),
                         (wa_sw, 0),
                         (wa_sh, 0),
-                        (wa_sr, DESK_WIN_R),
+                        (wa_sr, state.cfg_win_radius),
                         (wa_tx, wm_nx),
                         (wa_ty, wm_ny),
                         (wa_tw, wm_nw),
                         (wa_th, wm_nh),
-                        (wa_er, DESK_WIN_R),
+                        (wa_er, state.cfg_win_radius),
                         (wa_cx, wm_nx + wm_nw * 0.5),
                         (wa_cy, wm_ny + wm_nh * 0.5),
                         (wa_cw, 0),
                         (wa_ch, 0),
-                        (wa_cr, DESK_WIN_R),
+                        (wa_cr, state.cfg_win_radius),
                     ]
                 )
             with no_pop:
@@ -968,7 +1238,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     with msr_y:
                         b.set_var(wa_sr, 0)
                     with msr_n:
-                        b.set_var(wa_sr, DESK_WIN_R)
+                        b.set_var(wa_sr, state.cfg_win_radius)
 
         with b.if_else(state.win_max[wm_slot].eq(0)) as (do_max, do_rest):
             with do_max:
@@ -994,7 +1264,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_ty, state.win_ry[wm_slot]),
                         (wa_tw, state.win_rw[wm_slot]),
                         (wa_th, state.win_rh[wm_slot]),
-                        (wa_er, DESK_WIN_R),
+                        (wa_er, state.cfg_win_radius),
                     ]
                 )
                 b.replace_item(state.win_max, wm_slot, 0)
@@ -1095,7 +1365,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (state.wm_ms_busy, 0),
             ]
         )
-        with b.if_(state.os_fps_changed.eq(1)):
+        with b.if_((state.os_fps_changed.eq(1)).and_(state.cfg_show_fps.eq(1))):
             b.set_var(wm_fps_dirty, 1)
 
         with b.if_((state.wm_env.eq("desktop")).and_(state.exp_active.ne(exp_prev_active))):
@@ -1706,11 +1976,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         b.set_var(wm_icon_id, ICON_PS)
 
     with b.def_proc("wm_draw_wallpaper", [], warp=True) as (draw_wall_proc, _):
-        dl.clear(M3_SURFACE)
-        with b.if_(state.wm_env.eq("desktop")):
-            dl.fill_rrect(368, -28, 300, 196, 32, M3_WALL_SHAPE1)
-            dl.fill_rrect(-36, 176, 288, 212, 32, M3_WALL_SHAPE2)
-            dl.fill_rrect(448, 216, 156, 76, 32, M3_WALL_SHAPE3)
+        dl.clear(state.th_wall_col)
+        with b.if_((state.wm_env.eq("desktop")).and_(state.th_wall_mode < 2)):
+            dl.fill_rrect(368, -28, 300, 196, 32, state.th_wall1)
+            with b.if_(state.th_wall_mode.eq(0)):
+                dl.fill_rrect(-36, 176, 288, 212, 32, state.th_wall2)
+                dl.fill_rrect(448, 216, 156, 76, 32, state.th_wall3)
 
     with b.def_proc("wm_draw_export_banner", [], warp=True) as (draw_exp_proc, _):
         with b.if_else(state.wm_env.eq("desktop")) as (eb_desk, eb_tile):
@@ -1721,16 +1992,16 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     .or_(exp_anim.eq(2))
                     .or_(exp_anim.eq(4))
                 ):
-                    dl.fill_rrect(140, exp_cy, 360, 24, 12, M3_SURF_HIGH)
-                    dl.stroke_rrect(140, exp_cy, 360, 24, 12, 1, M3_PRIMARY)
-                    dl.text(join("Export: ", state.exp_title), 152, exp_cy + 7, 10, M3_ON_SURFACE, 1)
+                    dl.fill_rrect(140, exp_cy, 360, 24, 12, state.th_surf_high)
+                    dl.stroke_rrect(140, exp_cy, 360, 24, 12, 1, state.th_primary)
+                    dl.text(join("Export: ", state.exp_title), 152, exp_cy + 7, 10, state.th_on_surface, 1)
                     dl.fill_rrect(442, exp_cy + 4, 52, 16, 8, M3_TERTIARY_CONT)
                     dl.text("Close", 451, exp_cy + 7, 9, M3_TERTIARY, 1)
             with eb_tile:
                 with b.if_(state.exp_active.eq(1)):
-                    dl.fill_rrect(140, 6, 360, 24, 12, M3_SURF_HIGH)
-                    dl.stroke_rrect(140, 6, 360, 24, 12, 1, M3_PRIMARY)
-                    dl.text(join("Export: ", state.exp_title), 152, 13, 10, M3_ON_SURFACE, 1)
+                    dl.fill_rrect(140, 6, 360, 24, 12, state.th_surf_high)
+                    dl.stroke_rrect(140, 6, 360, 24, 12, 1, state.th_primary)
+                    dl.text(join("Export: ", state.exp_title), 152, 13, 10, state.th_on_surface, 1)
                     dl.fill_rrect(442, 10, 52, 16, 8, M3_TERTIARY_CONT)
                     dl.text("Close", 451, 13, 9, M3_TERTIARY, 1)
 
@@ -1747,12 +2018,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             with nf_y:
                 with b.if_else(wm_hover_id.eq(29)) as (nh_y, nh_n):
                     with nh_y:
-                        b.set_var(wm_btn_c, M3_SURF_HOVER)
+                        b.set_var(wm_btn_c, state.th_surf_hover)
                     with nh_n:
-                        b.set_var(wm_btn_c, M3_SURF_HIGHEST)
-                b.set_var(wm_tcol, M3_ON_SURFACE)
+                        b.set_var(wm_btn_c, state.th_surf_highest)
+                b.set_var(wm_tcol, state.th_on_surface)
             with nf_n:
-                b.set_vars([(wm_btn_c, M3_SURF_HIGH), (wm_tcol, M3_MUTED)])
+                b.set_vars([(wm_btn_c, state.th_surf_high), (wm_tcol, state.th_muted)])
         dl.fill_rrect(
             state.win_x[slot] + state.win_w[slot] - 68,
             state.win_y[slot] + 4,
@@ -1775,12 +2046,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             with mf_y:
                 with b.if_else(wm_hover_id.eq(30)) as (mh_y, mh_n):
                     with mh_y:
-                        b.set_var(wm_btn_c, M3_SURF_HOVER)
+                        b.set_var(wm_btn_c, state.th_surf_hover)
                     with mh_n:
-                        b.set_var(wm_btn_c, M3_SURF_HIGHEST)
-                b.set_var(wm_tcol, M3_ON_SURFACE)
+                        b.set_var(wm_btn_c, state.th_surf_highest)
+                b.set_var(wm_tcol, state.th_on_surface)
             with mf_n:
-                b.set_vars([(wm_btn_c, M3_SURF_HIGH), (wm_tcol, M3_MUTED)])
+                b.set_vars([(wm_btn_c, state.th_surf_high), (wm_tcol, state.th_muted)])
         dl.fill_rrect(
             state.win_x[slot] + state.win_w[slot] - 46,
             state.win_y[slot] + 4,
@@ -1806,7 +2077,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     6,
                     6,
                     1.2,
-                    M3_ON_SURFACE_VAR,
+                    state.th_on_surf_var,
                 )
                 dl.fill_rect(
                     state.win_x[slot] + state.win_w[slot] - 41,
@@ -1833,7 +2104,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     with cf_y:
                         b.set_vars([(wm_btn_c, M3_TERTIARY_CONT), (wm_tcol, M3_TERTIARY)])
                     with cf_n:
-                        b.set_vars([(wm_btn_c, M3_SURF_HIGH), (wm_tcol, M3_MUTED)])
+                        b.set_vars([(wm_btn_c, state.th_surf_high), (wm_tcol, state.th_muted)])
         dl.fill_rrect(
             state.win_x[slot] + state.win_w[slot] - 24,
             state.win_y[slot] + 4,
@@ -1872,12 +2143,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         b.min_to(an_tmp, an_tmp, lnch_w * 0.5)
         b.max_to(an_tmp, 0, an_tmp)
         with b.if_(wm_nh > 4):
-            dl.fill_rrect(lnch_x + 2, wm_ny + 3, lnch_w, wm_nh, an_tmp, M3_SURFACE_DIM)
-        dl.fill_rrect(lnch_x, wm_ny, lnch_w, wm_nh, an_tmp, M3_SURF_HIGH)
+            dl.fill_rrect(lnch_x + 2, wm_ny + 3, lnch_w, wm_nh, an_tmp, state.th_surface_dim)
+        dl.fill_rrect(lnch_x, wm_ny, lnch_w, wm_nh, an_tmp, state.th_surf_high)
         with b.if_(wm_nh > 6):
             dl.clip_push(lnch_x + 2, wm_ny + 2, lnch_w - 4, wm_nh - 4)
-            dl.text("Apps", lnch_x + 12, wm_ny + 7, 10, M3_ON_SURFACE_VAR, 1)
-            dl.line(lnch_x + 8, wm_ny + 22, lnch_x + lnch_w - 8, wm_ny + 22, 1, M3_OUTLINE_VAR)
+            dl.text("Apps", lnch_x + 12, wm_ny + 7, 10, state.th_on_surf_var, 1)
+            dl.line(lnch_x + 8, wm_ny + 22, lnch_x + lnch_w - 8, wm_ny + 22, 1, state.th_outline_var)
             with b.if_(lh_vis.eq(1)):
                 dl.fill_rrect(
                     lnch_x + 6,
@@ -1885,36 +2156,36 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     lnch_w - 12,
                     20,
                     8,
-                    M3_PRIMARY_CONT,
+                    state.th_primary_cont,
                 )
             b.set_vars([(wm_n, lnch_labels.length()), (wm_i, 1)])
             with b.repeat_until(wm_i > wm_n):
                 b.set_var(wm_ry, wm_ny + 26 + (wm_i - 1) * 22)
                 with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lh_y, lh_n):
                     with lh_y:
-                        b.set_var(wm_tcol, M3_ON_PRIMARY_CONT)
+                        b.set_var(wm_tcol, state.th_on_prim_cont)
                     with lh_n:
-                        b.set_var(wm_tcol, M3_ON_SURFACE)
+                        b.set_var(wm_tcol, state.th_on_surface)
                 b.call(icon_for_proc, lnch_targets[wm_i], lnch_labels[wm_i])
                 with b.if_else(lnch_kinds[wm_i].eq("builtin")) as (lk_b, lk_p):
                     with lk_b:
                         with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lbi_h, lbi_n):
                             with lbi_h:
-                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_ON_PRIMARY_CONT)
+                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_on_prim_cont)
                             with lbi_n:
-                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_PRIMARY)
-                        dl.text("sys", lnch_x + lnch_w - 30, wm_ry + 6, 9, M3_MUTED, 1)
+                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_primary)
+                        dl.text("sys", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
                     with lk_p:
                         with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lpi_h, lpi_n):
                             with lpi_h:
-                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_ON_PRIMARY_CONT)
+                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_on_prim_cont)
                             with lpi_n:
                                 dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_SECONDARY)
-                        dl.text("bin", lnch_x + lnch_w - 30, wm_ry + 6, 9, M3_MUTED, 1)
+                        dl.text("bin", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
                 dl.text(lnch_labels[wm_i], lnch_x + 26, wm_ry + 5, 10, wm_tcol, 1)
                 b.change_var(wm_i, 1)
             dl.clip_pop()
-        dl.stroke_rrect(lnch_x, wm_ny, lnch_w, wm_nh, an_tmp, 1, M3_OUTLINE)
+        dl.stroke_rrect(lnch_x, wm_ny, lnch_w, wm_nh, an_tmp, 1, state.th_outline)
 
     with b.def_proc(
         "wm_draw_win_live",
@@ -1934,18 +2205,18 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_vars(
                     [
                         (wm_foc_f, 1),
-                        (wm_bcol, M3_FOCUS_OUTLINE),
-                        (wm_hcol, M3_SURF_HIGH),
-                        (wm_tcol, M3_ON_SURFACE),
+                        (wm_bcol, state.th_focus_out),
+                        (wm_hcol, state.th_surf_high),
+                        (wm_tcol, state.th_on_surface),
                     ]
                 )
             with lf_n:
                 b.set_vars(
                     [
                         (wm_foc_f, 0),
-                        (wm_bcol, M3_OUTLINE_VAR),
-                        (wm_hcol, M3_SURF_DEFAULT),
-                        (wm_tcol, M3_ON_SURFACE_VAR),
+                        (wm_bcol, state.th_outline_var),
+                        (wm_hcol, state.th_surf_def),
+                        (wm_tcol, state.th_on_surf_var),
                     ]
                 )
 
@@ -1958,7 +2229,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     vw,
                     vh,
                     an_tmp,
-                    M3_SURFACE_DIM,
+                    state.th_surface_dim,
                 )
             dl.fill_rrect(vx, vy, vw, vh, an_tmp, wm_hcol)
             dl.stroke_rrect(vx, vy, vw, vh, an_tmp, 1, wm_bcol)
@@ -1973,15 +2244,15 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         vw,
                         vh,
                         an_tmp,
-                        M3_SURFACE_DIM,
+                        state.th_surface_dim,
                     )
-                dl.fill_rrect(vx, vy, vw, vh, an_tmp, M3_SURF_LOW)
+                dl.fill_rrect(vx, vy, vw, vh, an_tmp, state.th_surf_low)
                 dl.fill_rrect(vx, vy, vw, DESK_HDR_H, an_tmp, wm_hcol)
                 dl.fill_rect(vx, vy + DESK_HDR_H - an_tmp, vw, an_tmp, wm_hcol)
             with sh_sq:
-                dl.fill_rect(vx, vy, vw, vh, M3_SURF_LOW)
+                dl.fill_rect(vx, vy, vw, vh, state.th_surf_low)
                 dl.fill_rect(vx, vy, vw, DESK_HDR_H, wm_hcol)
-        dl.line(vx + 2, vy + DESK_HDR_H, vx + vw - 2, vy + DESK_HDR_H, 1, M3_OUTLINE_VAR)
+        dl.line(vx + 2, vy + DESK_HDR_H, vx + vw - 2, vy + DESK_HDR_H, 1, state.th_outline_var)
 
         # Clipped header contents (icon, title, and buttons hide gracefully on narrow vw)
         dl.clip_push(vx + 2, vy + 2, vw - 4, DESK_HDR_H - 4)
@@ -1989,9 +2260,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             b.call(icon_for_proc, state.win_app[slot], state.win_title[slot])
             with b.if_else(wm_foc_f.eq(1)) as (ld_y, ld_n):
                 with ld_y:
-                    dl.icon(wm_icon_id, vx + 7, vy + 7, 10, M3_PRIMARY)
+                    dl.icon(wm_icon_id, vx + 7, vy + 7, 10, state.th_primary)
                 with ld_n:
-                    dl.icon(wm_icon_id, vx + 7, vy + 7, 10, M3_ON_SURFACE_VAR)
+                    dl.icon(wm_icon_id, vx + 7, vy + 7, 10, state.th_on_surf_var)
         with b.if_(vw > 76):
             with b.if_else(vw >= 118) as (tw_btns, tw_nobtns):
                 with tw_btns:
@@ -2003,9 +2274,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(vw >= 118):
             with b.if_else(wm_foc_f.eq(1)) as (lbf_y, lbf_n):
                 with lbf_y:
-                    b.set_vars([(wm_btn_c, M3_SURF_HIGHEST), (wm_tcol, M3_ON_SURFACE)])
+                    b.set_vars([(wm_btn_c, state.th_surf_highest), (wm_tcol, state.th_on_surface)])
                 with lbf_n:
-                    b.set_vars([(wm_btn_c, M3_SURF_HIGH), (wm_tcol, M3_MUTED)])
+                    b.set_vars([(wm_btn_c, state.th_surf_high), (wm_tcol, state.th_muted)])
             dl.fill_rrect(vx + vw - 68, vy + 4, 18, 16, 8, wm_btn_c)
             dl.line(vx + vw - 63, vy + 12, vx + vw - 55, vy + 12, 1.4, wm_tcol)
             dl.fill_rrect(vx + vw - 46, vy + 4, 18, 16, 8, wm_btn_c)
@@ -2013,14 +2284,14 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 with lic_max:
                     dl.stroke_rect(vx + vw - 41, vy + 8, 8, 8, 1.3, wm_tcol)
                 with lic_res:
-                    dl.stroke_rect(vx + vw - 39, vy + 8, 6, 6, 1.2, M3_ON_SURFACE_VAR)
+                    dl.stroke_rect(vx + vw - 39, vy + 8, 6, 6, 1.2, state.th_on_surf_var)
                     dl.fill_rect(vx + vw - 41, vy + 10, 6, 6, wm_btn_c)
                     dl.stroke_rect(vx + vw - 41, vy + 10, 6, 6, 1.2, wm_tcol)
             with b.if_else(wm_foc_f.eq(1)) as (lcf_y, lcf_n):
                 with lcf_y:
                     b.set_vars([(wm_btn_c, M3_TERTIARY_CONT), (wm_tcol, M3_TERTIARY)])
                 with lcf_n:
-                    b.set_vars([(wm_btn_c, M3_SURF_HIGH), (wm_tcol, M3_MUTED)])
+                    b.set_vars([(wm_btn_c, state.th_surf_high), (wm_tcol, state.th_muted)])
             dl.fill_rrect(vx + vw - 24, vy + 4, 18, 16, 8, wm_btn_c)
             dl.line(vx + vw - 18, vy + 9, vx + vw - 12, vy + 15, 1.4, wm_tcol)
             dl.line(vx + vw - 12, vy + 9, vx + vw - 18, vy + 15, 1.4, wm_tcol)
@@ -2060,10 +2331,10 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             with fr_r:
                 dl.stroke_rrect(vx, vy, vw, vh, an_tmp, 1, wm_bcol)
                 with b.if_((vw >= 48).and_(vh >= 36)):
-                    dl.line(vx + vw - 8, vy + vh - 3, vx + vw - 3, vy + vh - 8, 1, M3_OUTLINE)
-                    dl.line(vx + vw - 5, vy + vh - 3, vx + vw - 3, vy + vh - 5, 1, M3_OUTLINE)
+                    dl.line(vx + vw - 8, vy + vh - 3, vx + vw - 3, vy + vh - 8, 1, state.th_outline)
+                    dl.line(vx + vw - 5, vy + vh - 3, vx + vw - 3, vy + vh - 5, 1, state.th_outline)
             with fr_s:
-                dl.stroke_rect(vx, vy, vw, vh, 1, M3_OUTLINE_VAR)
+                dl.stroke_rect(vx, vy, vw, vh, 1, state.th_outline_var)
 
     with b.def_proc("wm_draw_window", ["slot", "dirty_mode"], warp=True) as (
         draw_win_proc,
@@ -2075,18 +2346,18 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_vars(
                     [
                         (wm_foc_f, 1),
-                        (wm_bcol, M3_FOCUS_OUTLINE),
-                        (wm_hcol, M3_SURF_HIGH),
-                        (wm_tcol, M3_ON_SURFACE),
+                        (wm_bcol, state.th_focus_out),
+                        (wm_hcol, state.th_surf_high),
+                        (wm_tcol, state.th_on_surface),
                     ]
                 )
             with wf_no:
                 b.set_vars(
                     [
                         (wm_foc_f, 0),
-                        (wm_bcol, M3_OUTLINE_VAR),
-                        (wm_hcol, M3_SURF_DEFAULT),
-                        (wm_tcol, M3_ON_SURFACE_VAR),
+                        (wm_bcol, state.th_outline_var),
+                        (wm_hcol, state.th_surf_def),
+                        (wm_tcol, state.th_on_surf_var),
                     ]
                 )
 
@@ -2109,32 +2380,33 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                 state.win_y[slot] + DESK_SHADOW_DY,
                                 state.win_w[slot],
                                 state.win_h[slot],
-                                DESK_WIN_R,
-                                M3_SURFACE_DIM,
+                                state.cfg_win_radius,
+                                state.th_surface_dim,
                             )
                         dl.fill_rrect(
                             state.win_x[slot],
                             state.win_y[slot],
                             state.win_w[slot],
                             state.win_h[slot],
-                            DESK_WIN_R,
-                            M3_SURF_LOW,
+                            state.cfg_win_radius,
+                            state.th_surf_low,
                         )
                         dl.fill_rrect(
                             state.win_x[slot],
                             state.win_y[slot],
                             state.win_w[slot],
                             DESK_HDR_H,
-                            DESK_WIN_R,
+                            state.cfg_win_radius,
                             wm_hcol,
                         )
-                        dl.fill_rect(
-                            state.win_x[slot],
-                            state.win_y[slot] + DESK_HDR_H - DESK_WIN_R,
-                            state.win_w[slot],
-                            DESK_WIN_R,
-                            wm_hcol,
-                        )
+                        with b.if_(state.cfg_win_radius > 0):
+                            dl.fill_rect(
+                                state.win_x[slot],
+                                state.win_y[slot] + DESK_HDR_H - state.cfg_win_radius,
+                                state.win_w[slot],
+                                state.cfg_win_radius,
+                                wm_hcol,
+                            )
                     with w_max:
                         dl.fill_rect(
                             state.win_x[slot],
@@ -2149,14 +2421,14 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     state.win_x[slot] + state.win_w[slot] - 2,
                     state.win_y[slot] + DESK_HDR_H,
                     1,
-                    M3_OUTLINE_VAR,
+                    state.th_outline_var,
                 )
                 b.call(icon_for_proc, state.win_app[slot], state.win_title[slot])
                 with b.if_else(wm_foc_f.eq(1)) as (df_y, df_n):
                     with df_y:
-                        dl.icon(wm_icon_id, state.win_x[slot] + 7, state.win_y[slot] + 7, 10, M3_PRIMARY)
+                        dl.icon(wm_icon_id, state.win_x[slot] + 7, state.win_y[slot] + 7, 10, state.th_primary)
                     with df_n:
-                        dl.icon(wm_icon_id, state.win_x[slot] + 7, state.win_y[slot] + 7, 10, M3_ON_SURFACE_VAR)
+                        dl.icon(wm_icon_id, state.win_x[slot] + 7, state.win_y[slot] + 7, 10, state.th_on_surf_var)
                 dl.clip_push(
                     state.win_x[slot] + 20,
                     state.win_y[slot] + 2,
@@ -2187,7 +2459,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         state.win_y[slot],
                         state.win_w[slot],
                         state.win_h[slot],
-                        DESK_WIN_R,
+                        state.cfg_win_radius,
                         1,
                         wm_bcol,
                     )
@@ -2197,7 +2469,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         state.win_x[slot] + state.win_w[slot] - 3,
                         state.win_y[slot] + state.win_h[slot] - 8,
                         1,
-                        M3_OUTLINE,
+                        state.th_outline,
                     )
                     dl.line(
                         state.win_x[slot] + state.win_w[slot] - 5,
@@ -2205,7 +2477,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         state.win_x[slot] + state.win_w[slot] - 3,
                         state.win_y[slot] + state.win_h[slot] - 5,
                         1,
-                        M3_OUTLINE,
+                        state.th_outline,
                     )
                 with fr_max:
                     dl.stroke_rect(
@@ -2214,23 +2486,23 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         state.win_w[slot],
                         state.win_h[slot],
                         1,
-                        M3_OUTLINE_VAR,
+                        state.th_outline_var,
                     )
 
     with b.def_proc("wm_draw_bar", [], warp=True) as (draw_bar_proc, _):
         with b.if_else(state.wm_env.eq("tilewm")) as (tb_tile, tb_desk):
             with tb_tile:
-                dl.fill_rect(0, 0, SCREEN_W, TILE_BAR_H, M3_SURF_DEFAULT)
-                dl.line(0, TILE_BAR_H, SCREEN_W, TILE_BAR_H, 1, M3_OUTLINE_VAR)
-                dl.text("tilewm", 8, 7, 10, M3_PRIMARY, 1)
-                dl.fill_rrect(58, 4, 48, 16, 8, M3_SURF_HIGHEST)
-                dl.text("+Term", 63, 7, 10, M3_ON_SURFACE, 1)
-                dl.fill_rrect(110, 4, 52, 16, 8, M3_SURF_HIGHEST)
-                dl.text("+Files", 115, 7, 10, M3_ON_SURFACE, 1)
-                dl.fill_rrect(166, 4, 46, 16, 8, M3_SURF_HIGHEST)
-                dl.text("+Edit", 171, 7, 10, M3_ON_SURFACE, 1)
-                dl.fill_rrect(216, 4, 38, 16, 8, M3_SURF_HIGHEST)
-                dl.text("TTY", 224, 7, 10, M3_ON_SURFACE_VAR, 1)
+                dl.fill_rect(0, 0, SCREEN_W, TILE_BAR_H, state.th_surf_def)
+                dl.line(0, TILE_BAR_H, SCREEN_W, TILE_BAR_H, 1, state.th_outline_var)
+                dl.text("tilewm", 8, 7, 10, state.th_primary, 1)
+                dl.fill_rrect(58, 4, 48, 16, 8, state.th_surf_highest)
+                dl.text("+Term", 63, 7, 10, state.th_on_surface, 1)
+                dl.fill_rrect(110, 4, 52, 16, 8, state.th_surf_highest)
+                dl.text("+Files", 115, 7, 10, state.th_on_surface, 1)
+                dl.fill_rrect(166, 4, 46, 16, 8, state.th_surf_highest)
+                dl.text("+Edit", 171, 7, 10, state.th_on_surface, 1)
+                dl.fill_rrect(216, 4, 38, 16, 8, state.th_surf_highest)
+                dl.text("TTY", 224, 7, 10, state.th_on_surf_var, 1)
 
                 with b.if_else(wm_prefix.eq(1)) as (pref_on, pref_off):
                     with pref_on:
@@ -2244,29 +2516,30 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             1,
                         )
                     with pref_off:
-                        dl.text("`:cmd  ~:tty", 264, 7, 9, M3_MUTED, 1)
+                        dl.text("`:cmd  ~:tty", 264, 7, 9, state.th_muted, 1)
 
-                dl.fill_rrect(566, 4, 66, 16, 8, M3_SECONDARY_CONT)
-                dl.text(join("FPS ", state.os_fps), 574, 7, 10, M3_SECONDARY, 1)
+                with b.if_(state.cfg_show_fps.eq(1)):
+                    dl.fill_rrect(566, 4, 66, 16, 8, M3_SECONDARY_CONT)
+                    dl.text(join("FPS ", state.os_fps), 574, 7, 10, M3_SECONDARY, 1)
 
             with tb_desk:
                 by = SCREEN_H - DESK_DOCK_MB - DESK_DOCK_H
-                dl.fill_rrect(DESK_DOCK_X, by + 2, DESK_DOCK_W, DESK_DOCK_H, DESK_DOCK_R, M3_SURFACE_DIM)
-                dl.fill_rrect(DESK_DOCK_X, by, DESK_DOCK_W, DESK_DOCK_H, DESK_DOCK_R, M3_SURF_DEFAULT)
-                dl.stroke_rrect(DESK_DOCK_X, by, DESK_DOCK_W, DESK_DOCK_H, DESK_DOCK_R, 1, M3_OUTLINE_VAR)
+                dl.fill_rrect(DESK_DOCK_X, by + 2, DESK_DOCK_W, DESK_DOCK_H, DESK_DOCK_R, state.th_surface_dim)
+                dl.fill_rrect(DESK_DOCK_X, by, DESK_DOCK_W, DESK_DOCK_H, DESK_DOCK_R, state.th_surf_def)
+                dl.stroke_rrect(DESK_DOCK_X, by, DESK_DOCK_W, DESK_DOCK_H, DESK_DOCK_R, 1, state.th_outline_var)
 
                 # Apps expressive primary pill
                 with b.if_else((lnch_open.eq(1)).or_(wm_hover_id.eq(1))) as (ap_hi, ap_lo):
                     with ap_hi:
-                        b.set_var(wm_btn_c, M3_PRIMARY_HOVER)
+                        b.set_var(wm_btn_c, state.th_primary_hov)
                     with ap_lo:
-                        b.set_var(wm_btn_c, M3_PRIMARY)
+                        b.set_var(wm_btn_c, state.th_primary)
                 dl.fill_rrect(DESK_DOCK_X + 6, by + 4, 64, 20, 10, wm_btn_c)
-                dl.fill_rect(DESK_DOCK_X + 14, by + 10, 3, 3, M3_ON_PRIMARY)
-                dl.fill_rect(DESK_DOCK_X + 18, by + 10, 3, 3, M3_ON_PRIMARY)
-                dl.fill_rect(DESK_DOCK_X + 14, by + 14, 3, 3, M3_ON_PRIMARY)
-                dl.fill_rect(DESK_DOCK_X + 18, by + 14, 3, 3, M3_ON_PRIMARY)
-                dl.text("Apps", DESK_DOCK_X + 26, by + 9, 10, M3_ON_PRIMARY, 1)
+                dl.fill_rect(DESK_DOCK_X + 14, by + 10, 3, 3, state.th_on_primary)
+                dl.fill_rect(DESK_DOCK_X + 18, by + 10, 3, 3, state.th_on_primary)
+                dl.fill_rect(DESK_DOCK_X + 14, by + 14, 3, 3, state.th_on_primary)
+                dl.fill_rect(DESK_DOCK_X + 18, by + 14, 3, 3, state.th_on_primary)
+                dl.text("Apps", DESK_DOCK_X + 26, by + 9, 10, state.th_on_primary, 1)
 
                 # Center open window pills in stable DOCK_IDS order + sliding lavender active pill
                 b.set_vars([(wm_n, dock_ids.length()), (wm_i, 1)])
@@ -2280,24 +2553,24 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             with dk_min_bg:
                                 with b.if_else(wm_hover_id.eq(10 + wm_i)) as (mh_y, mh_n):
                                     with mh_y:
-                                        b.set_var(wm_btn_c, M3_SURF_HIGH)
+                                        b.set_var(wm_btn_c, state.th_surf_high)
                                     with mh_n:
-                                        b.set_var(wm_btn_c, M3_SURF_LOW)
+                                        b.set_var(wm_btn_c, state.th_surf_low)
                                 dl.fill_rrect(wm_nx, by + 4, wm_tw, 20, 10, wm_btn_c)
-                                dl.stroke_rrect(wm_nx, by + 4, wm_tw, 20, 10, 1, M3_OUTLINE_VAR)
+                                dl.stroke_rrect(wm_nx, by + 4, wm_tw, 20, 10, 1, state.th_outline_var)
                             with dk_vis_bg:
                                 with b.if_else(wm_hover_id.eq(10 + wm_i)) as (th_y, th_n):
                                     with th_y:
-                                        b.set_var(wm_btn_c, M3_SURF_HOVER)
+                                        b.set_var(wm_btn_c, state.th_surf_hover)
                                     with th_n:
-                                        b.set_var(wm_btn_c, M3_SURF_HIGHEST)
+                                        b.set_var(wm_btn_c, state.th_surf_highest)
                                 dl.fill_rrect(wm_nx, by + 4, wm_tw, 20, 10, wm_btn_c)
                         b.change_var(wm_i, 1)
 
                     with b.if_(dk_has_pill.eq(1)):
                         dl.clip_push(88, by + 2, 418, 24)
-                        dl.fill_rrect(dk_cx, by + 4, dk_cw, 20, 10, M3_PRIMARY_CONT)
-                        dl.stroke_rrect(dk_cx, by + 4, dk_cw, 20, 10, 1, M3_PRIMARY)
+                        dl.fill_rrect(dk_cx, by + 4, dk_cw, 20, 10, state.th_primary_cont)
+                        dl.stroke_rrect(dk_cx, by + 4, dk_cw, 20, 10, 1, state.th_primary)
                         dl.clip_pop()
 
                     b.set_var(wm_i, 1)
@@ -2308,9 +2581,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             b.call(icon_for_proc, state.win_app[wm_slot], state.win_title[wm_slot])
                             with b.if_else(state.win_min[wm_slot].eq(1)) as (tf_min, tf_vis):
                                 with tf_min:
-                                    dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, M3_MUTED)
+                                    dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, state.th_muted)
                                     dl.clip_push(wm_nx + 17, by + 5, wm_tw - 21, 18)
-                                    dl.text(state.win_title[wm_slot], wm_nx + 18, by + 8, 10, M3_MUTED, 1)
+                                    dl.text(state.win_title[wm_slot], wm_nx + 18, by + 8, 10, state.th_muted, 1)
                                     dl.clip_pop()
                                     dl.line(
                                         wm_nx + wm_tw * 0.5 - 6,
@@ -2318,35 +2591,38 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                         wm_nx + wm_tw * 0.5 + 6,
                                         by + 21,
                                         1,
-                                        M3_OUTLINE,
+                                        state.th_outline,
                                     )
                                 with tf_vis:
                                     with b.if_else(dock_ids[wm_i].eq(state.wm_focus_id)) as (tf_y, tf_n):
                                         with tf_y:
-                                            dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, M3_PRIMARY)
+                                            dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, state.th_primary)
                                             dl.clip_push(wm_nx + 17, by + 5, wm_tw - 21, 18)
-                                            dl.text(state.win_title[wm_slot], wm_nx + 18, by + 9, 10, M3_ON_PRIMARY_CONT, 1)
+                                            dl.text(state.win_title[wm_slot], wm_nx + 18, by + 9, 10, state.th_on_prim_cont, 1)
                                             dl.clip_pop()
                                         with tf_n:
-                                            dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, M3_ON_SURFACE_VAR)
+                                            dl.icon(wm_icon_id, wm_nx + 5, by + 9, 10, state.th_on_surf_var)
                                             dl.clip_push(wm_nx + 17, by + 5, wm_tw - 21, 18)
-                                            dl.text(state.win_title[wm_slot], wm_nx + 18, by + 9, 10, M3_ON_SURFACE_VAR, 1)
+                                            dl.text(state.win_title[wm_slot], wm_nx + 18, by + 9, 10, state.th_on_surf_var, 1)
                                             dl.clip_pop()
                         b.change_var(wm_i, 1)
 
                 # Right system pills: TTY & FPS
                 with b.if_else(wm_hover_id.eq(2)) as (tty_h, tty_n):
                     with tty_h:
-                        b.set_var(wm_btn_c, M3_SURF_HOVER)
+                        b.set_var(wm_btn_c, state.th_surf_hover)
                     with tty_n:
-                        b.set_var(wm_btn_c, M3_SURF_HIGHEST)
+                        b.set_var(wm_btn_c, state.th_surf_highest)
                 dl.fill_rrect(510, by + 4, 40, 20, 10, wm_btn_c)
-                dl.text("TTY", 519, by + 9, 10, M3_ON_SURFACE_VAR, 1)
+                dl.text("TTY", 519, by + 9, 10, state.th_on_surf_var, 1)
 
-                dl.fill_rrect(554, by + 4, 66, 20, 10, M3_SECONDARY_CONT)
-                dl.text(join("FPS ", state.os_fps), 564, by + 9, 10, M3_SECONDARY, 1)
+                with b.if_(state.cfg_show_fps.eq(1)):
+                    dl.fill_rrect(554, by + 4, 66, 20, 10, M3_SECONDARY_CONT)
+                    dl.text(join("FPS ", state.os_fps), 564, by + 9, 10, M3_SECONDARY, 1)
 
     with b.def_proc("wm_draw_fps_badge", [], warp=True) as (draw_fps_proc, _):
+        with b.if_(state.cfg_show_fps.eq(0)):
+            b.stop_this_script()
         with b.if_else(state.wm_env.eq("tilewm")) as (ft_tile, ft_desk):
             with ft_tile:
                 dl.fill_rrect(566, 4, 66, 16, 8, M3_SECONDARY_CONT)
@@ -2361,7 +2637,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
         with b.if_(wa_kind > 0):
             b.set_vars([(an_busy, 1), (wm_slot, state.win_id.item_num(wa_win_id))])
-            b.set_var(an_t, (an_now - wa_t0) / wa_dur)
+            b.call(anim_prog_proc, wa_t0, wa_dur)
             with b.if_else((an_t >= 1).or_(wm_slot <= 0)) as (wa_done, wa_run):
                 with wa_done:
                     b.call(finish_wa_proc)
@@ -2411,7 +2687,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_var(an_busy, 1)
                 with b.if_else(lnch_anim.eq(1)) as (la_op, la_cl):
                     with la_op:
-                        b.set_var(an_t, (an_now - lnch_t0) / ANIM_LNCH_OPEN_DUR)
+                        b.call(anim_prog_proc, lnch_t0, ANIM_LNCH_OPEN_DUR)
                         with b.if_else(an_t >= 1) as (lao_d, lao_s):
                             with lao_d:
                                 b.set_vars(
@@ -2433,7 +2709,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                 b.max_to(lnch_ch, 0, lnch_ch)
                                 b.set_var(lnch_cy, lnch_y + (lnch_h - lnch_ch) + lnch_coff)
                     with la_cl:
-                        b.set_var(an_t, (an_now - lnch_t0) / ANIM_LNCH_CLOSE_DUR)
+                        b.call(anim_prog_proc, lnch_t0, ANIM_LNCH_CLOSE_DUR)
                         with b.if_else(an_t >= 1) as (lac_d, lac_s):
                             with lac_d:
                                 b.set_vars(
@@ -2460,7 +2736,8 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
         with b.if_else(lh_active.eq(1)) as (lh_run, lh_fin):
             with lh_run:
-                b.set_vars([(an_busy, 1), (an_t, (an_now - lh_t0) / ANIM_LNCH_HOV_DUR)])
+                b.set_var(an_busy, 1)
+                b.call(anim_prog_proc, lh_t0, ANIM_LNCH_HOV_DUR)
                 with b.if_else(an_t >= 1) as (lhd, lhs):
                     with lhd:
                         b.set_vars([(lh_cy, lh_ey), (lh_active, 2)])
@@ -2473,7 +2750,8 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
         with b.if_else(dk_active.eq(1)) as (dk_run, dk_fin):
             with dk_run:
-                b.set_vars([(an_busy, 1), (an_t, (an_now - dk_t0) / ANIM_DOCK_DUR)])
+                b.set_var(an_busy, 1)
+                b.call(anim_prog_proc, dk_t0, ANIM_DOCK_DUR)
                 with b.if_else(an_t >= 1) as (dkd, dks):
                     with dkd:
                         b.set_vars([(dk_cx, dk_ex), (dk_cw, dk_ew), (dk_active, 2)])
@@ -2495,9 +2773,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_var(an_busy, 1)
                 with b.if_else(exp_anim.eq(1)) as (ex_dur_o, ex_dur_c):
                     with ex_dur_o:
-                        b.set_var(an_t, (an_now - exp_t0) / ANIM_EXP_DUR)
+                        b.call(anim_prog_proc, exp_t0, ANIM_EXP_DUR)
                     with ex_dur_c:
-                        b.set_var(an_t, (an_now - exp_t0) / ANIM_EXP_CLOSE_DUR)
+                        b.call(anim_prog_proc, exp_t0, ANIM_EXP_CLOSE_DUR)
                 with b.if_else(an_t >= 1) as (exd, exs):
                     with exd:
                         b.set_var(exp_cy, exp_ey)
@@ -2611,7 +2889,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     196,
                     164,
                     11,
-                    M3_MUTED,
+                    state.th_muted,
                     1,
                 )
             with has_wins:
@@ -2813,6 +3091,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
     with b.when_broadcast_received("os:init_apps"):
         b.hide()
         b.call(anim_reset_proc)
+        b.call(cfg_reload_proc)
         b.set_vars(
             [
                 (wm_next_id, 1),
@@ -2890,7 +3169,30 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             b.call(exit_tty_proc)
         with b.if_(state.wm_req_op.eq("redraw")):
             b.set_var(wm_full_dirty, 1)
+        with b.if_(state.wm_req_op.eq("refresh_launcher")):
+            b.call(refresh_lnch_proc)
+            b.set_var(wm_full_dirty, 1)
         b.set_var(state.wm_req_op, "")
+
+    with b.when_broadcast_received("cfg:reload"):
+        b.call(cfg_reload_proc)
+
+    with b.when_broadcast_received("cfg:call"):
+        with b.if_(state.cfg_req_op.eq("get")):
+            b.call(cfg_get_proc, state.cfg_req_key)
+        with b.if_(state.cfg_req_op.eq("set")):
+            b.call(cfg_kv_proc, state.cfg_req_key, state.cfg_req_val)
+            with b.if_(state.cfg_res_err.eq(0)):
+                b.call(cfg_theme_proc)
+                b.call(cfg_save_proc)
+        with b.if_(state.cfg_req_op.eq("reload")):
+            b.call(cfg_reload_proc)
+        with b.if_(state.cfg_req_op.eq("reset")):
+            b.call(cfg_def_proc)
+            b.call(cfg_theme_proc)
+            b.call(cfg_save_proc)
+            b.set_var(state.cfg_res_err, 0)
+        b.set_var(state.cfg_req_op, "")
 
     with b.when_broadcast_received("os:wm_tick"):
         b.call(wm_tick_proc)

@@ -599,7 +599,7 @@ class PenPyCompiler:
                 if node.func.id in self.functions:
                     return self.func_ret_types.get(self.functions[node.func.id].mangled_name)
             chain = _extract_attr_chain(node.func)
-            if chain in (["vfs", "read"], ["vfs", "ls"], ["clip", "get"], ["gfx", "rgb"]):
+            if chain in (["vfs", "read"], ["vfs", "ls"], ["clip", "get"], ["sys", "clip_get"], ["sys", "cfg_get"], ["gfx", "rgb"]):
                 return "str"
             if chain == ["vfs", "stat"] and len(node.args) >= 1:
                 return "str"
@@ -1639,6 +1639,27 @@ class PenPyCompiler:
             else:
                 self.emit(f"sys_spawn {p_v}")
             return "0"
+        if chain == ["sys", "cfg_get"]:
+            k_v = self._emit_expr(node.args[0])
+            dst = self.alloc_tmp()
+            self.emit(f"cfg_get {k_v} {dst}")
+            return dst
+        if chain == ["sys", "cfg_set"]:
+            k_v = self._emit_expr(node.args[0])
+            v_v = self._emit_expr(node.args[1])
+            self.emit(f"cfg_set {k_v} {v_v}")
+            return "0"
+        if chain == ["sys", "cfg_reload"]:
+            self.emit("cfg_reload")
+            return "0"
+        if chain == ["sys", "clip_set"]:
+            arg = self._emit_expr(node.args[0])
+            self.emit(f"clip_set {arg}")
+            return "0"
+        if chain == ["sys", "clip_get"]:
+            dst = self.alloc_tmp()
+            self.emit(f"clip_get {dst}")
+            return dst
 
         if chain == ["vfs", "read"]:
             p = self._emit_expr(node.args[0])

@@ -11,10 +11,32 @@ from ..assets.font_data import (
     FONT_UNIT_H,
 )
 from ..config import (
+    DESK_WIN_R,
     DIRTY_FULL,
     DT_MAX,
     HALF_H,
     HALF_W,
+    M3_FOCUS_OUTLINE,
+    M3_MUTED,
+    M3_ON_PRIMARY,
+    M3_ON_PRIMARY_CONT,
+    M3_ON_SURFACE,
+    M3_ON_SURFACE_VAR,
+    M3_OUTLINE,
+    M3_OUTLINE_VAR,
+    M3_PRIMARY,
+    M3_PRIMARY_CONT,
+    M3_PRIMARY_HOVER,
+    M3_SURFACE,
+    M3_SURFACE_DIM,
+    M3_SURF_DEFAULT,
+    M3_SURF_HIGH,
+    M3_SURF_HIGHEST,
+    M3_SURF_HOVER,
+    M3_SURF_LOW,
+    M3_WALL_SHAPE1,
+    M3_WALL_SHAPE2,
+    M3_WALL_SHAPE3,
     SCREEN_H,
     SCREEN_W,
     TARGET_FPS,
@@ -121,6 +143,42 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.paste_target, ""),
                 (state.sh_ext_cmd, ""),
                 (state.os_clipboard, ""),
+                (state.sys_clipboard, ""),
+                (state.snap_pending, 0),
+                (state.cfg_theme, "dark"),
+                (state.cfg_accent, ""),
+                (state.cfg_wallpaper, "default"),
+                (state.cfg_anim_scale, 1),
+                (state.cfg_show_fps, 1),
+                (state.cfg_win_radius, DESK_WIN_R),
+                (state.cfg_req_op, ""),
+                (state.cfg_req_key, ""),
+                (state.cfg_req_val, ""),
+                (state.cfg_res_val, ""),
+                (state.cfg_res_err, 0),
+                (state.th_surface, M3_SURFACE),
+                (state.th_surface_dim, M3_SURFACE_DIM),
+                (state.th_surf_low, M3_SURF_LOW),
+                (state.th_surf_def, M3_SURF_DEFAULT),
+                (state.th_surf_high, M3_SURF_HIGH),
+                (state.th_surf_highest, M3_SURF_HIGHEST),
+                (state.th_surf_hover, M3_SURF_HOVER),
+                (state.th_primary, M3_PRIMARY),
+                (state.th_primary_hov, M3_PRIMARY_HOVER),
+                (state.th_on_primary, M3_ON_PRIMARY),
+                (state.th_primary_cont, M3_PRIMARY_CONT),
+                (state.th_on_prim_cont, M3_ON_PRIMARY_CONT),
+                (state.th_focus_out, M3_FOCUS_OUTLINE),
+                (state.th_on_surface, M3_ON_SURFACE),
+                (state.th_on_surf_var, M3_ON_SURFACE_VAR),
+                (state.th_muted, M3_MUTED),
+                (state.th_outline, M3_OUTLINE),
+                (state.th_outline_var, M3_OUTLINE_VAR),
+                (state.th_wall1, M3_WALL_SHAPE1),
+                (state.th_wall2, M3_WALL_SHAPE2),
+                (state.th_wall3, M3_WALL_SHAPE3),
+                (state.th_wall_col, M3_SURFACE),
+                (state.th_wall_mode, 0),
                 (state.exp_active, 0),
                 (state.exp_title, ""),
                 (state.exp_data, ""),
@@ -188,6 +246,12 @@ def build_stage_boot(project: Project, state: OSState) -> None:
 
             with b.if_(state.paste_pending.eq(1)):
                 b.broadcast_and_wait("os:paste")
+                b.broadcast_and_wait("kb:sync")
+                b.set_var(state.os_now, (days_since_2000() * 86400) - state.os_boot_t)
+                b.set_var(state.os_last_t, state.os_now)
+
+            with b.if_(state.snap_pending.eq(1)):
+                b.broadcast_and_wait("os:snap_load")
                 b.broadcast_and_wait("kb:sync")
                 b.set_var(state.os_now, (days_since_2000() * 86400) - state.os_boot_t)
                 b.set_var(state.os_last_t, state.os_now)

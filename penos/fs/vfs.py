@@ -4,7 +4,7 @@ from __future__ import annotations
 import glob
 import os
 
-from sb3gen import BlockBuilder, Project, Sprite, join, letter_of, str_length
+from sb3gen import BlockBuilder, Project, Sprite, contains, join, letter_of, not_, str_length
 from tools.py2ps import compile_file
 
 from ..config import (
@@ -26,6 +26,8 @@ from ..config import (
     VFS_OP_READ,
     VFS_OP_RESOLVE,
     VFS_OP_RM,
+    VFS_OP_SNAP_LOAD,
+    VFS_OP_SNAP_SAVE,
     VFS_OP_STAT,
     VFS_OP_TOUCH,
     VFS_OP_WRITE,
@@ -102,6 +104,25 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
     cp_data = sp.add_var("cp_data", "")
     cp_meta = sp.add_var("cp_meta", "")
 
+    sn_i = sp.add_var("sn_i", 0)
+    sn_n = sp.add_var("sn_n", 0)
+    sn_top = sp.add_var("sn_top", 0)
+    sn_cnt = sp.add_var("sn_cnt", 0)
+    sn_out = sp.add_var("sn_out", "")
+    sn_enc = sp.add_var("sn_enc", "")
+    sn_path = sp.add_var("sn_path", "")
+    sn_data = sp.add_var("sn_data", "")
+    sn_dir = sp.add_var("sn_dir", "")
+    sn_pos = sp.add_var("sn_pos", 0)
+    sn_len = sp.add_var("sn_len", 0)
+    sn_plen = sp.add_var("sn_plen", 0)
+    sn_dlen = sp.add_var("sn_dlen", 0)
+    sn_k = sp.add_var("sn_k", 0)
+    sn_slash = sp.add_var("sn_slash", 0)
+    sn_ch = sp.add_var("sn_ch", "")
+    sn_nch = sp.add_var("sn_nch", "")
+    sn_hdr = sp.add_var("sn_hdr", "")
+
     # 1. Allocator (reuses tombstoned "" slots)
     with b.def_proc(
         "vfs_alloc",
@@ -170,14 +191,14 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         b.call(alloc_proc, "d", 4, "user", "", "user")
         b.call(alloc_proc, "d", 6, "examples", "", "user")
 
-        # Starter files in /etc and /home/user
+        # Starter files in /etc and /home/user (tagged "boot" so snapshots capture user changes)
         b.call(
             alloc_proc,
             "f",
             3,
             "os-release",
             f'NAME="{OS_NAME}"\nVERSION="{OS_VERSION}"\nARCH="scratch3-pen"\nDISPLAY="640x360"',
-            "sys",
+            "boot",
         )
         b.call(
             alloc_proc,
@@ -185,18 +206,26 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             3,
             "motd",
             f"{OS_NAME} {OS_VERSION} (tty1) - 100% Pen Console\nType 'help' for commands, 'pkg list' for packages, Shift+Enter to paste.",
-            "sys",
+            "boot",
         )
-        b.call(alloc_proc, "f", 3, "hostname", "penos", "sys")
-        b.call(alloc_proc, "f", 3, "pkg.db", "", "sys")
-        b.call(alloc_proc, "f", 3, "assoc.conf", ".vec=/bin/vector.ps", "sys")
+        b.call(alloc_proc, "f", 3, "hostname", "penos", "boot")
+        b.call(alloc_proc, "f", 3, "pkg.db", "", "boot")
+        b.call(alloc_proc, "f", 3, "assoc.conf", ".vec=/bin/vector.ps", "boot")
+        b.call(
+            alloc_proc,
+            "f",
+            3,
+            "settings.cfg",
+            "theme=dark\naccent=\nwallpaper=default\nanim_scale=1\nshow_fps=1\nwin_radius=8",
+            "boot",
+        )
         b.call(
             alloc_proc,
             "f",
             6,
             "readme.txt",
             "Welcome to PenOS!\nCommands: ls, cat, edit <file>, import <file>, run <file.ps>\nGUI Apps in /bin (run inside desktop/tilewm): cube3d, paint\nExamples in /home/user/examples/: bounce.ps, sysreport.ps",
-            "user",
+            "boot",
         )
 
         bounce_src = "\n".join(
@@ -377,10 +406,10 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             ]
         )
 
-        b.call(alloc_proc, "f", 7, "bounce.ps", bounce_src, "user")
-        b.call(alloc_proc, "f", 7, "sysreport.ps", sysreport_src, "user")
+        b.call(alloc_proc, "f", 7, "bounce.ps", bounce_src, "boot")
+        b.call(alloc_proc, "f", 7, "sysreport.ps", sysreport_src, "boot")
         for app_ps_name, app_ps_src in _compile_apps_dir():
-            b.call(alloc_proc, "f", 2, app_ps_name, app_ps_src, "sys")
+            b.call(alloc_proc, "f", 2, app_ps_name, app_ps_src, "boot")
         b.set_var(state.vfs_res_err, VFS_OK)
 
     # 4. Path resolver (supports absolute, relative, ., .., //)
@@ -659,8 +688,11 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
                                 )
                         with ovw_b:
                             b.replace_item(state.vfs_data, state.vfs_res_id, data_arg)
-            with b.if_(meta_arg.ne("")):
-                b.replace_item(state.vfs_meta, state.vfs_res_id, meta_arg)
+            with b.if_else(meta_arg.ne("")) as (has_m, no_m):
+                with has_m:
+                    b.replace_item(state.vfs_meta, state.vfs_res_id, meta_arg)
+                with no_m:
+                    b.replace_item(state.vfs_meta, state.vfs_res_id, "user")
             b.set_var(state.vfs_res_err, VFS_OK)
             b.stop_this_script()
 
@@ -671,13 +703,16 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             .or_(state.vfs_res_leaf.eq(".."))
         ):
             b.stop_this_script()
+        b.set_var(sn_ch, meta_arg)
+        with b.if_(sn_ch.eq("")):
+            b.set_var(sn_ch, "user")
         b.call(
             alloc_proc,
             "f",
             state.vfs_res_parent,
             state.vfs_res_leaf,
             data_arg,
-            meta_arg,
+            sn_ch,
         )
         b.set_vars([(state.vfs_res_id, va_id), (state.vfs_res_err, VFS_OK)])
 
@@ -823,6 +858,8 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_var(rm_tmp, state.vfs_parent[rm_tmp])
         b.replace_item(state.vfs_parent, mv_src, mv_par)
         b.replace_item(state.vfs_name, mv_src, mv_leaf)
+        with b.if_(state.vfs_meta[mv_src].eq("boot")):
+            b.replace_item(state.vfs_meta, mv_src, "user")
         b.set_vars([(state.vfs_res_id, mv_src), (state.vfs_res_err, VFS_OK)])
 
     # 14. cp (copy file to path or into directory)
@@ -840,7 +877,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
                 (cp_src, state.vfs_res_id),
                 (cp_name, state.vfs_name[state.vfs_res_id]),
                 (cp_data, state.vfs_data[state.vfs_res_id]),
-                (cp_meta, state.vfs_meta[state.vfs_res_id]),
+                (cp_meta, "user"),
             ]
         )
 
@@ -885,6 +922,157 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         b.call(alloc_proc, "f", state.vfs_res_parent, state.vfs_res_leaf, cp_data, cp_meta)
         b.set_vars([(state.vfs_res_id, va_id), (state.vfs_res_err, VFS_OK)])
 
+    # 15. One-line VFS snapshot export/import (PENOS_SNAP1|)
+    with b.def_proc("vfs_snap_enc", ["src"], warp=True) as (snap_enc_proc, args):
+        (src_arg,) = args
+        b.set_vars([(sn_enc, ""), (sn_len, str_length(src_arg)), (sn_k, 1)])
+        with b.repeat_until(sn_k > sn_len):
+            b.set_var(sn_ch, letter_of(sn_k, src_arg))
+            with b.if_else(join("a", sn_ch).eq("a\\")) as (is_bs, not_bs):
+                with is_bs:
+                    b.set_var(sn_enc, join(sn_enc, "\\\\"))
+                with not_bs:
+                    with b.if_else(join("a", sn_ch).eq("a\n")) as (is_nl, not_nl):
+                        with is_nl:
+                            b.set_var(sn_enc, join(sn_enc, "\\n"))
+                        with not_nl:
+                            with b.if_(join("a", sn_ch).ne("a\r")):
+                                b.set_var(sn_enc, join(sn_enc, sn_ch))
+            b.change_var(sn_k, 1)
+
+    with b.def_proc("vfs_snap_save", [], warp=True) as (snap_save_proc, _):
+        b.set_vars([(sn_out, "PENOS_SNAP1|"), (sn_cnt, 0), (sn_n, state.vfs_type.length()), (sn_i, 1)])
+        with b.repeat_until(sn_i > sn_n):
+            with b.if_((state.vfs_type[sn_i].eq("f")).and_(state.vfs_meta[sn_i].ne("boot"))):
+                b.set_var(sn_top, state.vfs_parent[sn_i])
+                with b.repeat_until((sn_top <= 1).or_(state.vfs_parent[sn_top] <= 1)):
+                    b.set_var(sn_top, state.vfs_parent[sn_top])
+                with b.if_((sn_top.eq(2)).or_(sn_top.eq(3)).or_(sn_top.eq(4))):
+                    b.call(get_path_proc, sn_i)
+                    b.set_var(sn_path, state.vfs_res_data)
+                    b.call(snap_enc_proc, state.vfs_data[sn_i])
+                    b.set_var(
+                        sn_out,
+                        join(
+                            sn_out,
+                            join(
+                                str_length(sn_path),
+                                join(
+                                    ":",
+                                    join(
+                                        sn_path,
+                                        join(str_length(sn_enc), join(":", sn_enc)),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    )
+                    b.change_var(sn_cnt, 1)
+            b.change_var(sn_i, 1)
+        b.set_vars(
+            [
+                (state.vfs_res_data, sn_out),
+                (state.vfs_res_id, sn_cnt),
+                (state.vfs_res_err, VFS_OK),
+            ]
+        )
+
+    with b.def_proc("vfs_snap_load", ["raw"], warp=True) as (snap_load_proc, args):
+        (raw_arg,) = args
+        b.set_var(sn_len, str_length(raw_arg))
+        with b.if_(sn_len < 12):
+            b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+            b.stop_this_script()
+        b.set_vars([(sn_hdr, ""), (sn_k, 1)])
+        with b.repeat(12):
+            b.set_var(sn_hdr, join(sn_hdr, letter_of(sn_k, raw_arg)))
+            b.change_var(sn_k, 1)
+        with b.if_(join("a", sn_hdr).ne("aPENOS_SNAP1|")):
+            b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+            b.stop_this_script()
+
+        b.set_vars([(sn_pos, 13), (sn_cnt, 0)])
+        with b.repeat_until(sn_pos > sn_len):
+            # 1. Parse <len_path>:
+            b.set_vars([(sn_plen, 0), (sn_k, 0)])
+            with b.repeat_until((sn_pos > sn_len).or_(join("a", letter_of(sn_pos, raw_arg)).eq("a:"))):
+                b.set_var(sn_ch, letter_of(sn_pos, raw_arg))
+                with b.if_((not_(contains("0123456789", sn_ch))).or_(join("a", sn_ch).eq("a "))):
+                    b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+                    b.stop_this_script()
+                b.set_var(sn_plen, sn_plen * 10 + (sn_ch + 0))
+                b.change_var(sn_k, 1)
+                b.change_var(sn_pos, 1)
+            with b.if_((sn_pos > sn_len).or_(sn_k <= 0).or_(sn_plen <= 0).or_(sn_pos + sn_plen > sn_len)):
+                b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+                b.stop_this_script()
+            b.change_var(sn_pos, 1)
+
+            # 2. Read <path>
+            b.set_vars([(sn_path, ""), (sn_slash, 0), (sn_k, 1)])
+            with b.repeat(sn_plen):
+                b.set_var(sn_ch, letter_of(sn_pos, raw_arg))
+                b.set_var(sn_path, join(sn_path, sn_ch))
+                with b.if_(join("a", sn_ch).eq("a/")):
+                    b.set_var(sn_slash, sn_k)
+                b.change_var(sn_k, 1)
+                b.change_var(sn_pos, 1)
+
+            # 3. Parse <len_data>:
+            b.set_vars([(sn_dlen, 0), (sn_k, 0)])
+            with b.repeat_until((sn_pos > sn_len).or_(join("a", letter_of(sn_pos, raw_arg)).eq("a:"))):
+                b.set_var(sn_ch, letter_of(sn_pos, raw_arg))
+                with b.if_((not_(contains("0123456789", sn_ch))).or_(join("a", sn_ch).eq("a "))):
+                    b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+                    b.stop_this_script()
+                b.set_var(sn_dlen, sn_dlen * 10 + (sn_ch + 0))
+                b.change_var(sn_k, 1)
+                b.change_var(sn_pos, 1)
+            with b.if_((sn_pos > sn_len).or_(sn_k <= 0).or_(sn_pos + sn_dlen > sn_len)):
+                b.set_var(state.vfs_res_err, VFS_ERR_INVALID)
+                b.stop_this_script()
+            b.change_var(sn_pos, 1)
+
+            # 4. Read and unescape <len_data> bytes
+            b.set_vars([(sn_data, ""), (sn_k, 0)])
+            with b.repeat_until(sn_k >= sn_dlen):
+                b.set_var(sn_ch, letter_of(sn_pos, raw_arg))
+                with b.if_else((join("a", sn_ch).eq("a\\")).and_(sn_k + 1 < sn_dlen)) as (es_y, es_n):
+                    with es_y:
+                        b.set_var(sn_nch, letter_of(sn_pos + 1, raw_arg))
+                        with b.if_else(join("a", sn_nch).eq("an")) as (en_y, en_n):
+                            with en_y:
+                                b.set_var(sn_data, join(sn_data, "\n"))
+                                b.change_var(sn_pos, 2)
+                                b.change_var(sn_k, 2)
+                            with en_n:
+                                with b.if_else(join("a", sn_nch).eq("a\\")) as (eb_y, eb_n):
+                                    with eb_y:
+                                        b.set_var(sn_data, join(sn_data, "\\"))
+                                        b.change_var(sn_pos, 2)
+                                        b.change_var(sn_k, 2)
+                                    with eb_n:
+                                        b.set_var(sn_data, join(sn_data, sn_ch))
+                                        b.change_var(sn_pos, 1)
+                                        b.change_var(sn_k, 1)
+                    with es_n:
+                        b.set_var(sn_data, join(sn_data, sn_ch))
+                        b.change_var(sn_pos, 1)
+                        b.change_var(sn_k, 1)
+
+            # 5. Ensure parent directory exists, then write file
+            with b.if_(sn_slash > 1):
+                b.set_vars([(sn_dir, ""), (sn_k, 1)])
+                with b.repeat(sn_slash - 1):
+                    b.set_var(sn_dir, join(sn_dir, letter_of(sn_k, sn_path)))
+                    b.change_var(sn_k, 1)
+                b.call(mkdir_proc, sn_dir, 1)
+            b.call(write_proc, sn_path, 1, sn_data, 0, "user")
+            with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                b.change_var(sn_cnt, 1)
+
+        b.set_vars([(state.vfs_res_id, sn_cnt), (state.vfs_res_err, VFS_OK)])
+
     # Syscall dispatcher (flat early-exit)
     with b.def_proc("vfs_dispatch", [], warp=True) as (dispatch_proc, _):
         with b.if_(state.vfs_req_op.eq(VFS_OP_RESOLVE)):
@@ -926,6 +1114,12 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             b.stop_this_script()
         with b.if_(state.vfs_req_op.eq(VFS_OP_CP)):
             b.call(cp_proc, state.vfs_req_path, state.vfs_req_data, state.vfs_req_id)
+            b.stop_this_script()
+        with b.if_(state.vfs_req_op.eq(VFS_OP_SNAP_SAVE)):
+            b.call(snap_save_proc)
+            b.stop_this_script()
+        with b.if_(state.vfs_req_op.eq(VFS_OP_SNAP_LOAD)):
+            b.call(snap_load_proc, state.vfs_req_data)
             b.stop_this_script()
         with b.if_(state.vfs_req_op.eq(VFS_OP_INIT)):
             b.call(init_proc)

@@ -28,6 +28,9 @@ from ..config import (
     VM_OP_BINOP,
     VM_OP_BOX,
     VM_OP_CALL,
+    VM_OP_CFG_GET,
+    VM_OP_CFG_RELOAD,
+    VM_OP_CFG_SET,
     VM_OP_CIRCLE,
     VM_OP_CLEAR,
     VM_OP_CLIP_GET,
@@ -669,6 +672,20 @@ def build_compiler_procs(
                 with no_sa:
                     b.set_vars([(ob_m, "l"), (ob_v, "")])
             b.call(emit_proc, VM_OP_SYS_SPAWN)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("cfg_get")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(res_var_proc, vc_toks[3])
+            b.set_vars([(ob_m, "v"), (ob_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_CFG_GET)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("cfg_set")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            _compile_arg(3, ob_m, ob_v)
+            b.call(emit_proc, VM_OP_CFG_SET)
+            b.stop_this_script()
+        with b.if_(vc_kw.eq("cfg_reload")):
+            b.call(emit_proc, VM_OP_CFG_RELOAD)
             b.stop_this_script()
 
         with b.if_(vc_kw.eq("print")):

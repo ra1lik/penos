@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.6.41"
+OS_VERSION = "0.6.5"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -54,6 +54,102 @@ M3_WALL_SHAPE1 = 0x1B1726
 M3_WALL_SHAPE2 = 0x171A24
 M3_WALL_SHAPE3 = 0x231C32
 
+# Material 3 Expressive Theme Presets (v0.6.5)
+THEME_PRESETS: dict[str, dict[str, int]] = {
+    "dark": {
+        "surface": M3_SURFACE,
+        "surface_dim": M3_SURFACE_DIM,
+        "surf_low": M3_SURF_LOW,
+        "surf_def": M3_SURF_DEFAULT,
+        "surf_high": M3_SURF_HIGH,
+        "surf_highest": M3_SURF_HIGHEST,
+        "surf_hover": M3_SURF_HOVER,
+        "primary": M3_PRIMARY,
+        "primary_hov": M3_PRIMARY_HOVER,
+        "on_primary": M3_ON_PRIMARY,
+        "primary_cont": M3_PRIMARY_CONT,
+        "on_prim_cont": M3_ON_PRIMARY_CONT,
+        "focus_out": M3_FOCUS_OUTLINE,
+        "on_surface": M3_ON_SURFACE,
+        "on_surf_var": M3_ON_SURFACE_VAR,
+        "muted": M3_MUTED,
+        "outline": M3_OUTLINE,
+        "outline_var": M3_OUTLINE_VAR,
+        "wall1": M3_WALL_SHAPE1,
+        "wall2": M3_WALL_SHAPE2,
+        "wall3": M3_WALL_SHAPE3,
+    },
+    "light": {
+        "surface": 0xECEAF2,
+        "surface_dim": 0xC6C2D1,
+        "surf_low": 0xFAF9FD,
+        "surf_def": 0xF1EEF7,
+        "surf_high": 0xE6E1F0,
+        "surf_highest": 0xD9D2E6,
+        "surf_hover": 0xCBC2DC,
+        "primary": 0x5E43B3,
+        "primary_hov": 0x7257C8,
+        "on_primary": 0xFFFFFF,
+        "primary_cont": 0xDDD3FA,
+        "on_prim_cont": 0x221054,
+        "focus_out": 0x6E56BA,
+        "on_surface": 0x1C1A24,
+        "on_surf_var": 0x4B4659,
+        "muted": 0x6E687D,
+        "outline": 0x8A839B,
+        "outline_var": 0xCBC5D8,
+        "wall1": 0xE1DCF0,
+        "wall2": 0xDDE6EE,
+        "wall3": 0xE9DCF0,
+    },
+    "ocean": {
+        "surface": 0x0D141C,
+        "surface_dim": 0x070C12,
+        "surf_low": 0x121C27,
+        "surf_def": 0x182534,
+        "surf_high": 0x203144,
+        "surf_highest": 0x2A3F57,
+        "surf_hover": 0x354F6B,
+        "primary": 0x7AD7F0,
+        "primary_hov": 0xA3E4F7,
+        "on_primary": 0x082834,
+        "primary_cont": 0x1B495E,
+        "on_prim_cont": 0xD7F4FC,
+        "focus_out": 0x4DA4BF,
+        "on_surface": 0xE4EEF5,
+        "on_surf_var": 0xA4B8C9,
+        "muted": 0x6D8296,
+        "outline": 0x485E73,
+        "outline_var": 0x293B4D,
+        "wall1": 0x132233,
+        "wall2": 0x10262E,
+        "wall3": 0x1A2E45,
+    },
+    "sunset": {
+        "surface": 0x181113,
+        "surface_dim": 0x100A0C,
+        "surf_low": 0x22181B,
+        "surf_def": 0x2B1E22,
+        "surf_high": 0x38272C,
+        "surf_highest": 0x473238,
+        "surf_hover": 0x573E45,
+        "primary": 0xFFB394,
+        "primary_hov": 0xFFC9B2,
+        "on_primary": 0x42180A,
+        "primary_cont": 0x663122,
+        "on_prim_cont": 0xFFE4D9,
+        "focus_out": 0xC77B61,
+        "on_surface": 0xF5E9E6,
+        "on_surf_var": 0xC9B1AC,
+        "muted": 0x8F7671,
+        "outline": 0x6B524E,
+        "outline_var": 0x423033,
+        "wall1": 0x29181C,
+        "wall2": 0x261B16,
+        "wall3": 0x361E24,
+    },
+}
+
 # Terminal layout & M3 Expressive TTY palette
 COL_TERM_BG = M3_SURF_LOW
 COL_TERM_HDR = M3_SURF_HIGH
@@ -88,6 +184,8 @@ VFS_OP_RM = 9
 VFS_OP_STAT = 10
 VFS_OP_MV = 11
 VFS_OP_CP = 12
+VFS_OP_SNAP_SAVE = 13
+VFS_OP_SNAP_LOAD = 14
 
 # VFS error codes
 VFS_OK = 0
@@ -247,6 +345,9 @@ VM_OP_CLIP_SET = 43
 VM_OP_CLIP_GET = 44
 VM_OP_SYS_EXPORT = 45
 VM_OP_SYS_SPAWN = 46
+VM_OP_CFG_GET = 47
+VM_OP_CFG_SET = 48
+VM_OP_CFG_RELOAD = 49
 
 # Minimalist diagnostic Stage 1 palette (24-bit RGB)
 COL_BG = 0x0F141B

@@ -251,6 +251,15 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
         b.call(clamp_scr_proc)
         b.call(dirty_proc)
 
+    with b.def_proc("ed_insert_text", ["txt"], warp=True) as (insert_txt_proc, args):
+        (txt_arg,) = args
+        with b.if_(txt_arg.ne("")):
+            b.call(split_proc, ed_lines[ed_cur_line], ed_cur_col)
+            b.replace_item(ed_lines, ed_cur_line, join(ed_left, join(txt_arg, ed_right)))
+            b.change_var(ed_cur_col, str_length(txt_arg))
+            b.set_vars([(ed_mod, 1), (ed_status, "")])
+            b.call(dirty_proc)
+
     with b.def_proc("ed_quit", [], warp=True) as (quit_proc, _):
         with b.if_else(state.os_mode.eq("edit")) as (in_tty_ed, in_gui_ed):
             with in_tty_ed:
@@ -382,19 +391,28 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                 b.stop_this_script()
             with b.if_else(state.ms_y < ed_vy + ED_BAR_H) as (in_tb, in_body):
                 with in_tb:
-                    with b.if_((state.ms_x >= ed_vx + 6).and_(state.ms_x < ed_vx + 44)):
+                    with b.if_((state.ms_x >= ed_vx + 6).and_(state.ms_x < ed_vx + 40)):
                         b.call(save_proc)
                         b.stop_this_script()
-                    with b.if_((state.ms_x >= ed_vx + 48).and_(state.ms_x < ed_vx + 80)):
+                    with b.if_((state.ms_x >= ed_vx + 43).and_(state.ms_x < ed_vx + 71)):
                         b.call(add_line_proc)
                         b.stop_this_script()
-                    with b.if_((state.ms_x >= ed_vx + 84).and_(state.ms_x < ed_vx + 116)):
+                    with b.if_((state.ms_x >= ed_vx + 74).and_(state.ms_x < ed_vx + 102)):
                         b.call(del_line_proc)
                         b.stop_this_script()
-                    with b.if_((state.ms_x >= ed_vx + 120).and_(state.ms_x < ed_vx + 152)):
+                    with b.if_((state.ms_x >= ed_vx + 105).and_(state.ms_x < ed_vx + 129)):
+                        b.set_vars([(state.sys_clipboard, ed_lines[ed_cur_line]), (ed_status, "Copied")])
+                        b.call(dirty_proc)
+                        b.stop_this_script()
+                    with b.if_((state.ms_x >= ed_vx + 132).and_(state.ms_x < ed_vx + 156)):
+                        with b.if_(state.sys_clipboard.ne("")):
+                            b.call(insert_txt_proc, state.sys_clipboard)
+                            b.set_var(ed_status, "Pasted")
+                        b.stop_this_script()
+                    with b.if_((state.ms_x >= ed_vx + 159).and_(state.ms_x < ed_vx + 187)):
                         b.call(run_proc)
                         b.stop_this_script()
-                    with b.if_((state.ms_x >= ed_vx + 156).and_(state.ms_x < ed_vx + 192)):
+                    with b.if_((state.ms_x >= ed_vx + 190).and_(state.ms_x < ed_vx + 222)):
                         b.call(quit_proc)
                         b.stop_this_script()
                 with in_body:
@@ -535,29 +553,33 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                     ]
                 )
 
-        dl.fill_rect(ed_vx, ed_vy, ed_vw, ed_vh, M3_SURF_LOW)
-        dl.fill_rect(ed_vx, ed_vy, ed_vw, ED_BAR_H, M3_SURF_HIGH)
-        dl.line(ed_vx, ed_vy + ED_BAR_H, ed_vx + ed_vw, ed_vy + ED_BAR_H, 1, COL_WM_BORDER)
+        dl.fill_rect(ed_vx, ed_vy, ed_vw, ed_vh, state.th_surf_low)
+        dl.fill_rect(ed_vx, ed_vy, ed_vw, ED_BAR_H, state.th_surf_high)
+        dl.line(ed_vx, ed_vy + ED_BAR_H, ed_vx + ed_vw, ed_vy + ED_BAR_H, 1, state.th_outline_var)
 
         # Toolbar pill buttons
-        dl.fill_rrect(ed_vx + 6, ed_vy + 4, 38, 16, 8, M3_SECONDARY_CONT)
-        dl.text("Save", ed_vx + 12, ed_vy + 7, 10, M3_SECONDARY, 1)
-        dl.fill_rrect(ed_vx + 48, ed_vy + 4, 32, 16, 8, M3_SURF_HIGHEST)
-        dl.text("+Ln", ed_vx + 53, ed_vy + 7, 10, M3_ON_SURFACE, 1)
-        dl.fill_rrect(ed_vx + 84, ed_vy + 4, 32, 16, 8, M3_SURF_HIGHEST)
-        dl.text("-Ln", ed_vx + 89, ed_vy + 7, 10, M3_ON_SURFACE, 1)
-        dl.fill_rrect(ed_vx + 120, ed_vy + 4, 32, 16, 8, M3_PRIMARY_CONT)
-        dl.text("Run", ed_vx + 125, ed_vy + 7, 10, M3_ON_PRIMARY_CONT, 1)
-        dl.fill_rrect(ed_vx + 156, ed_vy + 4, 36, 16, 8, M3_TERTIARY_CONT)
-        dl.text("Quit", ed_vx + 161, ed_vy + 7, 10, M3_TERTIARY, 1)
+        dl.fill_rrect(ed_vx + 6, ed_vy + 4, 34, 16, 8, M3_SECONDARY_CONT)
+        dl.text("Save", ed_vx + 10, ed_vy + 7, 10, M3_SECONDARY, 1)
+        dl.fill_rrect(ed_vx + 43, ed_vy + 4, 28, 16, 8, state.th_surf_highest)
+        dl.text("+Ln", ed_vx + 47, ed_vy + 7, 10, state.th_on_surface, 1)
+        dl.fill_rrect(ed_vx + 74, ed_vy + 4, 28, 16, 8, state.th_surf_highest)
+        dl.text("-Ln", ed_vx + 78, ed_vy + 7, 10, state.th_on_surface, 1)
+        dl.fill_rrect(ed_vx + 105, ed_vy + 4, 24, 16, 8, state.th_surf_highest)
+        dl.text("Cp", ed_vx + 110, ed_vy + 7, 10, state.th_on_surface, 1)
+        dl.fill_rrect(ed_vx + 132, ed_vy + 4, 24, 16, 8, state.th_surf_highest)
+        dl.text("Ps", ed_vx + 137, ed_vy + 7, 10, state.th_on_surface, 1)
+        dl.fill_rrect(ed_vx + 159, ed_vy + 4, 28, 16, 8, state.th_primary_cont)
+        dl.text("Run", ed_vx + 163, ed_vy + 7, 10, state.th_on_prim_cont, 1)
+        dl.fill_rrect(ed_vx + 190, ed_vy + 4, 32, 16, 8, M3_TERTIARY_CONT)
+        dl.text("Quit", ed_vx + 193, ed_vy + 7, 10, M3_TERTIARY, 1)
 
         b.set_var(ed_cw, (state.font_mono_adv * ED_FONT_SIZE) / state.font_unit_h)
-        b.set_var(ed_max_c, floor((ed_vw - 252) / 6))
-        with b.if_(ed_max_c < 8):
-            b.set_var(ed_max_c, 8)
+        b.set_var(ed_max_c, floor((ed_vw - 276) / 6))
+        with b.if_(ed_max_c < 6):
+            b.set_var(ed_max_c, 6)
         with b.if_else(ed_status.ne("")) as (has_st, no_st):
             with has_st:
-                dl.text(ed_status, ed_vx + 196, ed_vy + 6, 10, COL_TERM_GREEN, 1)
+                dl.text(ed_status, ed_vx + 226, ed_vy + 6, 10, COL_TERM_GREEN, 1)
             with no_st:
                 with b.if_else(ed_mod.eq(1)) as (m_y, m_n):
                     with m_y:
@@ -576,16 +598,16 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                             b.change_var(ed_i, 1)
                 with b.if_else(ed_mod.eq(1)) as (mc_y, mc_n):
                     with mc_y:
-                        dl.text(ed_disp, ed_vx + 196, ed_vy + 6, 10, COL_TERM_AMBER, 1)
+                        dl.text(ed_disp, ed_vx + 226, ed_vy + 6, 10, COL_TERM_AMBER, 1)
                     with mc_n:
-                        dl.text(ed_disp, ed_vx + 196, ed_vy + 6, 10, COL_TERM_CYAN, 1)
+                        dl.text(ed_disp, ed_vx + 226, ed_vy + 6, 10, COL_TERM_CYAN, 1)
 
         dl.text(
             join("L", join(ed_cur_line, join(":", ed_cur_col))),
             ed_vx + ed_vw - 44,
             ed_vy + 6,
             9,
-            COL_TERM_MUTED,
+            state.th_muted,
             1,
         )
 
@@ -602,8 +624,8 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
             with b.if_(ed_idx <= ed_lines.length()):
                 b.set_var(ed_ry, ed_vy + ED_BAR_H + 3 + ed_row * ED_LINE_H)
                 with b.if_(ed_idx.eq(ed_cur_line)):
-                    dl.fill_rrect(ed_vx + 4, ed_ry, ed_vw - 18, ED_LINE_H, 4, M3_SURF_HIGH)
-                dl.text(ed_idx, ed_vx + 6, ed_ry + 2, 10, COL_ED_GUTTER, 1)
+                    dl.fill_rrect(ed_vx + 4, ed_ry, ed_vw - 18, ED_LINE_H, 4, state.th_surf_high)
+                dl.text(ed_idx, ed_vx + 6, ed_ry + 2, 10, state.th_muted, 1)
 
                 # Clip text horizontally to ed_max_c chars
                 b.set_var(ed_txt, ed_lines[ed_idx])
@@ -617,11 +639,11 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                         with b.repeat(ed_max_c):
                             b.set_var(ed_disp, join(ed_disp, letter_of(ed_i, ed_txt)))
                             b.change_var(ed_i, 1)
-                dl.text(ed_disp, ed_vx + 34, ed_ry + 2, ED_FONT_SIZE, M3_ON_SURFACE, 1)
+                dl.text(ed_disp, ed_vx + 34, ed_ry + 2, ED_FONT_SIZE, state.th_on_surface, 1)
 
                 with b.if_(ed_idx.eq(ed_cur_line)):
                     b.set_var(ed_cx, ed_vx + 34 + ed_cur_col * ed_cw)
-                    dl.fill_rect(ed_cx, ed_ry + 1, 2, ED_LINE_H - 2, M3_PRIMARY)
+                    dl.fill_rect(ed_cx, ed_ry + 1, 2, ED_LINE_H - 2, state.th_primary)
             b.change_var(ed_row, 1)
 
         b.set_var(ed_sb_vis, 0)
@@ -644,7 +666,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                 SB_W,
                 ed_sb_h,
                 SB_R,
-                M3_SURF_HIGH,
+                state.th_surf_high,
             )
             b.set_var(ed_sb_th, floor((ed_vis / ed_lines.length()) * ed_sb_h))
             b.clamp_var(ed_sb_th, 14, ed_sb_h)
@@ -652,13 +674,13 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
             b.set_var(ed_sb_ty, ed_sb_y + floor((ed_scroll / ed_sb_max) * ed_sb_span))
             with b.if_else(ed_sb_drag.eq(1)) as (esc_d, esc_nd):
                 with esc_d:
-                    b.set_var(ed_sb_col, M3_PRIMARY)
+                    b.set_var(ed_sb_col, state.th_primary)
                 with esc_nd:
                     with b.if_else(ed_sb_hover.eq(1)) as (esc_h, esc_n):
                         with esc_h:
-                            b.set_var(ed_sb_col, M3_ON_SURFACE_VAR)
+                            b.set_var(ed_sb_col, state.th_on_surf_var)
                         with esc_n:
-                            b.set_var(ed_sb_col, M3_OUTLINE)
+                            b.set_var(ed_sb_col, state.th_outline)
             dl.fill_rrect(
                 ed_vx + ed_vw - SB_W - SB_PAD_R,
                 ed_sb_ty,
@@ -684,13 +706,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(state.paste_target.eq("edit")):
             b.set_var(state.paste_pending, 0)
             b.ask_and_wait("Paste text into Editor:")
-            b.set_var(ed_txt, answer())
-            with b.if_(ed_txt.ne("")):
-                b.call(split_proc, ed_lines[ed_cur_line], ed_cur_col)
-                b.replace_item(ed_lines, ed_cur_line, join(ed_left, join(ed_txt, ed_right)))
-                b.change_var(ed_cur_col, str_length(ed_txt))
-                b.set_vars([(ed_mod, 1), (ed_status, "")])
-                b.call(dirty_proc)
+            b.call(insert_txt_proc, answer())
 
     with b.when_broadcast_received("os:tick"):
         b.call(tick_proc)

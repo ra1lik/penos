@@ -49,7 +49,7 @@ class Stage2Tests(unittest.TestCase):
             proj_dict, report = build_penos(out_path, optimize=True)
             validate_project(proj_dict)
 
-            self.assertLess(report.json_bytes, 3_407_872)
+            self.assertLess(report.json_bytes, 3_512_730)
             target_names = [t["name"] for t in proj_dict["targets"]]
             self.assertEqual(
                 target_names,

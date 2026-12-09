@@ -59,11 +59,12 @@ def lerp(a: float, b: float, t: float) -> float:
     return a + (b - a) * t
 
 
-def anim_progress(now: float, t0: float, dur: float) -> float:
+def anim_progress(now: float, t0: float, dur: float, anim_scale: float = 1.0) -> float:
     """Compute clamped [0, 1] animation progress from real-time timer."""
-    if dur <= 0.0:
+    eff = dur * anim_scale
+    if eff <= 0.0:
         return 1.0
-    return clamp((now - t0) / dur, 0.0, 1.0)
+    return clamp((now - t0) / eff, 0.0, 1.0)
 
 
 def ease_spring(t: float, s: float = ANIM_SPRING_S) -> float:
@@ -206,6 +207,8 @@ class MotionSim:
         self.dock_ids: list[int] = []
         self.focus_id: int = 0
         self.next_id: int = 1
+        self.anim_scale: float = 1.0
+        self.win_radius: float = float(DESK_WIN_R)
         self.full_dirty: bool = False
         self.bar_dirty: bool = False
         self.fps_dirty: bool = False
@@ -353,14 +356,14 @@ class MotionSim:
             cy,
             0.0,
             0.0,
-            float(DESK_WIN_R),
+            float(self.win_radius),
         )
         self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = (
             x,
             y,
             w,
             h,
-            float(DESK_WIN_R),
+            float(self.win_radius),
         )
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = (
             self.wa_sx,
@@ -389,7 +392,7 @@ class MotionSim:
             if win is None:
                 return
             sx, sy, sw, sh = win.x, win.y, win.w, win.h
-            sr = 0.0 if win.maxed else float(DESK_WIN_R)
+            sr = 0.0 if win.maxed else float(self.win_radius)
 
         self.wa_kind = 3
         self.wa_win_id = wid
@@ -423,7 +426,7 @@ class MotionSim:
             if win is None or win.minimized:
                 return
             sx, sy, sw, sh = win.x, win.y, win.w, win.h
-            sr = 0.0 if win.maxed else float(DESK_WIN_R)
+            sr = 0.0 if win.maxed else float(self.win_radius)
 
         win.minimized = True
         ax, aw = dock_anchor_rect(self.dock_ids, wid)
@@ -437,7 +440,7 @@ class MotionSim:
             float(ANIM_DOCK_TOP),
             aw,
             0.0,
-            float(DESK_WIN_R),
+            float(self.win_radius),
         )
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
 
@@ -456,12 +459,12 @@ class MotionSim:
             if win is None:
                 return
             ax, aw = dock_anchor_rect(self.dock_ids, wid)
-            sx, sy, sw, sh, sr = ax, float(ANIM_DOCK_TOP), aw, 0.0, float(DESK_WIN_R)
+            sx, sy, sw, sh, sr = ax, float(ANIM_DOCK_TOP), aw, 0.0, float(self.win_radius)
 
         win.minimized = False
         self.wins = [item for item in self.wins if item.wid != wid] + [win]
         self.focus_id = wid
-        er = 0.0 if win.maxed else float(DESK_WIN_R)
+        er = 0.0 if win.maxed else float(self.win_radius)
 
         self.wa_kind = 5
         self.wa_win_id = wid
@@ -495,7 +498,7 @@ class MotionSim:
             if win is None:
                 return
             sx, sy, sw, sh = win.x, win.y, win.w, win.h
-            sr = 0.0 if win.maxed else float(DESK_WIN_R)
+            sr = 0.0 if win.maxed else float(self.win_radius)
 
         if not win.maxed:
             if self.wa_kind == 0:
@@ -506,7 +509,7 @@ class MotionSim:
         else:
             win.maxed = False
             tx, ty, tw, th = win.rx, win.ry, win.rw, win.rh
-            er = float(DESK_WIN_R)
+            er = float(self.win_radius)
 
         self.wa_kind = 2
         self.wa_win_id = wid
@@ -641,7 +644,7 @@ class MotionSim:
 
         if self.wa_kind > 0:
             busy = True
-            t = anim_progress(now, self.wa_t0, self.wa_dur)
+            t = anim_progress(now, self.wa_t0, self.wa_dur, self.anim_scale)
             win = self._find_win(self.wa_win_id)
             if t >= 1.0 or win is None:
                 self.finish_wa(now)
@@ -666,7 +669,7 @@ class MotionSim:
         if self.lnch_anim in (1, 2):
             busy = True
             dur = ANIM_LNCH_OPEN_DUR if self.lnch_anim == 1 else ANIM_LNCH_CLOSE_DUR
-            t = anim_progress(now, self.lnch_t0, dur)
+            t = anim_progress(now, self.lnch_t0, dur, self.anim_scale)
             if t >= 1.0:
                 if self.lnch_anim == 1:
                     self.lnch_ch = self.lnch_h
@@ -693,7 +696,7 @@ class MotionSim:
 
         if self.lh_active == 1:
             busy = True
-            t = anim_progress(now, self.lh_t0, ANIM_LNCH_HOV_DUR)
+            t = anim_progress(now, self.lh_t0, ANIM_LNCH_HOV_DUR, self.anim_scale)
             if t >= 1.0:
                 self.lh_cy = self.lh_ey
                 self.lh_active = 2
@@ -704,7 +707,7 @@ class MotionSim:
 
         if self.dk_active == 1:
             busy = True
-            t = anim_progress(now, self.dk_t0, ANIM_DOCK_DUR)
+            t = anim_progress(now, self.dk_t0, ANIM_DOCK_DUR, self.anim_scale)
             if t >= 1.0:
                 self.dk_cx = self.dk_ex
                 self.dk_cw = self.dk_ew
@@ -719,7 +722,7 @@ class MotionSim:
         if self.exp_anim in (1, 2):
             busy = True
             dur = ANIM_EXP_DUR if self.exp_anim == 1 else ANIM_EXP_CLOSE_DUR
-            t = anim_progress(now, self.exp_t0, dur)
+            t = anim_progress(now, self.exp_t0, dur, self.anim_scale)
             if t >= 1.0:
                 self.exp_cy = self.exp_ey
                 self.exp_anim = 4 if self.exp_anim == 1 else 3

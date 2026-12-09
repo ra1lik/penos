@@ -168,7 +168,7 @@ def build_tty_procs(
                     (state.os_dirty.eq(0))
                     .and_(tty_dirty_input.eq(0))
                     .and_(tty_dirty_cursor.eq(0))
-                    .and_(state.os_fps_changed.eq(0))
+                    .and_((state.os_fps_changed.eq(0)).or_(state.cfg_show_fps.eq(0)))
                 ):
                     b.stop_this_script()
 
@@ -272,15 +272,16 @@ def build_tty_procs(
             )
             dl.text(f"{OS_NAME} {OS_VERSION} tty1", state.vp_x + 10, state.vp_y + 6, 10, COL_TERM_ACCENT, 1)
             dl.text(state.sh_cwd_path, state.vp_x + 130, state.vp_y + 6, 10, COL_TERM_MUTED, 1)
-            dl.fill_rrect(state.vp_x + state.vp_w - 72, state.vp_y + 3, 66, 16, 8, M3_SECONDARY_CONT)
-            dl.text(
-                join("FPS ", state.os_fps),
-                state.vp_x + state.vp_w - 64,
-                state.vp_y + 6,
-                10,
-                M3_SECONDARY,
-                1,
-            )
+            with b.if_(state.cfg_show_fps.eq(1)):
+                dl.fill_rrect(state.vp_x + state.vp_w - 72, state.vp_y + 3, 66, 16, 8, M3_SECONDARY_CONT)
+                dl.text(
+                    join("FPS ", state.os_fps),
+                    state.vp_x + state.vp_w - 64,
+                    state.vp_y + 6,
+                    10,
+                    M3_SECONDARY,
+                    1,
+                )
 
             # Output lines
             b.set_vars([(tty_line_i, tty_vis_s), (tty_row_i, 0)])
@@ -316,22 +317,23 @@ def build_tty_procs(
 
         # Partial redraw path (zero full-screen clear!)
         with b.if_(state.os_fps_changed.eq(1)):
-            dl.fill_rrect(
-                state.vp_x + state.vp_w - 72,
-                state.vp_y + 3,
-                66,
-                16,
-                8,
-                M3_SECONDARY_CONT,
-            )
-            dl.text(
-                join("FPS ", state.os_fps),
-                state.vp_x + state.vp_w - 64,
-                state.vp_y + 6,
-                10,
-                M3_SECONDARY,
-                1,
-            )
+            with b.if_(state.cfg_show_fps.eq(1)):
+                dl.fill_rrect(
+                    state.vp_x + state.vp_w - 72,
+                    state.vp_y + 3,
+                    66,
+                    16,
+                    8,
+                    M3_SECONDARY_CONT,
+                )
+                dl.text(
+                    join("FPS ", state.os_fps),
+                    state.vp_x + state.vp_w - 64,
+                    state.vp_y + 6,
+                    10,
+                    M3_SECONDARY,
+                    1,
+                )
             b.set_var(state.os_fps_changed, 0)
 
         with b.if_else(tty_dirty_input.eq(1)) as (dirty_in, check_cur):

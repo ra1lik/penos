@@ -59,5 +59,8 @@ def build_pkg_sprite(project: Project, state: OSState) -> Sprite:
     with b.when_broadcast_received("pkg:run"):
         b.call(dispatch_proc)
 
+    with b.when_broadcast_received("pkg:reload"):
+        b.call(mgr.pkg_reload)
+
     b.auto_layout()
     return sp

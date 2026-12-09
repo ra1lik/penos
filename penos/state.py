@@ -24,6 +24,7 @@ from .assets.font_data import (
     FONT_UNIT_H,
 )
 from .config import (
+    DESK_WIN_R,
     DIRTY_FULL,
     DL_CLEAR,
     DL_CLIP_POP,
@@ -40,6 +41,27 @@ from .config import (
     DL_STROKE_RECT,
     DL_STROKE_RRECT,
     DL_TEXT,
+    M3_FOCUS_OUTLINE,
+    M3_MUTED,
+    M3_ON_PRIMARY,
+    M3_ON_PRIMARY_CONT,
+    M3_ON_SURFACE,
+    M3_ON_SURFACE_VAR,
+    M3_OUTLINE,
+    M3_OUTLINE_VAR,
+    M3_PRIMARY,
+    M3_PRIMARY_CONT,
+    M3_PRIMARY_HOVER,
+    M3_SURFACE,
+    M3_SURFACE_DIM,
+    M3_SURF_DEFAULT,
+    M3_SURF_HIGH,
+    M3_SURF_HIGHEST,
+    M3_SURF_HOVER,
+    M3_SURF_LOW,
+    M3_WALL_SHAPE1,
+    M3_WALL_SHAPE2,
+    M3_WALL_SHAPE3,
     SCREEN_H,
     SCREEN_W,
     TARGET_FPS,
@@ -201,6 +223,42 @@ class OSState:
     sh_ext_cmd: VarRef
     vm_args: ListRef
     os_clipboard: VarRef
+    sys_clipboard: VarRef
+    snap_pending: VarRef
+    cfg_theme: VarRef
+    cfg_accent: VarRef
+    cfg_wallpaper: VarRef
+    cfg_anim_scale: VarRef
+    cfg_show_fps: VarRef
+    cfg_win_radius: VarRef
+    cfg_req_op: VarRef
+    cfg_req_key: VarRef
+    cfg_req_val: VarRef
+    cfg_res_val: VarRef
+    cfg_res_err: VarRef
+    th_surface: VarRef
+    th_surface_dim: VarRef
+    th_surf_low: VarRef
+    th_surf_def: VarRef
+    th_surf_high: VarRef
+    th_surf_highest: VarRef
+    th_surf_hover: VarRef
+    th_primary: VarRef
+    th_primary_hov: VarRef
+    th_on_primary: VarRef
+    th_primary_cont: VarRef
+    th_on_prim_cont: VarRef
+    th_focus_out: VarRef
+    th_on_surface: VarRef
+    th_on_surf_var: VarRef
+    th_muted: VarRef
+    th_outline: VarRef
+    th_outline_var: VarRef
+    th_wall1: VarRef
+    th_wall2: VarRef
+    th_wall3: VarRef
+    th_wall_col: VarRef
+    th_wall_mode: VarRef
     exp_active: VarRef
     exp_title: VarRef
     exp_data: VarRef
@@ -356,6 +414,42 @@ class OSState:
             sh_ext_cmd=stage.add_var("sh_ext_cmd", ""),
             vm_args=stage.add_list("VM_ARGS"),
             os_clipboard=stage.add_var("os_clipboard", ""),
+            sys_clipboard=stage.add_var("SYS_CLIPBOARD", ""),
+            snap_pending=stage.add_var("snap_pending", 0),
+            cfg_theme=stage.add_var("cfg_theme", "dark"),
+            cfg_accent=stage.add_var("cfg_accent", ""),
+            cfg_wallpaper=stage.add_var("cfg_wallpaper", "default"),
+            cfg_anim_scale=stage.add_var("cfg_anim_scale", 1),
+            cfg_show_fps=stage.add_var("cfg_show_fps", 1),
+            cfg_win_radius=stage.add_var("cfg_win_radius", DESK_WIN_R),
+            cfg_req_op=stage.add_var("cfg_req_op", ""),
+            cfg_req_key=stage.add_var("cfg_req_key", ""),
+            cfg_req_val=stage.add_var("cfg_req_val", ""),
+            cfg_res_val=stage.add_var("cfg_res_val", ""),
+            cfg_res_err=stage.add_var("cfg_res_err", 0),
+            th_surface=stage.add_var("th_surface", M3_SURFACE),
+            th_surface_dim=stage.add_var("th_surface_dim", M3_SURFACE_DIM),
+            th_surf_low=stage.add_var("th_surf_low", M3_SURF_LOW),
+            th_surf_def=stage.add_var("th_surf_def", M3_SURF_DEFAULT),
+            th_surf_high=stage.add_var("th_surf_high", M3_SURF_HIGH),
+            th_surf_highest=stage.add_var("th_surf_highest", M3_SURF_HIGHEST),
+            th_surf_hover=stage.add_var("th_surf_hover", M3_SURF_HOVER),
+            th_primary=stage.add_var("th_primary", M3_PRIMARY),
+            th_primary_hov=stage.add_var("th_primary_hov", M3_PRIMARY_HOVER),
+            th_on_primary=stage.add_var("th_on_primary", M3_ON_PRIMARY),
+            th_primary_cont=stage.add_var("th_primary_cont", M3_PRIMARY_CONT),
+            th_on_prim_cont=stage.add_var("th_on_prim_cont", M3_ON_PRIMARY_CONT),
+            th_focus_out=stage.add_var("th_focus_out", M3_FOCUS_OUTLINE),
+            th_on_surface=stage.add_var("th_on_surface", M3_ON_SURFACE),
+            th_on_surf_var=stage.add_var("th_on_surf_var", M3_ON_SURFACE_VAR),
+            th_muted=stage.add_var("th_muted", M3_MUTED),
+            th_outline=stage.add_var("th_outline", M3_OUTLINE),
+            th_outline_var=stage.add_var("th_outline_var", M3_OUTLINE_VAR),
+            th_wall1=stage.add_var("th_wall1", M3_WALL_SHAPE1),
+            th_wall2=stage.add_var("th_wall2", M3_WALL_SHAPE2),
+            th_wall3=stage.add_var("th_wall3", M3_WALL_SHAPE3),
+            th_wall_col=stage.add_var("th_wall_col", M3_SURFACE),
+            th_wall_mode=stage.add_var("th_wall_mode", 0),
             exp_active=stage.add_var("exp_active", 0),
             exp_title=stage.add_var("exp_title", ""),
             exp_data=stage.add_var("exp_data", ""),

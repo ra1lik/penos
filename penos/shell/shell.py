@@ -40,6 +40,8 @@ from ..config import (
     VFS_OP_READ,
     VFS_OP_RESOLVE,
     VFS_OP_RM,
+    VFS_OP_SNAP_LOAD,
+    VFS_OP_SNAP_SAVE,
     VFS_OP_STAT,
     VFS_OP_TOUCH,
     VFS_OP_WRITE,
@@ -53,6 +55,7 @@ class ShellProcs:
     execute: ProcHandle
     emit_multiline: ProcHandle
     assoc_lookup: ProcHandle
+    apply_snap: ProcHandle
 
 
 def _emit_vfs_call(
@@ -248,6 +251,20 @@ def build_shell_procs(
             b.stop_this_script()
         cw.write(join(prefix, ": operation failed"), COL_TERM_RED)
 
+    with b.def_proc("sh_apply_snap", ["raw_snap"], warp=True) as (apply_snap_proc, args):
+        (raw_snap,) = args
+        _emit_vfs_call(b, state, VFS_OP_SNAP_LOAD, 1, "", raw_snap)
+        with b.if_(state.vfs_res_err.ne(VFS_OK)):
+            cw.write("[snap] invalid snapshot format", COL_TERM_RED)
+            b.stop_this_script()
+        b.broadcast_and_wait("cfg:reload")
+        b.broadcast_and_wait("pkg:reload")
+        b.broadcast_and_wait("fm:refresh")
+        b.set_vars([(state.wm_req_op, "refresh_launcher"), (state.wm_req_arg, "")])
+        b.broadcast_and_wait("wm:cmd")
+        cw.write(join("[snap] restored ", join(state.vfs_res_id, " files")), COL_TERM_GREEN)
+        b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+
     with b.def_proc(
         "sh_tokenize",
         ["line"],
@@ -321,7 +338,7 @@ def build_shell_procs(
         with b.if_(cmd.eq("help")):
             cw.write("Builtins: help clear pwd ls cd mkdir touch rm cat echo", COL_TERM_CYAN)
             cw.write("          uname sysinfo gfxtest pkg startx files edit import export run", COL_TERM_CYAN)
-            cw.write("          assoc open", COL_TERM_CYAN)
+            cw.write("          assoc open snap cfg clip", COL_TERM_CYAN)
             cw.write("Tips: Shift+Enter to paste, '>' or '>>' to redirect,", COL_TERM_MUTED)
             cw.write("      Up/Down history, Shift+Up/Down scroll, 'pkg list'.", COL_TERM_MUTED)
             b.stop_this_script()
@@ -751,6 +768,122 @@ def build_shell_procs(
             b.broadcast_and_wait("pkg:run")
             b.stop_this_script()
 
+        # snap <save|load>
+        with b.if_(cmd.eq("snap")):
+            with b.if_(ex_argc < 2):
+                cw.write("Usage: snap <save|load>", COL_TERM_CYAN)
+                b.stop_this_script()
+            b.set_var(sh_arg, state.cmd_args[2])
+            with b.if_(sh_arg.eq("save")):
+                _emit_vfs_call(b, state, VFS_OP_SNAP_SAVE)
+                b.set_vars([(state.exp_title, "VFS Snapshot"), (state.exp_data, state.vfs_res_data)])
+                b.broadcast_and_wait("os:export")
+                cw.write(
+                    join(
+                        "[snap] saved ",
+                        join(
+                            state.vfs_res_id,
+                            join(" files (", join(str_length(state.vfs_res_data), " B)")),
+                        ),
+                    ),
+                    COL_TERM_GREEN,
+                )
+                b.stop_this_script()
+            with b.if_(sh_arg.eq("load")):
+                with b.if_else(ex_argc >= 3) as (sn_inline, sn_ask):
+                    with sn_inline:
+                        b.call(apply_snap_proc, state.cmd_args[3])
+                    with sn_ask:
+                        b.set_var(state.snap_pending, 1)
+                b.stop_this_script()
+            cw.write("Usage: snap <save|load>", COL_TERM_CYAN)
+            b.stop_this_script()
+
+        # cfg [list|get <k>|set <k> <v>|reload|reset]
+        with b.if_(cmd.eq("cfg")):
+            with b.if_((ex_argc.eq(1)).or_(state.cmd_args[2].eq("list"))):
+                for k_name, st_var in (
+                    ("theme", state.cfg_theme),
+                    ("accent", state.cfg_accent),
+                    ("wallpaper", state.cfg_wallpaper),
+                    ("anim_scale", state.cfg_anim_scale),
+                    ("show_fps", state.cfg_show_fps),
+                    ("win_radius", state.cfg_win_radius),
+                ):
+                    cw.write(join(f"{k_name}=", st_var), COL_TERM_TEXT)
+                b.stop_this_script()
+            b.set_var(sh_arg, state.cmd_args[2])
+            with b.if_(sh_arg.eq("get")):
+                with b.if_(ex_argc < 3):
+                    cw.write("Usage: cfg get <key>", COL_TERM_CYAN)
+                    b.stop_this_script()
+                b.set_vars([(state.cfg_req_op, "get"), (state.cfg_req_key, state.cmd_args[3])])
+                b.broadcast_and_wait("cfg:call")
+                with b.if_else(state.cfg_res_err.eq(0)) as (cg_ok, cg_no):
+                    with cg_ok:
+                        cw.write(state.cfg_res_val, COL_TERM_TEXT)
+                    with cg_no:
+                        cw.write(join("cfg: unknown key: ", state.cmd_args[3]), COL_TERM_RED)
+                b.stop_this_script()
+            with b.if_(sh_arg.eq("set")):
+                with b.if_(ex_argc < 3):
+                    cw.write("Usage: cfg set <key> <val>", COL_TERM_CYAN)
+                    b.stop_this_script()
+                b.set_var(sh_s, "")
+                with b.if_(ex_argc >= 4):
+                    b.set_var(sh_s, state.cmd_args[4])
+                b.set_vars(
+                    [
+                        (state.cfg_req_op, "set"),
+                        (state.cfg_req_key, state.cmd_args[3]),
+                        (state.cfg_req_val, sh_s),
+                    ]
+                )
+                b.broadcast_and_wait("cfg:call")
+                with b.if_else(state.cfg_res_err.eq(0)) as (cs_ok, cs_no):
+                    with cs_ok:
+                        cw.write(join("cfg: ", join(state.cmd_args[3], join("=", sh_s))), COL_TERM_GREEN)
+                    with cs_no:
+                        cw.write(join("cfg: invalid key/value: ", state.cmd_args[3]), COL_TERM_RED)
+                b.stop_this_script()
+            with b.if_(sh_arg.eq("reload")):
+                b.set_var(state.cfg_req_op, "reload")
+                b.broadcast_and_wait("cfg:call")
+                cw.write("cfg: reloaded /etc/settings.cfg", COL_TERM_GREEN)
+                b.stop_this_script()
+            with b.if_(sh_arg.eq("reset")):
+                b.set_var(state.cfg_req_op, "reset")
+                b.broadcast_and_wait("cfg:call")
+                cw.write("cfg: reset to defaults", COL_TERM_GREEN)
+                b.stop_this_script()
+            cw.write("Usage: cfg <list|get|set|reload|reset>", COL_TERM_CYAN)
+            b.stop_this_script()
+
+        # clip [get|set <text...>]
+        with b.if_(cmd.eq("clip")):
+            with b.if_((ex_argc.eq(1)).or_(state.cmd_args[2].eq("get"))):
+                with b.if_else(state.sys_clipboard.ne("")) as (cl_has, cl_emp):
+                    with cl_has:
+                        b.call(emit_ml_proc, state.sys_clipboard, COL_TERM_TEXT)
+                    with cl_emp:
+                        with b.if_(state.sh_redir_mode.eq(0)):
+                            cw.write("(clipboard empty)", COL_TERM_MUTED)
+                b.stop_this_script()
+            with b.if_(state.cmd_args[2].eq("set")):
+                b.set_vars([(sh_s, ""), (sh_i, 3)])
+                with b.repeat_until(sh_i > ex_argc):
+                    with b.if_else(sh_i.eq(3)) as (cl_f, cl_n):
+                        with cl_f:
+                            b.set_var(sh_s, state.cmd_args[sh_i])
+                        with cl_n:
+                            b.set_var(sh_s, join(sh_s, join(" ", state.cmd_args[sh_i])))
+                    b.change_var(sh_i, 1)
+                b.set_var(state.sys_clipboard, sh_s)
+                cw.write(join("clip: set (", join(str_length(sh_s), " B)")), COL_TERM_GREEN)
+                b.stop_this_script()
+            cw.write("Usage: clip <get|set <text>>", COL_TERM_CYAN)
+            b.stop_this_script()
+
         # Installed /bin/<cmd> lookup (pkg binary or user script)
         _emit_vfs_call(b, state, VFS_OP_RESOLVE, 1, join("/bin/", cmd))
         with b.if_((state.vfs_res_err.eq(VFS_OK)).and_(state.vfs_type[state.vfs_res_id].eq("f"))):
@@ -865,4 +998,5 @@ def build_shell_procs(
         execute=exec_proc,
         emit_multiline=emit_ml_proc,
         assoc_lookup=assoc_lookup_proc,
+        apply_snap=apply_snap_proc,
     )

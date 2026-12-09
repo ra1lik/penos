@@ -33,6 +33,7 @@ from ..config import (
     ICON_UP,
     ICON_VECTOR,
     KB_BACKSPACE,
+    KB_CHAR,
     KB_DOWN,
     KB_ENTER,
     KB_SCROLL_DOWN,
@@ -103,6 +104,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
     ev_i = sp.add_var("fm_ev_i", 0)
     ev_n = sp.add_var("fm_ev_n", 0)
     ev_t = sp.add_var("fm_ev_t", 0)
+    ev_v = sp.add_var("fm_ev_v", "")
     fm_sb_th = sp.add_var("fm_sb_th", 14)
     fm_sb_ty = sp.add_var("fm_sb_ty", 0)
     fm_total = sp.add_var("fm_total", 0)
@@ -268,6 +270,22 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(fm_tp.eq("f")):
             b.call(smart_open_proc, fm_names[fm_sel])
 
+    with b.def_proc("fm_copy_path", [], warp=True) as (copy_path_proc, _):
+        with b.if_else(fm_mode.eq(1)) as (cp_file, cp_dir):
+            with cp_file:
+                b.call(fpath_proc, fm_file_name)
+            with cp_dir:
+                with b.if_((fm_sel < 1).or_(fm_sel > fm_names.length())):
+                    b.stop_this_script()
+                with b.if_else(fm_types[fm_sel].eq("up")) as (cp_up, cp_item):
+                    with cp_up:
+                        b.set_var(fm_txt, fm_cwd_path)
+                    with cp_item:
+                        b.call(fpath_proc, fm_names[fm_sel])
+        b.set_var(state.sys_clipboard, fm_txt)
+        b.set_var(fm_status, join("Copied: ", fm_txt))
+        b.set_var(state.app_dirty_files, DIRTY_FULL)
+
     with b.def_proc("fm_tick", [], warp=True) as (tick_proc, _):
         with b.if_(state.os_mode.ne("gui")):
             b.set_vars([(fm_sb_drag, 0), (fm_sb_hover, 0)])
@@ -358,7 +376,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                                         b.call(smart_open_proc, fm_names[fm_sel])
                                 b.stop_this_script()
                             with b.if_(
-                                (state.ms_x >= state.vp_x + state.vp_w - 152)
+                                (state.ms_x >= state.vp_x + state.vp_w - 150)
                                 .and_(state.ms_x < state.vp_x + state.vp_w - 118)
                             ):
                                 b.set_vars(
@@ -368,6 +386,12 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                                         (state.imp_pending, 1),
                                     ]
                                 )
+                                b.stop_this_script()
+                            with b.if_(
+                                (state.ms_x >= state.vp_x + state.vp_w - 178)
+                                .and_(state.ms_x < state.vp_x + state.vp_w - 154)
+                            ):
+                                b.call(copy_path_proc)
                                 b.stop_this_script()
                         with tb_file:
                             with b.if_(state.ms_x < state.vp_x + 44):
@@ -379,6 +403,9 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                                 b.stop_this_script()
                             with b.if_((state.ms_x >= state.vp_x + 86).and_(state.ms_x < state.vp_x + 118)):
                                 b.call(smart_open_proc, fm_file_name)
+                                b.stop_this_script()
+                            with b.if_((state.ms_x >= state.vp_x + 122).and_(state.ms_x < state.vp_x + 146)):
+                                b.call(copy_path_proc)
                                 b.stop_this_script()
                 with in_body:
                     with b.if_((fm_mode.eq(0)).and_(state.ms_y >= state.vp_y + FM_BAR_H + 4)):
@@ -435,7 +462,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
 
         b.set_vars([(ev_n, state.kb_evt_type.length()), (ev_i, 1)])
         with b.repeat_until(ev_i > ev_n):
-            b.set_var(ev_t, state.kb_evt_type[ev_i])
+            b.set_vars([(ev_t, state.kb_evt_type[ev_i]), (ev_v, state.kb_evt_val[ev_i])])
 
             with b.if_((ev_t.eq(KB_UP)).or_(ev_t.eq(KB_SCROLL_UP))):
                 b.set_var(fm_status, "")
@@ -482,6 +509,9 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                             b.call(load_dir_proc, state.vfs_parent[fm_cwd_id])
                             b.set_var(state.app_dirty_files, DIRTY_FULL)
 
+            with b.if_((ev_t.eq(KB_CHAR)).and_((ev_v.eq("c")).or_(ev_v.eq("C")))):
+                b.call(copy_path_proc)
+
             b.change_var(ev_i, 1)
 
     with b.def_proc(
@@ -490,15 +520,15 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
         warp=True,
         comment="Draw Files UI strictly inside (vp_x, vp_y, vp_w, vp_h); no clip_reset/clear.",
     ) as (draw_proc, _):
-        dl.fill_rect(state.vp_x, state.vp_y, state.vp_w, state.vp_h, M3_SURF_LOW)
-        dl.fill_rect(state.vp_x, state.vp_y, state.vp_w, FM_BAR_H, M3_SURF_HIGH)
+        dl.fill_rect(state.vp_x, state.vp_y, state.vp_w, state.vp_h, state.th_surf_low)
+        dl.fill_rect(state.vp_x, state.vp_y, state.vp_w, FM_BAR_H, state.th_surf_high)
         dl.line(
             state.vp_x,
             state.vp_y + FM_BAR_H,
             state.vp_x + state.vp_w,
             state.vp_y + FM_BAR_H,
             1,
-            COL_WM_BORDER,
+            state.th_outline_var,
         )
 
         with b.if_else(fm_status.ne("")) as (has_st_v, no_st_v):
@@ -511,19 +541,21 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
 
         with b.if_else(fm_mode.eq(0)) as (draw_dir, draw_file):
             with draw_dir:
-                dl.fill_rrect(state.vp_x + 6, state.vp_y + 4, 28, 16, 8, M3_SURF_HIGHEST)
-                dl.text("Up", state.vp_x + 13, state.vp_y + 7, 10, M3_ON_SURFACE, 1)
-                dl.clip_push(state.vp_x + 38, state.vp_y + 2, state.vp_w - 194, FM_BAR_H - 4)
+                dl.fill_rrect(state.vp_x + 6, state.vp_y + 4, 28, 16, 8, state.th_surf_highest)
+                dl.text("Up", state.vp_x + 13, state.vp_y + 7, 10, state.th_on_surface, 1)
+                dl.clip_push(state.vp_x + 38, state.vp_y + 2, state.vp_w - 220, FM_BAR_H - 4)
                 dl.text(fm_cwd_path, state.vp_x + 40, state.vp_y + 7, 10, COL_TERM_CYAN, 1)
                 dl.clip_pop()
-                dl.fill_rrect(state.vp_x + state.vp_w - 152, state.vp_y + 4, 34, 16, 8, M3_SURF_HIGHEST)
-                dl.text("Imp", state.vp_x + state.vp_w - 145, state.vp_y + 7, 10, COL_TERM_AMBER, 1)
+                dl.fill_rrect(state.vp_x + state.vp_w - 178, state.vp_y + 4, 24, 16, 8, state.th_surf_highest)
+                dl.text("Cp", state.vp_x + state.vp_w - 173, state.vp_y + 7, 10, state.th_on_surface, 1)
+                dl.fill_rrect(state.vp_x + state.vp_w - 150, state.vp_y + 4, 32, 16, 8, state.th_surf_highest)
+                dl.text("Imp", state.vp_x + state.vp_w - 144, state.vp_y + 7, 10, COL_TERM_AMBER, 1)
                 dl.fill_rrect(state.vp_x + state.vp_w - 114, state.vp_y + 4, 32, 16, 8, M3_SECONDARY_CONT)
                 dl.text("Run", state.vp_x + state.vp_w - 108, state.vp_y + 7, 10, M3_SECONDARY, 1)
-                dl.fill_rrect(state.vp_x + state.vp_w - 78, state.vp_y + 4, 34, 16, 8, M3_PRIMARY_CONT)
-                dl.text("Edit", state.vp_x + state.vp_w - 74, state.vp_y + 7, 10, M3_ON_PRIMARY_CONT, 1)
-                dl.fill_rrect(state.vp_x + state.vp_w - 40, state.vp_y + 4, 32, 16, 8, M3_SURF_HIGHEST)
-                dl.text("Ref", state.vp_x + state.vp_w - 34, state.vp_y + 7, 10, M3_ON_SURFACE_VAR, 1)
+                dl.fill_rrect(state.vp_x + state.vp_w - 78, state.vp_y + 4, 34, 16, 8, state.th_primary_cont)
+                dl.text("Edit", state.vp_x + state.vp_w - 74, state.vp_y + 7, 10, state.th_on_prim_cont, 1)
+                dl.fill_rrect(state.vp_x + state.vp_w - 40, state.vp_y + 4, 32, 16, 8, state.th_surf_highest)
+                dl.text("Ref", state.vp_x + state.vp_w - 34, state.vp_y + 7, 10, state.th_on_surf_var, 1)
 
                 b.set_var(fm_row, 0)
                 with b.repeat_until(fm_row >= fm_vis):
@@ -531,7 +563,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                     with b.if_(fm_idx <= fm_names.length()):
                         b.set_var(fm_ry, state.vp_y + FM_BAR_H + 4 + fm_row * FM_ROW_H)
                         with b.if_(fm_idx.eq(fm_sel)):
-                            dl.fill_rrect(state.vp_x + 6, fm_ry, state.vp_w - 20, 16, 6, M3_PRIMARY_CONT)
+                            dl.fill_rrect(state.vp_x + 6, fm_ry, state.vp_w - 20, 16, 6, state.th_primary_cont)
                         b.set_var(fm_tp, fm_types[fm_idx])
                         with b.if_(fm_tp.eq("up")):
                             dl.icon(ICON_UP, state.vp_x + 10, fm_ry + 3, 10, COL_TERM_AMBER)
@@ -541,45 +573,47 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                         with b.if_(fm_tp.eq("d")):
                             dl.icon(ICON_FILES, state.vp_x + 10, fm_ry + 3, 10, COL_TERM_CYAN)
                             dl.text(
-                                fm_names[fm_idx], state.vp_x + 24, fm_ry + 3, 11, M3_ON_SURFACE, 1
+                                fm_names[fm_idx], state.vp_x + 24, fm_ry + 3, 11, state.th_on_surface, 1
                             )
                             dl.text(
                                 "dir",
                                 state.vp_x + state.vp_w - 48,
                                 fm_ry + 3,
                                 10,
-                                COL_TERM_MUTED,
+                                state.th_muted,
                                 1,
                             )
                         with b.if_(fm_tp.eq("f")):
-                            b.set_vars([(fm_ic_id, ICON_FILE), (fm_ic_col, M3_PRIMARY)])
+                            b.set_vars([(fm_ic_id, ICON_FILE), (fm_ic_col, state.th_primary)])
                             with b.if_(contains(fm_names[fm_idx], ".ps")):
                                 b.set_vars([(fm_ic_id, ICON_PS), (fm_ic_col, M3_SECONDARY)])
                             with b.if_(contains(fm_names[fm_idx], ".vec")):
                                 b.set_vars([(fm_ic_id, ICON_VECTOR), (fm_ic_col, M3_AMBER)])
                             dl.icon(fm_ic_id, state.vp_x + 10, fm_ry + 3, 10, fm_ic_col)
                             dl.text(
-                                fm_names[fm_idx], state.vp_x + 24, fm_ry + 3, 11, M3_ON_SURFACE, 1
+                                fm_names[fm_idx], state.vp_x + 24, fm_ry + 3, 11, state.th_on_surface, 1
                             )
                             dl.text(
                                 fm_sizes[fm_idx],
                                 state.vp_x + state.vp_w - 56,
                                 fm_ry + 3,
                                 10,
-                                COL_TERM_MUTED,
+                                state.th_muted,
                                 1,
                             )
                     b.change_var(fm_row, 1)
                 b.set_var(fm_total, fm_names.length())
 
             with draw_file:
-                dl.fill_rrect(state.vp_x + 6, state.vp_y + 4, 38, 16, 8, M3_SURF_HIGHEST)
-                dl.text("Back", state.vp_x + 11, state.vp_y + 7, 10, M3_ON_SURFACE, 1)
-                dl.fill_rrect(state.vp_x + 48, state.vp_y + 4, 34, 16, 8, M3_PRIMARY_CONT)
-                dl.text("Edit", state.vp_x + 53, state.vp_y + 7, 10, M3_ON_PRIMARY_CONT, 1)
+                dl.fill_rrect(state.vp_x + 6, state.vp_y + 4, 38, 16, 8, state.th_surf_highest)
+                dl.text("Back", state.vp_x + 11, state.vp_y + 7, 10, state.th_on_surface, 1)
+                dl.fill_rrect(state.vp_x + 48, state.vp_y + 4, 34, 16, 8, state.th_primary_cont)
+                dl.text("Edit", state.vp_x + 53, state.vp_y + 7, 10, state.th_on_prim_cont, 1)
                 dl.fill_rrect(state.vp_x + 86, state.vp_y + 4, 32, 16, 8, M3_SECONDARY_CONT)
                 dl.text("Run", state.vp_x + 92, state.vp_y + 7, 10, M3_SECONDARY, 1)
-                dl.text(fm_file_name, state.vp_x + 124, state.vp_y + 7, 10, COL_TERM_AMBER, 1)
+                dl.fill_rrect(state.vp_x + 122, state.vp_y + 4, 24, 16, 8, state.th_surf_highest)
+                dl.text("Cp", state.vp_x + 127, state.vp_y + 7, 10, state.th_on_surface, 1)
+                dl.text(fm_file_name, state.vp_x + 150, state.vp_y + 7, 10, COL_TERM_AMBER, 1)
 
                 b.set_var(fm_row, 0)
                 with b.repeat_until(fm_row >= fm_vis):
@@ -591,7 +625,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                             state.vp_x + 8,
                             fm_ry,
                             11,
-                            M3_ON_SURFACE,
+                            state.th_on_surface,
                             1,
                         )
                     b.change_var(fm_row, 1)
@@ -622,7 +656,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 SB_W,
                 fm_sb_h,
                 SB_R,
-                M3_SURF_HIGH,
+                state.th_surf_high,
             )
             b.set_var(fm_sb_th, floor((fm_vis / fm_total) * fm_sb_h))
             b.clamp_var(fm_sb_th, 14, fm_sb_h)
@@ -630,13 +664,13 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
             b.set_var(fm_sb_ty, fm_sb_y + floor((fm_scroll / fm_sb_max) * fm_sb_span))
             with b.if_else(fm_sb_drag.eq(1)) as (fsc_d, fsc_nd):
                 with fsc_d:
-                    b.set_var(fm_sb_col, M3_PRIMARY)
+                    b.set_var(fm_sb_col, state.th_primary)
                 with fsc_nd:
                     with b.if_else(fm_sb_hover.eq(1)) as (fsc_h, fsc_n):
                         with fsc_h:
-                            b.set_var(fm_sb_col, M3_ON_SURFACE_VAR)
+                            b.set_var(fm_sb_col, state.th_on_surf_var)
                         with fsc_n:
-                            b.set_var(fm_sb_col, M3_OUTLINE)
+                            b.set_var(fm_sb_col, state.th_outline)
             dl.fill_rrect(
                 state.vp_x + state.vp_w - SB_W - SB_PAD_R,
                 fm_sb_ty,

@@ -142,6 +142,23 @@ class _SysAPI:
     def spawn(self, path: str, arg: str = "") -> None:
         """Queue launch of another .ps GUI app in a free process slot, optionally passing arg."""
 
+    def cfg_get(self, key: str) -> str:
+        """Read a live system setting by key ('theme', 'accent', 'wallpaper', 'anim_scale', 'show_fps', 'win_radius')."""
+        return ""
+
+    def cfg_set(self, key: str, val: str | int | float) -> None:
+        """Update a live system setting, apply it immediately, and persist to /etc/settings.cfg."""
+
+    def cfg_reload(self) -> None:
+        """Reload /etc/settings.cfg and re-apply theme, wallpaper, motion, and UI settings."""
+
+    def clip_get(self) -> str:
+        """Read the current text from the shared system clipboard (SYS_CLIPBOARD)."""
+        return ""
+
+    def clip_set(self, text: str) -> None:
+        """Store text in the shared system clipboard (SYS_CLIPBOARD)."""
+
 
 class _VfsAPI:
     def read(self, path: str) -> str:

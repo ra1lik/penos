@@ -60,10 +60,12 @@ Each running PenOS process has an isolated segment in the VM:
 - **Input & Clipboard**:
   - `inp.kdown(key)` — `1` while key is held (focus-gated in GUI); supports `"w"`, `"space"`, `"up"`/`"down"`/`"left"`/`"right"`, etc.
   - `inp.mx`, `inp.my`, `inp.mdown`, `inp.mclick`, `inp.mrelease`, `inp.mshift`, `inp.mwheel` (`+1` up / `-1` down per notch), `inp.key`, `inp.shift`
-  - `clip.set(text)`, `clip.get()` — system-wide Stage clipboard shared across all processes
-- **System & VFS**:
+  - `clip.set(text)`, `clip.get()` (also `sys.clip_set(text)`, `sys.clip_get()`) — shared system clipboard (`SYS_CLIPBOARD`) across Shell, Files, Editor, and `.ps` apps
+- **System, Settings & VFS**:
   - `sys.dt`, `sys.time`, `sys.fps`, `sys.w`, `sys.h`, `sys.focused`, `sys.env`, `sys.cwd`, `sys.err`, `sys.res`, `sys.arg`, `sys.argc`, `sys.arg1..4`
   - `sys.print(msg, col=0xD8E0E8)`, `sys.exec(cmd)`, `sys.heap_used()`, `sys.export(title, content)`, `sys.spawn(path, arg="")`
+  - `sys.cfg_get(key)` -> `str`, `sys.cfg_set(key, val)` (applies immediately + saves `/etc/settings.cfg`), `sys.cfg_reload()`
+    - Supported keys: `theme` (`dark`, `light`, `ocean`, `sunset`), `accent` (`#RRGGBB` / `0xRRGGBB` / `""`), `wallpaper` (`default`, `minimal`, `solid`, `#RRGGBB`), `anim_scale` (`0..3`), `show_fps` (`0`/`1`), `win_radius` (`0..12`)
   - `vfs.read(path)`, `vfs.write(path, data, append=0)`, `vfs.append(path, data)`, `vfs.ls(path=".")` (`\n`-separated, dirs end with `/`)
   - `vfs.mkdir(path)` (nested paths supported), `vfs.rm(path)` (recursive), `vfs.mv(src, dst)`, `vfs.cp(src, dst)`
   - `vfs.stat(path)` -> `"file"` / `"dir"` / `"none"` (size in `sys.res`), `vfs.exists(path)`, `vfs.isdir(path)`, `vfs.size(path)`, `vfs.stat()` (global stats)

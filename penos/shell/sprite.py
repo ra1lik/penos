@@ -241,7 +241,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
             with b.if_(state.app_dirty_term.eq(0)):
                 b.set_var(state.app_dirty_term, DIRTY_PARTIAL)
 
-        with b.if_((state.os_fps_changed.eq(1)).and_(state.os_dirty.eq(0))):
+        with b.if_((state.os_fps_changed.eq(1)).and_(state.cfg_show_fps.eq(1)).and_(state.os_dirty.eq(0))):
             b.set_var(state.os_dirty, DIRTY_PARTIAL)
 
         b.set_var(ev_i, 1)
@@ -488,6 +488,15 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                         (state.app_dirty_term, DIRTY_FULL),
                     ]
                 )
+
+    with b.when_broadcast_received("os:snap_load"):
+        b.set_var(state.snap_pending, 0)
+        b.ask_and_wait("Paste PENOS_SNAP1 snapshot string:")
+        b.set_var(imp_raw, answer())
+        with b.if_(imp_raw.eq("")):
+            cw.write("[snap] cancelled", COL_TERM_MUTED)
+            b.stop_this_script()
+        b.call(sh_procs.apply_snap, imp_raw)
 
     with b.when_broadcast_received("sh:exec_ext"):
         b.call(sh_procs.execute, state.sh_ext_cmd)

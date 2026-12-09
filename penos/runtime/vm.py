@@ -54,6 +54,9 @@ from ..config import (
     VM_OP_BINOP,
     VM_OP_BOX,
     VM_OP_CALL,
+    VM_OP_CFG_GET,
+    VM_OP_CFG_RELOAD,
+    VM_OP_CFG_SET,
     VM_OP_CIRCLE,
     VM_OP_CLEAR,
     VM_OP_CLIP_GET,
@@ -910,11 +913,33 @@ def build_vm_procs(
 
         with b.if_(vm_op_cur.eq(VM_OP_CLIP_SET)):
             b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
-            b.set_var(state.os_clipboard, vm_ev)
+            b.set_var(state.sys_clipboard, vm_ev)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_CLIP_GET)):
-            b.replace_item(vm.vval, vm.a[vm_pc], state.os_clipboard)
+            b.replace_item(vm.vval, vm.a[vm_pc], state.sys_clipboard)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_CFG_GET)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_vars([(state.cfg_req_op, "get"), (state.cfg_req_key, vm_ev)])
+            b.broadcast_and_wait("cfg:call")
+            b.replace_item(vm.vval, vm.b[vm_pc], state.cfg_res_val)
+            b.replace_item(vm.vval, cur_var_base + 23, state.cfg_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_CFG_SET)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.call(eval_proc, vm.b[vm_pc], letter_of(2, vm_m))
+            b.set_vars([(state.cfg_req_op, "set"), (state.cfg_req_key, va), (state.cfg_req_val, vm_ev)])
+            b.broadcast_and_wait("cfg:call")
+            b.replace_item(vm.vval, cur_var_base + 23, state.cfg_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_CFG_RELOAD)):
+            b.broadcast_and_wait("cfg:reload")
+            b.replace_item(vm.vval, cur_var_base + 23, 0)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_SYS_EXPORT)):

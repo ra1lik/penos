@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sb3gen import BlockBuilder, ProcHandle, Sprite, VarRef, join
+from sb3gen import BlockBuilder, ProcHandle, Sprite, VarRef, contains, join
 
 from ..config import (
     COL_TERM_ACCENT,
@@ -14,6 +14,7 @@ from ..config import (
     COL_TERM_RED,
     COL_TERM_TEXT,
     VFS_OK,
+    VFS_OP_READ,
     VFS_OP_RM,
     VFS_OP_WRITE,
 )
@@ -31,6 +32,7 @@ REPO_PACKAGES: list[tuple[str, str, str, str, str]] = [
 @dataclass
 class PkgManagerProcs:
     pkg_init: ProcHandle
+    pkg_reload: ProcHandle
     pkg_cmd: ProcHandle
     is_installed: ProcHandle
     pm_found: VarRef
@@ -89,6 +91,21 @@ def build_pkg_manager(
                         )
             b.change_var(pm_i, 1)
         _emit_vfs_call(b, state, VFS_OP_WRITE, 1, "/etc/pkg.db", pm_db, 0, "sys")
+
+    with b.def_proc("pkg_reload", [], warp=True) as (reload_proc, _):
+        _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/pkg.db")
+        b.set_var(pm_db, "")
+        with b.if_(state.vfs_res_err.eq(VFS_OK)):
+            b.set_var(pm_db, state.vfs_res_data)
+        b.set_vars([(state.pkg_installed_count, 0), (pm_n, pkg_name.length()), (pm_i, 1)])
+        with b.repeat_until(pm_i > pm_n):
+            with b.if_else(contains(pm_db, join(pkg_name[pm_i], "="))) as (pi_y, pi_n):
+                with pi_y:
+                    b.replace_item(pkg_inst, pm_i, 1)
+                    b.change_var(state.pkg_installed_count, 1)
+                with pi_n:
+                    b.replace_item(pkg_inst, pm_i, 0)
+            b.change_var(pm_i, 1)
 
     with b.def_proc("pkg_is_installed", ["name"], warp=True) as (is_inst_proc, args):
         (name_arg,) = args
@@ -235,6 +252,7 @@ def build_pkg_manager(
 
     return PkgManagerProcs(
         pkg_init=init_proc,
+        pkg_reload=reload_proc,
         pkg_cmd=pkg_cmd_proc,
         is_installed=is_inst_proc,
         pm_found=pm_found,
