@@ -199,6 +199,7 @@ class OSState:
     wm_req_arg: VarRef
     vp_app: VarRef
     vp_dirty: VarRef
+    vp_anim: VarRef
     app_dirty_term: VarRef
     app_dirty_files: VarRef
     app_dirty_edit: VarRef
@@ -394,6 +395,7 @@ class OSState:
             wm_req_arg=stage.add_var("wm_req_arg", ""),
             vp_app=stage.add_var("vp_app", ""),
             vp_dirty=stage.add_var("vp_dirty", 0),
+            vp_anim=stage.add_var("vp_anim", 0),
             app_dirty_term=stage.add_var("app_dirty_term", 0),
             app_dirty_files=stage.add_var("app_dirty_files", 0),
             app_dirty_edit=stage.add_var("app_dirty_edit", 0),

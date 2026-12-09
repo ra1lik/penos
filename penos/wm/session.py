@@ -1193,6 +1193,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (state.vp_h, SCREEN_H),
                 (state.vp_focused, 1),
                 (state.vp_app, ""),
+                (state.vp_anim, 0),
                 (state.wm_kb_target, "term"),
                 (state.wm_ms_target, ""),
                 (state.wm_wheel_target, "term"),
@@ -2322,11 +2323,13 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     (state.vp_app, state.win_app[slot]),
                     (state.vp_focused, wm_foc_f),
                     (state.vp_dirty, DIRTY_FULL),
+                    (state.vp_anim, 1),
                 ]
             )
             dl.clip_push(wa_vcx, wa_vcy, wa_vcw, wa_vch)
             b.broadcast_and_wait("app:draw")
             dl.clip_pop()
+            b.set_var(state.vp_anim, 0)
 
         with b.if_else(an_tmp > 0.5) as (fr_r, fr_s):
             with fr_r:
@@ -2448,7 +2451,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.call(draw_btns_proc, slot)
 
         b.call(set_vp_proc, slot)
-        b.set_var(state.vp_dirty, dirty_mode)
+        b.set_vars([(state.vp_dirty, dirty_mode), (state.vp_anim, 0)])
         dl.clip_push(state.vp_x, state.vp_y, state.vp_w, state.vp_h)
         b.broadcast_and_wait("app:draw")
         dl.clip_pop()

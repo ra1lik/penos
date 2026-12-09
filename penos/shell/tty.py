@@ -6,6 +6,7 @@ from sb3gen import (
     ProcHandle,
     Sprite,
     VarRef,
+    ceil,
     floor,
     join,
     letter_of,
@@ -75,7 +76,9 @@ def build_tty_procs(
     tty_vis_s = sp.add_var("tty_vis_s", 1)
     tty_vis_e = sp.add_var("tty_vis_e", 0)
     tty_max_scr = sp.add_var("tty_max_scr", 0)
-    tty_in_row = sp.add_var("tty_in_row", 0)
+    tty_eff_scr = sp.add_var("tty_eff_scr", 0)
+    tty_start_y = sp.add_var("tty_start_y", 0)
+    tty_draw_rows = sp.add_var("tty_draw_rows", 20)
     tty_in_y = sp.add_var("tty_in_y", 0)
     tty_row_i = sp.add_var("tty_row_i", 0)
     tty_line_i = sp.add_var("tty_line_i", 0)
@@ -113,8 +116,9 @@ def build_tty_procs(
             b.set_var(sb_span_out, sb_h - sb_th_out)
             b.set_var(
                 sb_ty_out,
-                sb_y + floor(((tty_max_scr - state.tty_scroll) / tty_max_scr) * sb_span_out),
+                sb_y + floor(((tty_max_scr - tty_eff_scr) / tty_max_scr) * sb_span_out),
             )
+            b.clamp_var(sb_ty_out, sb_y, sb_y + sb_span_out)
             with b.if_else(sb_drag.eq(1)) as (tsc_d, tsc_nd):
                 with tsc_d:
                     b.set_var(sb_col, M3_PRIMARY)
@@ -186,24 +190,44 @@ def build_tty_procs(
 
         with b.if_else(tty_n <= tty_out_rows) as (short_buf, scrolled_buf):
             with short_buf:
+                b.set_var(tty_eff_scr, 0)
+                with b.if_(state.vp_anim.eq(0)):
+                    b.set_var(state.tty_scroll, 0)
                 b.set_vars(
                     [
-                        (state.tty_scroll, 0),
                         (tty_vis_s, 1),
                         (tty_vis_e, tty_n),
-                        (tty_in_row, tty_n),
+                        (tty_start_y, state.vp_y + tty_hdr_h + TTY_PAD_Y),
+                        (tty_in_y, state.vp_y + tty_hdr_h + TTY_PAD_Y + tty_n * TTY_LINE_H),
                     ]
                 )
             with scrolled_buf:
                 b.set_var(tty_max_scr, tty_n - tty_out_rows)
-                b.clamp_var(state.tty_scroll, 0, tty_max_scr)
-                b.set_var(tty_vis_e, tty_n - state.tty_scroll)
-                b.set_var(tty_vis_s, tty_vis_e - tty_out_rows + 1)
-                b.set_var(tty_in_row, tty_out_rows)
-
-        b.set_var(
-            tty_in_y, state.vp_y + tty_hdr_h + TTY_PAD_Y + tty_in_row * TTY_LINE_H
-        )
+                b.set_var(tty_eff_scr, state.tty_scroll)
+                b.clamp_var(tty_eff_scr, 0, tty_max_scr)
+                with b.if_(state.vp_anim.eq(0)):
+                    b.set_var(state.tty_scroll, tty_eff_scr)
+                b.set_var(tty_vis_e, tty_n - tty_eff_scr)
+                with b.if_else(tty_is_gui.eq(1)) as (gui_bot, tty_top):
+                    with gui_bot:
+                        b.set_var(tty_in_y, state.vp_y + state.vp_h - TTY_PAD_Y - TTY_LINE_H)
+                        b.set_var(tty_draw_rows, ceil((tty_in_y - state.vp_y) / TTY_LINE_H))
+                        b.max_to(tty_draw_rows, tty_out_rows + 1, tty_draw_rows)
+                        b.set_var(tty_vis_s, tty_vis_e - tty_draw_rows + 1)
+                        with b.if_(tty_vis_s < 1):
+                            b.set_var(tty_vis_s, 1)
+                        b.set_var(
+                            tty_start_y,
+                            tty_in_y - (tty_vis_e - tty_vis_s + 1) * TTY_LINE_H,
+                        )
+                    with tty_top:
+                        b.set_vars(
+                            [
+                                (tty_vis_s, tty_vis_e - tty_out_rows + 1),
+                                (tty_start_y, state.vp_y + tty_hdr_h + TTY_PAD_Y),
+                                (tty_in_y, state.vp_y + tty_hdr_h + TTY_PAD_Y + tty_out_rows * TTY_LINE_H),
+                            ]
+                        )
 
         # GUI windowed path (Session already pushed clip_push(vp_x, vp_y, vp_w, vp_h))
         with b.if_(tty_is_gui.eq(1)):
@@ -214,7 +238,7 @@ def build_tty_procs(
                     dl.text(
                         state.tty_lines[tty_line_i],
                         state.vp_x + TTY_PAD_X,
-                        state.vp_y + TTY_PAD_Y + tty_row_i * TTY_LINE_H,
+                        tty_start_y + tty_row_i * TTY_LINE_H,
                         TTY_FONT_SIZE,
                         state.tty_colors[tty_line_i],
                         1,

@@ -124,6 +124,7 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.wm_req_arg, ""),
                 (state.vp_app, ""),
                 (state.vp_dirty, 0),
+                (state.vp_anim, 0),
                 (state.app_dirty_term, 0),
                 (state.app_dirty_files, 0),
                 (state.app_dirty_edit, 0),

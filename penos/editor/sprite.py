@@ -6,6 +6,7 @@ from sb3gen import (
     Project,
     Sprite,
     answer,
+    ceil,
     floor,
     join,
     letter_of,
@@ -92,6 +93,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
     ed_left = sp.add_var("ed_left", "")
     ed_right = sp.add_var("ed_right", "")
     ed_vis = sp.add_var("ed_vis", 12)
+    ed_vis_draw = sp.add_var("ed_vis_draw", 13)
     ed_row = sp.add_var("ed_row", 0)
     ed_idx = sp.add_var("ed_idx", 0)
     ed_ry = sp.add_var("ed_ry", 0)
@@ -614,12 +616,15 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
         b.set_var(ed_vis, floor((ed_vh - ED_BAR_H - 6) / ED_LINE_H))
         with b.if_(ed_vis < 1):
             b.set_var(ed_vis, 1)
+        b.set_var(ed_vis_draw, ceil((ed_vh - ED_BAR_H - 3) / ED_LINE_H))
+        with b.if_(ed_vis_draw < 0):
+            b.set_var(ed_vis_draw, 0)
         b.set_var(ed_max_c, floor((ed_vw - 48) / ed_cw))
         with b.if_(ed_max_c < 10):
             b.set_var(ed_max_c, 10)
 
         b.set_var(ed_row, 0)
-        with b.repeat_until(ed_row >= ed_vis):
+        with b.repeat_until(ed_row >= ed_vis_draw):
             b.set_var(ed_idx, ed_scroll + 1 + ed_row)
             with b.if_(ed_idx <= ed_lines.length()):
                 b.set_var(ed_ry, ed_vy + ED_BAR_H + 3 + ed_row * ED_LINE_H)
@@ -672,6 +677,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
             b.clamp_var(ed_sb_th, 14, ed_sb_h)
             b.set_var(ed_sb_span, ed_sb_h - ed_sb_th)
             b.set_var(ed_sb_ty, ed_sb_y + floor((ed_scroll / ed_sb_max) * ed_sb_span))
+            b.clamp_var(ed_sb_ty, ed_sb_y, ed_sb_y + ed_sb_span)
             with b.if_else(ed_sb_drag.eq(1)) as (esc_d, esc_nd):
                 with esc_d:
                     b.set_var(ed_sb_col, state.th_primary)

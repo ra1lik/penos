@@ -5,6 +5,7 @@ from sb3gen import (
     BlockBuilder,
     Project,
     Sprite,
+    ceil,
     contains,
     floor,
     join,
@@ -92,6 +93,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
     fm_n = sp.add_var("fm_n", 0)
     fm_vid = sp.add_var("fm_vid", 0)
     fm_vis = sp.add_var("fm_vis", 10)
+    fm_vis_draw = sp.add_var("fm_vis_draw", 11)
     fm_max_scr = sp.add_var("fm_max_scr", 0)
     fm_row = sp.add_var("fm_row", 0)
     fm_idx = sp.add_var("fm_idx", 0)
@@ -455,10 +457,14 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_else(fm_status.ne("")) as (has_st_v, no_st_v):
             with has_st_v:
                 b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 26) / FM_ROW_H))
+                b.set_var(fm_vis_draw, ceil((state.vp_h - FM_BAR_H - 22) / FM_ROW_H))
             with no_st_v:
                 b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 8) / FM_ROW_H))
+                b.set_var(fm_vis_draw, ceil((state.vp_h - FM_BAR_H - 4) / FM_ROW_H))
         with b.if_(fm_vis < 1):
             b.set_var(fm_vis, 1)
+        with b.if_(fm_vis_draw < 0):
+            b.set_var(fm_vis_draw, 0)
 
         b.set_vars([(ev_n, state.kb_evt_type.length()), (ev_i, 1)])
         with b.repeat_until(ev_i > ev_n):
@@ -534,10 +540,14 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_else(fm_status.ne("")) as (has_st_v, no_st_v):
             with has_st_v:
                 b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 26) / FM_ROW_H))
+                b.set_var(fm_vis_draw, ceil((state.vp_h - FM_BAR_H - 22) / FM_ROW_H))
             with no_st_v:
                 b.set_var(fm_vis, floor((state.vp_h - FM_BAR_H - 8) / FM_ROW_H))
+                b.set_var(fm_vis_draw, ceil((state.vp_h - FM_BAR_H - 4) / FM_ROW_H))
         with b.if_(fm_vis < 1):
             b.set_var(fm_vis, 1)
+        with b.if_(fm_vis_draw < 0):
+            b.set_var(fm_vis_draw, 0)
 
         with b.if_else(fm_mode.eq(0)) as (draw_dir, draw_file):
             with draw_dir:
@@ -557,8 +567,10 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 dl.fill_rrect(state.vp_x + state.vp_w - 40, state.vp_y + 4, 32, 16, 8, state.th_surf_highest)
                 dl.text("Ref", state.vp_x + state.vp_w - 34, state.vp_y + 7, 10, state.th_on_surf_var, 1)
 
+                with b.if_(fm_status.ne("")):
+                    dl.clip_push(state.vp_x, state.vp_y + FM_BAR_H, state.vp_w, state.vp_h - FM_BAR_H - 22)
                 b.set_var(fm_row, 0)
-                with b.repeat_until(fm_row >= fm_vis):
+                with b.repeat_until(fm_row >= fm_vis_draw):
                     b.set_var(fm_idx, fm_scroll + 1 + fm_row)
                     with b.if_(fm_idx <= fm_names.length()):
                         b.set_var(fm_ry, state.vp_y + FM_BAR_H + 4 + fm_row * FM_ROW_H)
@@ -602,6 +614,8 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                                 1,
                             )
                     b.change_var(fm_row, 1)
+                with b.if_(fm_status.ne("")):
+                    dl.clip_pop()
                 b.set_var(fm_total, fm_names.length())
 
             with draw_file:
@@ -615,8 +629,10 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 dl.text("Cp", state.vp_x + 127, state.vp_y + 7, 10, state.th_on_surface, 1)
                 dl.text(fm_file_name, state.vp_x + 150, state.vp_y + 7, 10, COL_TERM_AMBER, 1)
 
+                with b.if_(fm_status.ne("")):
+                    dl.clip_push(state.vp_x, state.vp_y + FM_BAR_H, state.vp_w, state.vp_h - FM_BAR_H - 22)
                 b.set_var(fm_row, 0)
-                with b.repeat_until(fm_row >= fm_vis):
+                with b.repeat_until(fm_row >= fm_vis_draw):
                     b.set_var(fm_idx, fm_scroll + 1 + fm_row)
                     with b.if_(fm_idx <= fm_lines.length()):
                         b.set_var(fm_ry, state.vp_y + FM_BAR_H + 5 + fm_row * FM_ROW_H)
@@ -629,6 +645,8 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                             1,
                         )
                     b.change_var(fm_row, 1)
+                with b.if_(fm_status.ne("")):
+                    dl.clip_pop()
                 b.set_var(fm_total, fm_lines.length())
 
         # Visual M3 scrollbar (symmetric 6px pill inset 4px from right edge)
@@ -662,6 +680,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
             b.clamp_var(fm_sb_th, 14, fm_sb_h)
             b.set_var(fm_sb_span, fm_sb_h - fm_sb_th)
             b.set_var(fm_sb_ty, fm_sb_y + floor((fm_scroll / fm_sb_max) * fm_sb_span))
+            b.clamp_var(fm_sb_ty, fm_sb_y, fm_sb_y + fm_sb_span)
             with b.if_else(fm_sb_drag.eq(1)) as (fsc_d, fsc_nd):
                 with fsc_d:
                     b.set_var(fm_sb_col, state.th_primary)
