@@ -56,8 +56,8 @@ class V069PkgReleaseTests(unittest.TestCase):
             self.assertEqual(targets[s_idx], "/bin/settings.ps")
             self.assertEqual(icons[s_idx], "gear")
             self.assertEqual(kinds[s_idx], "ps")
-            self.assertIn("+ Install", labels)
-            i_idx = labels.index("+ Install")
+            self.assertIn("Install", labels)
+            i_idx = labels.index("Install")
             self.assertEqual(kinds[i_idx], "install")
 
     def test_penos_pkg1_install_e2e_and_snapshot(self) -> None:

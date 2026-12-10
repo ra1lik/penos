@@ -5,24 +5,27 @@ from dataclasses import dataclass
 
 from sb3gen import BlockBuilder, ProcHandle, Sprite, letter_of, str_length
 
+from ..config import HALF_H, HALF_W
 from ..state import OSState
 from .clip import ClipProcs
+from .primitives import PrimProcs
 from .text import TextProcs
 
-# Icons 1..10 on a 0..14 (hex 0..e) grid:
-# 1: Terminal  2: Files  3: Editor  4: Cube3D  5: Paint  6: Vector  7: .ps  8: Up  9: File  10: Gear
+# Icons 1..11 on a 0..14 (hex 0..e) grid centered at (7, 7):
+# 1: Terminal  2: Files  3: Editor  4: Cube3D  5: Paint  6: Vector  7: .ps  8: Up  9: File  10: Gear  11: Plus
 PACKED_ICONS = "|".join(
     [
-        "12d2dc1c12,356739,89b9",
-        "126274d4dc1c12,1474",
-        "2191c4cd2d21,9194c4,47a7,4a9a",
-        "25959c2c25,52c2c95952,2552,95c2,9cc9",
-        "42a2d5d9ac4c191542,3bb3,45,99",
-        "23c3,2b73cb,6282846462,2b,cb",
-        "53175b,93d79b,836b",
-        "7c72,3672b6",
-        "3191b3bd3d31,9193b3,5797",
-        "5393b5b99b5b393553,658596988969585665,7173,7b7d,1737,b7d7,3344,b3a4,3b4a,bbaa",
+        "01e1ed0d01,355739,89b9",
+        "015174e4ed0d01,0474",
+        "1090d4de1e10,9094d4,47a7,4a9a",
+        "70d3db7e1b1370,1377d3,777e",
+        "41a1d4daad4d1a1441,45,74,a5,7a",
+        "12d2,1c3672b6dc",
+        "34073a,b4e7ba,826c",
+        "7d71,2671c6",
+        "2090c3ce2e20,9093c3,5898",
+        "5393b5b99b5b393553,77,7173,7b7d,1737,b7d7,3344,b3a4,3b4a,bbaa",
+        "27c7,727c",
     ]
 )
 
@@ -34,7 +37,7 @@ class IconProcs:
 
 
 def build_icon_procs(
-    sp: Sprite, b: BlockBuilder, state: OSState, clip: ClipProcs, text: TextProcs
+    sp: Sprite, b: BlockBuilder, state: OSState, clip: ClipProcs, prim: PrimProcs, text: TextProcs
 ) -> IconProcs:
     b.set_column("icons", header_note="UNIFIED VECTOR MICRO-ICONS (PACKED 0..14 GRID)")
 
@@ -51,7 +54,10 @@ def build_icon_procs(
     ii_new = sp.add_var("ii_new", 1)
 
     ic_sc = sp.add_var("ic_sc", 1)
-    ic_r = sp.add_var("ic_r", 0.6)
+    ic_r = sp.add_var("ic_r", 0.5)
+    ic_x0 = sp.add_var("ic_x0", 0)
+    ic_y0 = sp.add_var("ic_y0", 0)
+    ic_in = sp.add_var("ic_in", 0)
     ic_s = sp.add_var("ic_s", 0)
     ic_e = sp.add_var("ic_e", 0)
     ic_k = sp.add_var("ic_k", 0)
@@ -65,7 +71,7 @@ def build_icon_procs(
         "gfx_icon_init",
         [],
         warp=True,
-        comment="Unpack 9 vector micro-icons into IC_* lists at os:init_core.",
+        comment="Unpack 11 vector micro-icons into IC_* lists at os:init_core.",
     ) as (icon_init, _):
         b.delete_all(ic_off)
         b.delete_all(ic_end)
@@ -116,32 +122,62 @@ def build_icon_procs(
             .or_(icon_id > ic_off.length())
         ):
             b.stop_this_script()
-        b.set_var(ic_sc, size / 14)
-        b.set_var(ic_r, size * 0.065)
-        b.max_to(ic_r, 0.55, ic_r)
+        b.call(prim.pen_safe, size * 0.10)
+        b.set_var(ic_r, prim.pr_ps * 0.5)
+        b.set_var(ic_sc, (size - prim.pr_ps) / 14)
+        with b.if_(ic_sc < 0):
+            b.set_var(ic_sc, 0)
+        b.set_vars([(ic_x0, x + ic_r), (ic_y0, y + ic_r)])
         b.pen_up()
         b.pen_color(color)
-        b.pen_size(ic_r * 2)
         b.set_vars([(ic_s, ic_off[icon_id]), (ic_e, ic_end[icon_id]), (ic_k, ic_s)])
-        with b.repeat_until(ic_k > ic_e):
-            b.set_vars(
-                [
-                    (ic_px, x + ic_x[ic_k] * ic_sc),
-                    (ic_py, y + ic_y[ic_k] * ic_sc),
-                    (ic_opv, ic_op[ic_k]),
-                ]
-            )
-            with b.if_else(ic_opv.eq(0)) as (ic_mv, ic_ln):
-                with ic_mv:
-                    with b.if_else(ic_k.eq(ic_e)) as (dot_e, chk_n):
-                        with dot_e:
-                            b.call(clip.clip_line_raw, ic_px, ic_py, ic_px, ic_py, ic_r)
-                        with chk_n:
-                            with b.if_(ic_op[ic_k + 1].eq(0)):
-                                b.call(clip.clip_line_raw, ic_px, ic_py, ic_px, ic_py, ic_r)
-                with ic_ln:
-                    b.call(clip.clip_line_raw, ic_ox, ic_oy, ic_px, ic_py, ic_r)
-            b.set_vars([(ic_ox, ic_px), (ic_oy, ic_py)])
-            b.change_var(ic_k, 1)
+        with b.if_else(
+            (x >= state.clip_x0)
+            .and_(x + size <= state.clip_x1)
+            .and_(y >= state.clip_y0)
+            .and_(y + size <= state.clip_y1)
+        ) as (ic_fast, ic_clipped):
+            with ic_fast:
+                b.set_var(ic_in, 0)
+                with b.repeat_until(ic_k > ic_e):
+                    b.set_vars(
+                        [
+                            (ic_px, ic_x0 + ic_x[ic_k] * ic_sc - HALF_W),
+                            (ic_py, HALF_H - (ic_y0 + ic_y[ic_k] * ic_sc)),
+                            (ic_opv, ic_op[ic_k]),
+                        ]
+                    )
+                    with b.if_else(ic_opv.eq(0)) as (ic_mv, ic_ln):
+                        with ic_mv:
+                            with b.if_(ic_in.eq(1)):
+                                b.pen_up()
+                            b.goto(ic_px, ic_py)
+                            b.pen_down()
+                            b.set_var(ic_in, 1)
+                        with ic_ln:
+                            b.goto(ic_px, ic_py)
+                    b.change_var(ic_k, 1)
+                b.pen_up()
+            with ic_clipped:
+                with b.repeat_until(ic_k > ic_e):
+                    b.set_vars(
+                        [
+                            (ic_px, ic_x0 + ic_x[ic_k] * ic_sc),
+                            (ic_py, ic_y0 + ic_y[ic_k] * ic_sc),
+                            (ic_opv, ic_op[ic_k]),
+                        ]
+                    )
+                    with b.if_else(ic_opv.eq(0)) as (ic_mv_c, ic_ln_c):
+                        with ic_mv_c:
+                            with b.if_else(ic_k.eq(ic_e)) as (dot_e, chk_n):
+                                with dot_e:
+                                    b.call(clip.clip_line_raw, ic_px, ic_py, ic_px, ic_py, ic_r)
+                                with chk_n:
+                                    with b.if_(ic_op[ic_k + 1].eq(0)):
+                                        b.call(clip.clip_line_raw, ic_px, ic_py, ic_px, ic_py, ic_r)
+                        with ic_ln_c:
+                            b.call(clip.clip_line_raw, ic_ox, ic_oy, ic_px, ic_py, ic_r)
+                    b.set_vars([(ic_ox, ic_px), (ic_oy, ic_py)])
+                    b.change_var(ic_k, 1)
 
     return IconProcs(icon_init=icon_init, draw_icon=draw_icon)

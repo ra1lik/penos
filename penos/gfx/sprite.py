@@ -37,7 +37,7 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
     clip = build_clip_procs(sp, b, state)
     prim = build_primitive_procs(sp, b, state, clip)
     text = build_text_procs(sp, b, state, clip)
-    icons = build_icon_procs(sp, b, state, clip, text)
+    icons = build_icon_procs(sp, b, state, clip, prim, text)
 
     b.set_column("flush", header_note="DISPLAY-LIST DISPATCHER & FLUSH LOOP")
     fl_i = sp.add_var("fl_i", 0)

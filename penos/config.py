@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.6.9"
+OS_VERSION = "0.6.91"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -235,6 +235,7 @@ ICON_PS = 7
 ICON_UP = 8
 ICON_FILE = 9
 ICON_GEAR = 10
+ICON_PLUS = 11
 
 # Unified scrollbar geometry
 SB_W = 6

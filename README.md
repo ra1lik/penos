@@ -6,17 +6,17 @@
 - Разрешение: `640×360`
 - Частота: `60 FPS` (адаптивный `dt`-цикл работает и на `240 FPS`)
 - High Quality Pen (`hq: true`), без fencing (`fencing: false`)
-- **100% совместимость со Scratch 3.0**: `project.json` = `3.51 МБ` (`70.22%` от лимита 5 МБ), списки ≤ `200 000`, только стандартные блоки + расширение Pen.
+- **100% совместимость со Scratch 3.0**: `project.json` = `3.53 МБ` (`70.52%` от лимита 5 МБ), списки ≤ `200 000`, только стандартные блоки + расширение Pen.
 
 ## Быстрый запуск в TurboWarp
-1. Скачайте `penos-v0.6.9.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.6.9.sb3`).
-2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.6.9.sb3` и нажмите зелёный флаг.
+1. Скачайте `penos-v0.6.91.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.6.91.sb3`).
+2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.6.91.sb3` и нажмите зелёный флаг.
 3. Попробуйте в терминале:
    ```text
    pkg install desktop
    startx desktop
    ```
-   Приложение **Settings** (`/bin/settings.ps`) вшито из коробки и сразу доступно в меню **Apps**. Сторонние `.ps`-приложения из `apps/` и `examples/` (`cube3d.py`, `paint.py`, `campfire.py`) можно скомпилировать через `py2ps --oneliner` в самораспаковывающийся пакет `PENOS_PKG1` и установить в один клик через **`+ Install`** в App Launcher, **`Install App`** в `Settings → Apps` или команду `install` в терминале. Колёсико мыши (`mwheel`) прокручивает списки, вывод терминала и код.
+   Приложение **Settings** (`/bin/settings.ps`) вшито из коробки и сразу доступно в меню **Apps**. Сторонние `.ps`-приложения из `apps/` и `examples/` (`cube3d.py`, `paint.py`, `campfire.py`) можно скомпилировать через `py2ps --oneliner` в самораспаковывающийся пакет `PENOS_PKG1` и установить в один клик через **`Install`** в App Launcher, **`Install App`** в `Settings → Apps` или команду `install` в терминале. Колёсико мыши (`mwheel`) прокручивает списки, вывод терминала и код.
 
 ## Компилятор Python → PenScript (`tools/py2ps.py`) и SDK
 Транспилятор `py2ps` компилирует подмножество Python (**PenPy**: классы с `__init__`/полями/методами, множественные списки поверх сегментированного `VM_ARR`, функции с параметрами по умолчанию и изоляцией локальных переменных, `if/elif/else`, `while`, `for`, `break`/`continue`, f-строки, кортежную распаковку, `and`/`or`/`not`) в байткод-исходник `.ps`.
@@ -25,7 +25,7 @@
 # Компиляция в .ps
 python tools/py2ps.py apps/cube3d.py -o cube3d.ps
 
-# Однострочный пакет PENOS_PKG1 для быстрой установки в PenOS (+ Install / Install App / install)
+# Однострочный пакет PENOS_PKG1 для быстрой установки в PenOS (Install / Install App / install)
 python tools/py2ps.py apps/cube3d.py --oneliner
 ```
 

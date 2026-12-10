@@ -30,6 +30,7 @@ from ..config import (
     ICON_FILES,
     ICON_GEAR,
     ICON_PAINT,
+    ICON_PLUS,
     ICON_PS,
     ICON_TERM,
     ICON_VECTOR,
@@ -1500,7 +1501,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         b.add_to_list(lnch_kinds, "ps")
                         b.add_to_list(lnch_targets, ar_b)
                 b.change_var(wm_i, 1)
-        b.add_to_list(lnch_labels, "+ Install")
+        b.add_to_list(lnch_labels, "Install")
         b.add_to_list(lnch_kinds, "install")
         b.add_to_list(lnch_targets, "install")
         b.add_to_list(lnch_icons, "install")
@@ -2164,6 +2165,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(app_arg.eq("file")):
             b.set_var(wm_icon_id, ICON_FILE)
             b.stop_this_script()
+        with b.if_((app_arg.eq("plus")).or_(app_arg.eq("install"))):
+            b.set_var(wm_icon_id, ICON_PLUS)
+            b.stop_this_script()
         b.set_var(wm_icon_id, ICON_PS)
 
     with b.def_proc("wm_draw_wallpaper", [], warp=True) as (draw_wall_proc, _):
@@ -2233,11 +2237,11 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             wm_btn_c,
         )
         dl.line(
-            state.win_x[slot] + state.win_w[slot] - 63,
+            state.win_x[slot] + state.win_w[slot] - 62,
             state.win_y[slot] + 12,
-            state.win_x[slot] + state.win_w[slot] - 55,
+            state.win_x[slot] + state.win_w[slot] - 56,
             state.win_y[slot] + 12,
-            1.4,
+            1.3,
             wm_tcol,
         )
 
@@ -2318,7 +2322,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             state.win_y[slot] + 9,
             state.win_x[slot] + state.win_w[slot] - 12,
             state.win_y[slot] + 15,
-            1.4,
+            1.3,
             wm_tcol,
         )
         dl.line(
@@ -2326,7 +2330,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             state.win_y[slot] + 9,
             state.win_x[slot] + state.win_w[slot] - 18,
             state.win_y[slot] + 15,
-            1.4,
+            1.3,
             wm_tcol,
         )
 
@@ -2383,8 +2387,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                         b.set_var(wm_btn_c, state.th_on_prim_cont)
                                     with lii_n:
                                         b.set_var(wm_btn_c, state.th_primary)
-                                dl.line(lnch_x + 12, wm_ry + 10, lnch_x + 20, wm_ry + 10, 1.6, wm_btn_c)
-                                dl.line(lnch_x + 16, wm_ry + 6, lnch_x + 16, wm_ry + 14, 1.6, wm_btn_c)
+                                dl.icon(ICON_PLUS, lnch_x + 11, wm_ry + 5, 10, wm_btn_c)
                                 dl.text("pkg", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
                             with lk_p:
                                 with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lpi_h, lpi_n):
@@ -2489,7 +2492,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 with lbf_n:
                     b.set_vars([(wm_btn_c, state.th_surf_high), (wm_tcol, state.th_muted)])
             dl.fill_rrect(vx + vw - 68, vy + 4, 18, 16, 8, wm_btn_c)
-            dl.line(vx + vw - 63, vy + 12, vx + vw - 55, vy + 12, 1.4, wm_tcol)
+            dl.line(vx + vw - 62, vy + 12, vx + vw - 56, vy + 12, 1.3, wm_tcol)
             dl.fill_rrect(vx + vw - 46, vy + 4, 18, 16, 8, wm_btn_c)
             with b.if_else(state.win_max[slot].eq(0)) as (lic_max, lic_res):
                 with lic_max:
@@ -2504,8 +2507,8 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 with lcf_n:
                     b.set_vars([(wm_btn_c, state.th_surf_high), (wm_tcol, state.th_muted)])
             dl.fill_rrect(vx + vw - 24, vy + 4, 18, 16, 8, wm_btn_c)
-            dl.line(vx + vw - 18, vy + 9, vx + vw - 12, vy + 15, 1.4, wm_tcol)
-            dl.line(vx + vw - 12, vy + 9, vx + vw - 18, vy + 15, 1.4, wm_tcol)
+            dl.line(vx + vw - 18, vy + 9, vx + vw - 12, vy + 15, 1.3, wm_tcol)
+            dl.line(vx + vw - 12, vy + 9, vx + vw - 18, vy + 15, 1.3, wm_tcol)
         dl.clip_pop()
 
         # Live clipped client content (keeps logical win_cw/win_ch intact during Open/Close/Min)

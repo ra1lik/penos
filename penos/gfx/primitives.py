@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sb3gen import BlockBuilder, ProcHandle, Sprite, cos, floor, round_, sin, sqrt
+from sb3gen import BlockBuilder, ProcHandle, Sprite, VarRef, cos, floor, round_, sin, sqrt
 
 from ..config import HALF_H, HALF_W, SCREEN_H, SCREEN_W
 from ..state import OSState
@@ -21,6 +21,8 @@ class PrimProcs:
     fill_tri: ProcHandle
     fill_rrect: ProcHandle
     stroke_rrect: ProcHandle
+    pen_safe: ProcHandle
+    pr_ps: VarRef
 
 
 def build_primitive_procs(
@@ -208,35 +210,56 @@ def build_primitive_procs(
         "gfx_stroke_rect",
         ["x", "y", "w", "h", "thickness", "color"],
         warp=True,
+        comment="Clip-safe rectangle outline via continuous 5-point closed path.",
     ) as (stroke_rect, args):
         x, y, w, h, thickness, color = args
-        with b.if_((state.clip_empty.eq(1)).or_(w <= 0).or_(h <= 0).or_(thickness <= 0)):
+        with b.if_(
+            (state.clip_empty.eq(1))
+            .or_(w <= 0)
+            .or_(h <= 0)
+            .or_(thickness <= 0)
+            .or_(x + w <= state.clip_x0)
+            .or_(x >= state.clip_x1)
+            .or_(y + h <= state.clip_y0)
+            .or_(y >= state.clip_y1)
+        ):
             b.stop_this_script()
-        b.set_var(pr_ht, thickness)
-        with b.if_(pr_ht < 1):
-            b.set_var(pr_ht, 1)
-        with b.if_else((pr_ht * 2 >= w).or_(pr_ht * 2 >= h)) as (solid, hollow):
-            with solid:
-                b.call(fill_rect, x, y, w, h, color)
-            with hollow:
-                b.call(fill_rect, x, y, w, pr_ht, color)
-                b.call(fill_rect, x, y + h - pr_ht, w, pr_ht, color)
-                b.call(
-                    fill_rect,
-                    x,
-                    y + pr_ht,
-                    pr_ht,
-                    h - pr_ht * 2,
-                    color,
-                )
-                b.call(
-                    fill_rect,
-                    x + w - pr_ht,
-                    y + pr_ht,
-                    pr_ht,
-                    h - pr_ht * 2,
-                    color,
-                )
+
+        b.call(pen_safe_proc, thickness)
+        with b.if_((pr_ps * 2 >= w).or_(pr_ps * 2 >= h)):
+            b.call(fill_rect, x, y, w, h, color)
+            b.stop_this_script()
+
+        b.pen_color(color)
+        b.set_var(pr_ht, pr_ps * 0.5)
+        b.set_vars(
+            [
+                (pr_sx0, x + pr_ht),
+                (pr_sy0, y + pr_ht),
+                (pr_sx1, x + w - pr_ht),
+                (pr_sy1, y + h - pr_ht),
+            ]
+        )
+
+        with b.if_else(
+            (x >= state.clip_x0)
+            .and_(x + w <= state.clip_x1)
+            .and_(y >= state.clip_y0)
+            .and_(y + h <= state.clip_y1)
+        ) as (sr_unclipped, sr_clipped):
+            with sr_unclipped:
+                b.goto(pr_sx0 - HALF_W, HALF_H - pr_sy0)
+                b.pen_down()
+                b.goto(pr_sx1 - HALF_W, HALF_H - pr_sy0)
+                b.goto(pr_sx1 - HALF_W, HALF_H - pr_sy1)
+                b.goto(pr_sx0 - HALF_W, HALF_H - pr_sy1)
+                b.goto(pr_sx0 - HALF_W, HALF_H - pr_sy0)
+                b.pen_up()
+            with sr_clipped:
+                b.call(clip.clip_line_raw, pr_sx0, pr_sy0, pr_sx1, pr_sy0, pr_ht)
+                b.call(clip.clip_line_raw, pr_sx1, pr_sy0, pr_sx1, pr_sy1, pr_ht)
+                b.call(clip.clip_line_raw, pr_sx1, pr_sy1, pr_sx0, pr_sy1, pr_ht)
+                b.call(clip.clip_line_raw, pr_sx0, pr_sy1, pr_sx0, pr_sy0, pr_ht)
 
     with b.def_proc(
         "gfx_line",
@@ -723,4 +746,6 @@ def build_primitive_procs(
         fill_tri=fill_tri,
         fill_rrect=fill_rrect,
         stroke_rrect=stroke_rrect,
+        pen_safe=pen_safe_proc,
+        pr_ps=pr_ps,
     )
