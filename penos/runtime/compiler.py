@@ -54,6 +54,13 @@ from ..config import (
     VM_OP_SYS_SPAWN,
     VM_OP_TEXT,
     VM_OP_TRI,
+    VM_OP_UI_BUTTON,
+    VM_OP_UI_COLOR,
+    VM_OP_UI_HIT,
+    VM_OP_UI_PANEL,
+    VM_OP_UI_SLIDER,
+    VM_OP_UI_TAB,
+    VM_OP_UI_TOGGLE,
     VM_OP_UNOP,
     VM_OP_VFS_CP,
     VM_OP_VFS_LIST,
@@ -283,6 +290,15 @@ def build_compiler_procs(
                 (og_v, 0),
             ]
         )
+
+    with b.def_proc("vc_cargs", ["n"], warp=True) as (cargs_proc, args):
+        (n_arg,) = args
+        for k, (mv, vv) in enumerate(
+            [(oa_m, oa_v), (ob_m, ob_v), (oc_m, oc_v), (od_m, od_v), (oe_m, oe_v), (of_m, of_v)],
+            start=1,
+        ):
+            with b.if_(n_arg >= k):
+                _compile_arg(k + 1, mv, vv)
 
     with b.def_proc("vc_emit", ["opcode"], warp=True) as (emit_proc, args):
         (opcode,) = args
@@ -686,6 +702,65 @@ def build_compiler_procs(
             b.stop_this_script()
         with b.if_(vc_kw.eq("cfg_reload")):
             b.call(emit_proc, VM_OP_CFG_RELOAD)
+            b.stop_this_script()
+
+        # Immediate-mode UI syscalls
+        with b.if_((vc_kw.eq("ui_color")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(res_var_proc, vc_toks[3])
+            b.set_vars([(ob_m, "v"), (ob_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_UI_COLOR)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("ui_hit")).and_(vc_ntok >= 6)):
+            b.call(cargs_proc, 4)
+            b.call(res_var_proc, vc_toks[6])
+            b.set_vars([(oe_m, "v"), (oe_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_UI_HIT)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("ui_panel")).and_(vc_ntok >= 5)):
+            b.call(cargs_proc, 4)
+            with b.if_else(vc_ntok >= 6) as (has_t, no_t):
+                with has_t:
+                    _compile_arg(6, oe_m, oe_v)
+                with no_t:
+                    b.set_vars([(oe_m, "l"), (oe_v, "")])
+            b.call(emit_proc, VM_OP_UI_PANEL)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("ui_button")).and_(vc_ntok >= 7)):
+            with b.if_else(vc_ntok >= 8) as (has_p, no_p):
+                with has_p:
+                    b.call(cargs_proc, 6)
+                    b.call(res_var_proc, vc_toks[8])
+                with no_p:
+                    b.call(cargs_proc, 5)
+                    b.set_vars([(of_m, "l"), (of_v, 0)])
+                    b.call(res_var_proc, vc_toks[7])
+            b.set_vars([(og_m, "v"), (og_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_UI_BUTTON)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("ui_toggle")).and_(vc_ntok >= 5)):
+            with b.if_else(vc_ntok >= 6) as (has_l, no_l):
+                with has_l:
+                    b.call(cargs_proc, 4)
+                    b.call(res_var_proc, vc_toks[6])
+                with no_l:
+                    b.call(cargs_proc, 3)
+                    b.set_vars([(od_m, "l"), (od_v, "")])
+                    b.call(res_var_proc, vc_toks[5])
+            b.set_vars([(oe_m, "v"), (oe_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_UI_TOGGLE)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("ui_slider")).and_(vc_ntok >= 8)):
+            b.call(cargs_proc, 6)
+            b.call(res_var_proc, vc_toks[8])
+            b.set_vars([(og_m, "v"), (og_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_UI_SLIDER)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("ui_tab")).and_(vc_ntok >= 8)):
+            b.call(cargs_proc, 6)
+            b.call(res_var_proc, vc_toks[8])
+            b.set_vars([(og_m, "v"), (og_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_UI_TAB)
             b.stop_this_script()
 
         with b.if_(vc_kw.eq("print")):

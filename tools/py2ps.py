@@ -599,6 +599,16 @@ class PenPyCompiler:
                 if node.func.id in self.functions:
                     return self.func_ret_types.get(self.functions[node.func.id].mangled_name)
             chain = _extract_attr_chain(node.func)
+            if chain in (
+                ["ui", "color"],
+                ["ui", "hit"],
+                ["ui", "button"],
+                ["ui", "toggle"],
+                ["ui", "tab"],
+            ):
+                return "int"
+            if chain == ["ui", "slider"]:
+                return "float"
             if chain in (["vfs", "read"], ["vfs", "ls"], ["clip", "get"], ["sys", "clip_get"], ["sys", "cfg_get"], ["gfx", "rgb"]):
                 return "str"
             if chain == ["vfs", "stat"] and len(node.args) >= 1:
@@ -1538,10 +1548,77 @@ class PenPyCompiler:
         self._emit_call_expr(node, expect_ret=False)
         self.free_tmp_to(saved)
 
+    def _bind_ui_args(
+        self,
+        node: ast.Call,
+        params: tuple[str, ...],
+        defaults: dict[str, str],
+    ) -> list[str]:
+        if len(node.args) > len(params):
+            raise self.err(f"ui.{node.func.attr}() takes at most {len(params)} arguments", node)  # type: ignore[attr-defined]
+        bound: dict[str, str] = {}
+        for pname, arg_node in zip(params, node.args):
+            bound[pname] = self._emit_expr(arg_node)
+        for kw in node.keywords:
+            if kw.arg is None:
+                raise self.err("**kwargs is not supported", kw)
+            if kw.arg not in params:
+                raise self.err(f"unexpected keyword argument '{kw.arg}'", kw)
+            if kw.arg in bound:
+                raise self.err(f"multiple values for argument '{kw.arg}'", kw)
+            bound[kw.arg] = self._emit_expr(kw.value)
+        out: list[str] = []
+        for pname in params:
+            if pname in bound:
+                out.append(bound[pname])
+            elif pname in defaults:
+                out.append(defaults[pname])
+            else:
+                raise self.err(f"missing required argument '{pname}'", node)
+        return out
+
     def _emit_call_expr(self, node: ast.Call, expect_ret: bool = True) -> str:
+        chain = _extract_attr_chain(node.func)
+        if chain and len(chain) == 2 and chain[0] == "ui":
+            fname = chain[1]
+            if fname == "color":
+                a = self._bind_ui_args(node, ("role",), {})
+                dst = self.alloc_tmp()
+                self.emit(f"ui_color {a[0]} {dst}")
+                return dst
+            if fname == "hit":
+                a = self._bind_ui_args(node, ("x", "y", "w", "h"), {})
+                dst = self.alloc_tmp()
+                self.emit(f"ui_hit {a[0]} {a[1]} {a[2]} {a[3]} {dst}")
+                return dst
+            if fname == "panel":
+                a = self._bind_ui_args(node, ("x", "y", "w", "h", "title"), {"title": '""'})
+                self.emit(f"ui_panel {a[0]} {a[1]} {a[2]} {a[3]} {a[4]}")
+                return "0"
+            if fname == "button":
+                a = self._bind_ui_args(node, ("x", "y", "w", "h", "label", "primary"), {"primary": "0"})
+                dst = self.alloc_tmp()
+                self.emit(f"ui_button {a[0]} {a[1]} {a[2]} {a[3]} {a[4]} {a[5]} {dst}")
+                return dst
+            if fname == "toggle":
+                a = self._bind_ui_args(node, ("x", "y", "val", "label"), {"label": '""'})
+                dst = self.alloc_tmp()
+                self.emit(f"ui_toggle {a[0]} {a[1]} {a[2]} {a[3]} {dst}")
+                return dst
+            if fname == "slider":
+                a = self._bind_ui_args(node, ("x", "y", "w", "val", "min_v", "max_v"), {})
+                dst = self.alloc_tmp()
+                self.emit(f"ui_slider {a[0]} {a[1]} {a[2]} {a[3]} {a[4]} {a[5]} {dst}")
+                return dst
+            if fname == "tab":
+                a = self._bind_ui_args(node, ("x", "y", "w", "h", "label", "active"), {})
+                dst = self.alloc_tmp()
+                self.emit(f"ui_tab {a[0]} {a[1]} {a[2]} {a[3]} {a[4]} {a[5]} {dst}")
+                return dst
+            raise self.err(f"unknown ui.{fname}() call", node)
+
         if node.keywords:
             raise self.err("keyword arguments are not supported", node)
-        chain = _extract_attr_chain(node.func)
 
         # 1. PenOS module syscalls
         if chain == ["app", "set_title"] or chain == ["win", "title"]:

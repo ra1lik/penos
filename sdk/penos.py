@@ -208,6 +208,35 @@ class _VfsAPI:
         return 0
 
 
+class _UiAPI:
+    def color(self, role: str) -> int:
+        """Return 24-bit RGB color of the active M3 theme for role ('bg', 'surface', 'card', 'text', 'muted', 'accent', 'accent_text', 'border')."""
+        return 0
+
+    def hit(self, x: float, y: float, w: float, h: float) -> int:
+        """Return 1 if cursor is inside [x, y, w, h] in the focused client area, else 0."""
+        return 0
+
+    def panel(self, x: float, y: float, w: float, h: float, title: str = "") -> None:
+        """Draw a themed rounded card panel with optional top title."""
+
+    def button(self, x: float, y: float, w: float, h: float, label: str, primary: int = 0) -> int:
+        """Draw an M3 button (with hover state) and return 1 on click, else 0."""
+        return 0
+
+    def toggle(self, x: float, y: float, val: int, label: str = "") -> int:
+        """Draw an M3 switch with optional label; flip and return new state (0/1) on click, else val."""
+        return val
+
+    def slider(self, x: float, y: float, w: float, val: float, min_v: float, max_v: float) -> float:
+        """Draw a horizontal M3 slider; update and clamp value in [min_v, max_v] while pressed/dragged."""
+        return val
+
+    def tab(self, x: float, y: float, w: float, h: float, label: str, active: int) -> int:
+        """Draw a segmented pill tab and return 1 on click, else 0."""
+        return 0
+
+
 app = _AppAPI()
 win = _WinAPI()
 clip = _ClipAPI()
@@ -215,6 +244,7 @@ gfx = _GfxAPI()
 inp = _InpAPI()
 sys = _SysAPI()
 vfs = _VfsAPI()
+ui = _UiAPI()
 
 
 def sin(deg: float) -> float:

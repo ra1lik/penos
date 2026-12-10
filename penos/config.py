@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.6.52"
+OS_VERSION = "0.6.6"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -348,6 +348,13 @@ VM_OP_SYS_SPAWN = 46
 VM_OP_CFG_GET = 47
 VM_OP_CFG_SET = 48
 VM_OP_CFG_RELOAD = 49
+VM_OP_UI_COLOR = 50
+VM_OP_UI_HIT = 51
+VM_OP_UI_PANEL = 52
+VM_OP_UI_BUTTON = 53
+VM_OP_UI_TOGGLE = 54
+VM_OP_UI_SLIDER = 55
+VM_OP_UI_TAB = 56
 
 # Minimalist diagnostic Stage 1 palette (24-bit RGB)
 COL_BG = 0x0F141B

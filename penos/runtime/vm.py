@@ -80,6 +80,13 @@ from ..config import (
     VM_OP_SYS_SPAWN,
     VM_OP_TEXT,
     VM_OP_TRI,
+    VM_OP_UI_BUTTON,
+    VM_OP_UI_COLOR,
+    VM_OP_UI_HIT,
+    VM_OP_UI_PANEL,
+    VM_OP_UI_SLIDER,
+    VM_OP_UI_TAB,
+    VM_OP_UI_TOGGLE,
     VM_OP_UNOP,
     VM_OP_VFS_CP,
     VM_OP_VFS_LIST,
@@ -150,6 +157,15 @@ def build_vm_procs(
     vm_j = sp.add_var("vm_j", 0)
     vm_end = sp.add_var("vm_end", 0)
     vm_ok = sp.add_var("vm_ok", 0)
+    ui_hit_v = sp.add_var("ui_hit_v", 0)
+    ui_bg = sp.add_var("ui_bg", 0)
+    ui_fg = sp.add_var("ui_fg", 0)
+    ui_bd = sp.add_var("ui_bd", 0)
+    ui_r = sp.add_var("ui_r", 0)
+    ui_w = sp.add_var("ui_w", 0)
+    ui_t = sp.add_var("ui_t", 0)
+    ui_out = sp.add_var("ui_out", 0)
+    ui_tx = sp.add_var("ui_tx", 0)
 
     with b.def_proc("rt_bind_proc", ["pid"], warp=True) as (bind_proc, args):
         (pid_arg,) = args
@@ -264,6 +280,43 @@ def build_vm_procs(
                 b.set_var(vm_ev, vm.vval[raw])
             with is_l:
                 b.set_var(vm_ev, raw)
+
+    with b.def_proc("vm_eval_args", ["n"], warp=True) as (eval_args_proc, args):
+        (n_arg,) = args
+        for k, (col, dst_v) in enumerate(
+            [(vm.a, va), (vm.b, vb), (vm.c, vc), (vm.d, vd), (vm.e, ve), (vm.f, vf)],
+            start=1,
+        ):
+            with b.if_(n_arg >= k):
+                b.call(eval_proc, col[vm_pc], letter_of(k, vm_m))
+                b.set_var(dst_v, vm_ev)
+
+    with b.def_proc("vm_ui_hit", ["rx", "ry", "rw", "rh"], warp=True) as (ui_hit_proc, args):
+        rx, ry, rw, rh = args
+        b.set_var(ui_hit_v, 0)
+        with b.if_((vm.vval[cur_var_base + 6].eq(1)).and_(state.wm_ms_busy.eq(0))):
+            b.set_vars([(vm_k, vm.vval[cur_var_base + 9]), (vm_j, vm.vval[cur_var_base + 10])])
+            with b.if_(
+                (vm_k >= 0)
+                .and_(vm_k < vm.vval[cur_var_base + 4])
+                .and_(vm_j >= 0)
+                .and_(vm_j < vm.vval[cur_var_base + 5])
+                .and_(vm_k >= rx)
+                .and_(vm_k < rx + rw)
+                .and_(vm_j >= ry)
+                .and_(vm_j < ry + rh)
+            ):
+                b.set_var(ui_hit_v, 1)
+
+    with b.def_proc("vm_ui_ctext", ["rx", "ry", "rw", "rh", "txt", "col"], warp=True) as (
+        ui_ctext_proc,
+        args,
+    ):
+        rx, ry, rw, rh, txt, col = args
+        b.set_var(ui_tx, rx + (rw - str_length(txt) * 6.67) * 0.5)
+        with b.if_(ui_tx < rx + 4):
+            b.set_var(ui_tx, rx + 4)
+        dl.text(txt, state.vp_x + ui_tx, state.vp_y + ry + (rh - 10) * 0.5, 10, col, 1)
 
     with b.def_proc("vm_step", [], warp=True) as (step_proc, _):
         b.set_vars([(vm_op_cur, vm.op[vm_pc]), (vm_m, vm.mode[vm_pc]), (vm_next_pc, vm_pc + 1)])
@@ -1067,6 +1120,176 @@ def build_vm_procs(
                     b.change_var(vm_k, 1)
                 b.change_var(cur_arr_len, -1)
                 b.replace_item(vm.proc_arr_len, cur_slot, cur_arr_len)
+            b.stop_this_script()
+
+        # 50-56. IMMEDIATE-MODE UI & THEME SYSCALLS
+        with b.if_(vm_op_cur.eq(VM_OP_UI_COLOR)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(va, vm_ev)
+            b.set_var(ui_bg, state.th_on_surface)
+            for role, th_var in (
+                ("bg", state.th_surf_low),
+                ("surface", state.th_surf_high),
+                ("card", state.th_surf_def),
+                ("text", state.th_on_surface),
+                ("muted", state.th_muted),
+                ("accent", state.th_primary),
+                ("accent_text", state.th_on_primary),
+                ("border", state.th_outline_var),
+            ):
+                with b.if_(va.eq(role)):
+                    b.set_var(ui_bg, th_var)
+            b.replace_item(vm.vval, vm.b[vm_pc], ui_bg)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_UI_HIT)):
+            b.call(eval_args_proc, 4)
+            b.call(ui_hit_proc, va, vb, vc, vd)
+            b.replace_item(vm.vval, vm.e[vm_pc], ui_hit_v)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_UI_PANEL)):
+            b.call(eval_args_proc, 5)
+            dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, state.th_surf_def)
+            dl.stroke_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, 1, state.th_outline_var)
+            with b.if_(join("a", ve).ne("a")):
+                dl.text(ve, state.vp_x + va + 8, state.vp_y + vb + 5, 10, state.th_on_surface, 1)
+                with b.if_((vd >= 24).and_(vc > 12)):
+                    dl.line(state.vp_x + va + 6, state.vp_y + vb + 19, state.vp_x + va + vc - 6, state.vp_y + vb + 19, 1, state.th_outline_var)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_UI_BUTTON)):
+            b.call(eval_args_proc, 6)
+            b.call(ui_hit_proc, va, vb, vc, vd)
+            with b.if_else(vf.ne(0)) as (btn_p, btn_s):
+                with btn_p:
+                    with b.if_else(ui_hit_v.eq(1)) as (bp_h, bp_n):
+                        with bp_h:
+                            b.set_var(ui_bg, state.th_primary_hov)
+                        with bp_n:
+                            b.set_var(ui_bg, state.th_primary)
+                    b.set_var(ui_fg, state.th_on_primary)
+                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, ui_bg)
+                with btn_s:
+                    with b.if_else(ui_hit_v.eq(1)) as (bs_h, bs_n):
+                        with bs_h:
+                            b.set_vars([(ui_bg, state.th_surf_hover), (ui_bd, state.th_outline)])
+                        with bs_n:
+                            b.set_vars([(ui_bg, state.th_surf_high), (ui_bd, state.th_outline_var)])
+                    b.set_var(ui_fg, state.th_on_surface)
+                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, ui_bg)
+                    dl.stroke_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, 1, ui_bd)
+            b.call(ui_ctext_proc, va, vb, vc, vd, ve, ui_fg)
+            with b.if_else((ui_hit_v.eq(1)).and_(vm.vval[cur_var_base + 12].eq(1))) as (bc_y, bc_n):
+                with bc_y:
+                    b.replace_item(vm.vval, vm.g[vm_pc], 1)
+                with bc_n:
+                    b.replace_item(vm.vval, vm.g[vm_pc], 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_UI_TOGGLE)):
+            b.call(eval_args_proc, 4)
+            b.set_var(ui_w, 32)
+            with b.if_(join("a", vd).ne("a")):
+                b.set_var(ui_w, 38 + str_length(vd) * 6.67 + 4)
+            b.call(ui_hit_proc, va, vb, ui_w, 16)
+            b.set_var(ui_out, vc)
+            with b.if_((ui_hit_v.eq(1)).and_(vm.vval[cur_var_base + 12].eq(1))):
+                with b.if_else(vc.ne(0)) as (tg_1, tg_0):
+                    with tg_1:
+                        b.set_var(ui_out, 0)
+                    with tg_0:
+                        b.set_var(ui_out, 1)
+            with b.if_else(state.cfg_win_radius > 0) as (tr_y, tr_n):
+                with tr_y:
+                    b.set_var(ui_r, 8)
+                with tr_n:
+                    b.set_var(ui_r, 0)
+            with b.if_else(ui_out.ne(0)) as (to_on, to_off):
+                with to_on:
+                    with b.if_else(ui_hit_v.eq(1)) as (ton_h, ton_n):
+                        with ton_h:
+                            b.set_var(ui_bg, state.th_primary_hov)
+                        with ton_n:
+                            b.set_var(ui_bg, state.th_primary)
+                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, 32, 16, ui_r, ui_bg)
+                    dl.fill_circle(state.vp_x + va + 24, state.vp_y + vb + 8, 5.5, state.th_on_primary)
+                with to_off:
+                    with b.if_else(ui_hit_v.eq(1)) as (toff_h, toff_n):
+                        with toff_h:
+                            b.set_var(ui_bg, state.th_surf_hover)
+                        with toff_n:
+                            b.set_var(ui_bg, state.th_surf_high)
+                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, 32, 16, ui_r, ui_bg)
+                    dl.stroke_rrect(state.vp_x + va, state.vp_y + vb, 32, 16, ui_r, 1, state.th_outline)
+                    dl.fill_circle(state.vp_x + va + 8, state.vp_y + vb + 8, 4.5, state.th_muted)
+            with b.if_(join("a", vd).ne("a")):
+                dl.text(vd, state.vp_x + va + 38, state.vp_y + vb + 3, 10, state.th_on_surface, 1)
+            b.replace_item(vm.vval, vm.e[vm_pc], ui_out)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_UI_SLIDER)):
+            b.call(eval_args_proc, 6)
+            b.set_var(ui_out, vd)
+            b.call(ui_hit_proc, va - 4, vb, vc + 8, 16)
+            with b.if_(
+                (ui_hit_v.eq(1))
+                .and_((vm.vval[cur_var_base + 11].eq(1)).or_(vm.vval[cur_var_base + 12].eq(1)))
+                .and_(vc > 0)
+            ):
+                b.set_var(ui_t, (vm.vval[cur_var_base + 9] - va) / vc)
+                b.clamp_var(ui_t, 0, 1)
+                b.set_var(ui_out, ve + ui_t * (vf - ve))
+            with b.if_else(vf.ne(ve)) as (sl_nz, sl_z):
+                with sl_nz:
+                    b.set_var(ui_t, (ui_out - ve) / (vf - ve))
+                with sl_z:
+                    b.set_var(ui_t, 0)
+            b.clamp_var(ui_t, 0, 1)
+            b.set_var(ui_w, ui_t * vc)
+            dl.fill_rrect(state.vp_x + va, state.vp_y + vb + 6, vc, 4, 2, state.th_surf_high)
+            with b.if_(ui_w >= 1):
+                dl.fill_rrect(state.vp_x + va, state.vp_y + vb + 6, ui_w, 4, 2, state.th_primary)
+            with b.if_else(ui_hit_v.eq(1)) as (sl_h, sl_n):
+                with sl_h:
+                    b.set_var(ui_bg, state.th_primary_hov)
+                with sl_n:
+                    b.set_var(ui_bg, state.th_primary)
+            dl.fill_circle(state.vp_x + va + ui_w, state.vp_y + vb + 8, 5.5, ui_bg)
+            b.replace_item(vm.vval, vm.g[vm_pc], ui_out)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_UI_TAB)):
+            b.call(eval_args_proc, 6)
+            b.call(ui_hit_proc, va, vb, vc, vd)
+            with b.if_else(state.cfg_win_radius > 0) as (tbr_y, tbr_n):
+                with tbr_y:
+                    b.set_var(ui_r, vd * 0.5)
+                with tbr_n:
+                    b.set_var(ui_r, 0)
+            with b.if_else(vf.ne(0)) as (tb_on, tb_off):
+                with tb_on:
+                    with b.if_else(ui_hit_v.eq(1)) as (tbon_h, tbon_n):
+                        with tbon_h:
+                            b.set_var(ui_bg, state.th_primary_hov)
+                        with tbon_n:
+                            b.set_var(ui_bg, state.th_primary)
+                    b.set_var(ui_fg, state.th_on_primary)
+                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, ui_r, ui_bg)
+                with tb_off:
+                    with b.if_else(ui_hit_v.eq(1)) as (tboff_h, tboff_n):
+                        with tboff_h:
+                            b.set_vars([(ui_bg, state.th_surf_hover), (ui_fg, state.th_on_surface)])
+                        with tboff_n:
+                            b.set_vars([(ui_bg, state.th_surf_def), (ui_fg, state.th_muted)])
+                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, ui_r, ui_bg)
+                    dl.stroke_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, ui_r, 1, state.th_outline_var)
+            b.call(ui_ctext_proc, va, vb, vc, vd, ve, ui_fg)
+            with b.if_else((ui_hit_v.eq(1)).and_(vm.vval[cur_var_base + 12].eq(1))) as (tc_y, tc_n):
+                with tc_y:
+                    b.replace_item(vm.vval, vm.g[vm_pc], 1)
+                with tc_n:
+                    b.replace_item(vm.vval, vm.g[vm_pc], 0)
 
     with b.def_proc("vm_run_from", ["start_pc", "max_steps"], warp=True) as (run_proc, args):
         start_pc, max_steps = args

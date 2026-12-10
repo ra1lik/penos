@@ -45,7 +45,7 @@ Each running PenOS process has an isolated segment in the VM:
 
 ---
 
-## 3. PenOS API (`from penos import app, win, clip, gfx, inp, sys, vfs, ...`)
+## 3. PenOS API (`from penos import app, win, clip, gfx, inp, sys, vfs, ui, ...`)
 
 - **App & Window lifecycle**:
   - `app.window("Title", w, h)` — marks script as GUI app
@@ -69,6 +69,15 @@ Each running PenOS process has an isolated segment in the VM:
   - `vfs.read(path)`, `vfs.write(path, data, append=0)`, `vfs.append(path, data)`, `vfs.ls(path=".")` (`\n`-separated, dirs end with `/`)
   - `vfs.mkdir(path)` (nested paths supported), `vfs.rm(path)` (recursive), `vfs.mv(src, dst)`, `vfs.cp(src, dst)`
   - `vfs.stat(path)` -> `"file"` / `"dir"` / `"none"` (size in `sys.res`), `vfs.exists(path)`, `vfs.isdir(path)`, `vfs.size(path)`, `vfs.stat()` (global stats)
+- **UI Kit (`ui.*`) — immediate-mode M3 widgets & live theme palette**:
+  - `ui.color(role)` -> `int`: returns active M3 theme 24-bit RGB color for `role`: `"bg"`, `"surface"`, `"card"`, `"text"`, `"muted"`, `"accent"`, `"accent_text"`, `"border"` (unknown role defaults to `"text"`).
+  - `ui.hit(x, y, w, h)` -> `int`: returns `1` if cursor is inside `[x, y, w, h]` in the focused client area, else `0`.
+  - `ui.panel(x, y, w, h, title="")`: draws a themed rounded card (`card` + `border`, respecting `win_radius`) with optional top title.
+  - `ui.button(x, y, w, h, label, primary=0)` -> `int`: draws an M3 button (`accent`/`accent_text` if `primary != 0`, else `surface`/`border`/`text`, with hover highlight), returns `1` on click (`mclick`), else `0`.
+  - `ui.toggle(x, y, val, label="")` -> `int`: draws an M3 switch with optional right-hand label; clicking the switch or label flips and returns the new state (`0` or `1`), else `val`.
+  - `ui.slider(x, y, w, val, min_v, max_v)` -> `float`: draws a horizontal M3 slider; pressing/dragging inside the track recalculates and clamps value in `[min_v, max_v]`.
+  - `ui.tab(x, y, w, h, label, active)` -> `int`: draws a segmented pill tab (highlighted when `active != 0`), returns `1` on click, else `0`.
+  - Note: Call `ui.*` drawing widgets inside `draw()` and trigger `app.redraw()` on input/state changes in `tick()`.
 - **Math (TRIANGLES & TRIG ARE IN DEGREES)**:
   - `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sqrt`, `floor`, `ceil`, `round`, `abs`, `min`, `max`, `rand(a, b)`, `randint(a, b)`
 
