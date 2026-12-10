@@ -143,7 +143,7 @@ class _SysAPI:
         """Queue launch of another .ps GUI app in a free process slot, optionally passing arg."""
 
     def cfg_get(self, key: str) -> str:
-        """Read a live system setting by key ('theme', 'accent', 'wallpaper', 'anim_scale', 'show_fps', 'win_radius')."""
+        """Read a live system setting by key from /etc/settings.cfg."""
         return ""
 
     def cfg_set(self, key: str, val: str | int | float) -> None:
@@ -151,6 +151,17 @@ class _SysAPI:
 
     def cfg_reload(self) -> None:
         """Reload /etc/settings.cfg and re-apply theme, wallpaper, motion, and UI settings."""
+
+    def info(self, key: str) -> str:
+        """Return live telemetry ('ver', 'fps', 'wm', 'vfs_files', 'vfs_bytes', 'uptime')."""
+        return ""
+
+    def snap_save(self) -> None:
+        """Run vfs_snap_save into EXPORT_BUF and show the export banner."""
+
+    def set_wm(self, env: str) -> int:
+        """Switch active window environment between 'desktop' and 'tilewm'; returns 1 on success, 0 otherwise."""
+        return 0
 
     def clip_get(self) -> str:
         """Read the current text from the shared system clipboard (SYS_CLIPBOARD)."""
@@ -237,6 +248,28 @@ class _UiAPI:
         return 0
 
 
+class _CfgAPI:
+    """Helpers for per-app key=value configs stored in /home/user/.config/<app>.cfg."""
+
+    def path(self, app_name: str) -> str:
+        """Return the config file path '/home/user/.config/<app_name>.cfg'."""
+        return f"/home/user/.config/{app_name}.cfg"
+
+    def get(self, app_name: str, key: str, default: str = "") -> str:
+        """Read string value for key from /home/user/.config/<app_name>.cfg, or default."""
+        return default
+
+    def get_int(self, app_name: str, key: str, default: int = 0) -> int:
+        """Read integer value for key from /home/user/.config/<app_name>.cfg, or default."""
+        return default
+
+    def set(self, app_name: str, key: str, val: str | int | float) -> None:
+        """Set key=val in /home/user/.config/<app_name>.cfg (creating directory/file if needed)."""
+
+    def remove(self, app_name: str, key: str) -> None:
+        """Remove key from /home/user/.config/<app_name>.cfg if present."""
+
+
 app = _AppAPI()
 win = _WinAPI()
 clip = _ClipAPI()
@@ -245,6 +278,7 @@ inp = _InpAPI()
 sys = _SysAPI()
 vfs = _VfsAPI()
 ui = _UiAPI()
+cfg = _CfgAPI()
 
 
 def sin(deg: float) -> float:

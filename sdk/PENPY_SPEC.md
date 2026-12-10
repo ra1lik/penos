@@ -45,7 +45,7 @@ Each running PenOS process has an isolated segment in the VM:
 
 ---
 
-## 3. PenOS API (`from penos import app, win, clip, gfx, inp, sys, vfs, ui, ...`)
+## 3. PenOS API (`from penos import app, win, clip, gfx, inp, sys, vfs, ui, cfg, ...`)
 
 - **App & Window lifecycle**:
   - `app.window("Title", w, h)` — marks script as GUI app
@@ -65,7 +65,16 @@ Each running PenOS process has an isolated segment in the VM:
   - `sys.dt`, `sys.time`, `sys.fps`, `sys.w`, `sys.h`, `sys.focused`, `sys.env`, `sys.cwd`, `sys.err`, `sys.res`, `sys.arg`, `sys.argc`, `sys.arg1..4`
   - `sys.print(msg, col=0xD8E0E8)`, `sys.exec(cmd)`, `sys.heap_used()`, `sys.export(title, content)`, `sys.spawn(path, arg="")`
   - `sys.cfg_get(key)` -> `str`, `sys.cfg_set(key, val)` (applies immediately + saves `/etc/settings.cfg`), `sys.cfg_reload()`
-    - Supported keys: `theme` (`dark`, `light`, `ocean`, `sunset`), `accent` (`#RRGGBB` / `0xRRGGBB` / `""`), `wallpaper` (`default`, `minimal`, `solid`, `#RRGGBB`), `anim_scale` (`0..3`), `show_fps` (`0`/`1`), `win_radius` (`0..12`)
+    - Supported keys: `theme` (`dark`, `light`, `ocean`, `sunset`), `accent` (`#RRGGBB` / `0xRRGGBB` / `""`), `wallpaper` (`default`, `minimal`, `solid`, `#RRGGBB`), `anim_scale` (`0..3`), `show_fps` (`0`/`1`), `win_radius` (`0..12`), `win_shadow` (`0`/`1`), `bg_grid` (`0`/`1`), `dock_compact` (`0`/`1`), `show_tty` (`0`/`1`), `dblclick_ms` (`200..650`), `cursor_blink` (`0`/`1`), `default_wm` (`desktop`/`tilewm`)
+  - `sys.info(key)` -> live telemetry by key: `"ver"`, `"fps"`, `"wm"` (`"desktop"` / `"tilewm"` / `"tty"`), `"vfs_files"`, `"vfs_bytes"`, `"uptime"` (seconds)
+  - `sys.snap_save()` — runs `vfs_snap_save` into `EXPORT_BUF` (`PENOS_SNAP1|...`) and shows the export banner
+  - `sys.set_wm(env)` -> `int` — switches active environment between `"desktop"` and `"tilewm"` if installed (returns `1` on success, `0` otherwise)
+  - **Local App Configs (`cfg.*`)** — key=value helpers for `/home/user/.config/<app>.cfg` (zero bytes added to `project.json`, emitted only when used):
+    - `cfg.path(app)` -> `"/home/user/.config/<app>.cfg"`
+    - `cfg.get(app, key, default="")` -> `str`
+    - `cfg.get_int(app, key, default=0)` -> `int`
+    - `cfg.set(app, key, val)` (creates `/home/user/.config` if missing)
+    - `cfg.remove(app, key)`
   - `vfs.read(path)`, `vfs.write(path, data, append=0)`, `vfs.append(path, data)`, `vfs.ls(path=".")` (`\n`-separated, dirs end with `/`)
   - `vfs.mkdir(path)` (nested paths supported), `vfs.rm(path)` (recursive), `vfs.mv(src, dst)`, `vfs.cp(src, dst)`
   - `vfs.stat(path)` -> `"file"` / `"dir"` / `"none"` (size in `sys.res`), `vfs.exists(path)`, `vfs.isdir(path)`, `vfs.size(path)`, `vfs.stat()` (global stats)

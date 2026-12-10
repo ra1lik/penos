@@ -51,6 +51,9 @@ from ..config import (
     VM_OP_STR_FIND,
     VM_OP_STR_SUB,
     VM_OP_SYS_EXPORT,
+    VM_OP_SYS_INFO,
+    VM_OP_SYS_SET_WM,
+    VM_OP_SYS_SNAP_SAVE,
     VM_OP_SYS_SPAWN,
     VM_OP_TEXT,
     VM_OP_TRI,
@@ -702,6 +705,25 @@ def build_compiler_procs(
             b.stop_this_script()
         with b.if_(vc_kw.eq("cfg_reload")):
             b.call(emit_proc, VM_OP_CFG_RELOAD)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("sys_info")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(res_var_proc, vc_toks[3])
+            b.set_vars([(ob_m, "v"), (ob_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_SYS_INFO)
+            b.stop_this_script()
+        with b.if_(vc_kw.eq("sys_snap_save")):
+            b.call(emit_proc, VM_OP_SYS_SNAP_SAVE)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("sys_set_wm")).and_(vc_ntok >= 2)):
+            _compile_arg(2, oa_m, oa_v)
+            with b.if_else(vc_ntok >= 3) as (has_swd, no_swd):
+                with has_swd:
+                    b.call(res_var_proc, vc_toks[3])
+                    b.set_vars([(ob_m, "v"), (ob_v, vc_res_slot)])
+                with no_swd:
+                    b.set_vars([(ob_m, "l"), (ob_v, 0)])
+            b.call(emit_proc, VM_OP_SYS_SET_WM)
             b.stop_this_script()
 
         # Immediate-mode UI syscalls

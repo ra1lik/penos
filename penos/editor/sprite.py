@@ -60,6 +60,7 @@ from ..config import (
     SB_W,
     SCREEN_H,
     SCREEN_W,
+    TTY_CURSOR_BLINK,
     VFS_OK,
     VFS_OP_GET_PATH,
     VFS_OP_READ,
@@ -126,6 +127,8 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
     ed_sb_page = sp.add_var("ed_sb_page", 1)
     ed_sb_frac = sp.add_var("ed_sb_frac", 0)
     ed_sb_col = sp.add_var("ed_sb_col", M3_OUTLINE)
+    ed_cur_on = sp.add_var("ed_cur_on", 1)
+    ed_cur_t = sp.add_var("ed_cur_t", 0)
 
     with b.def_proc("ed_mark_dirty", [], warp=True) as (dirty_proc, _):
         b.set_vars([(state.app_dirty_edit, DIRTY_FULL), (state.os_dirty, DIRTY_FULL)])
@@ -195,6 +198,8 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                 (ed_scroll, 0),
                 (ed_mod, 0),
                 (ed_status, ""),
+                (ed_cur_on, 1),
+                (ed_cur_t, 0),
                 (state.ed_title, join("Edit: ", ed_path)),
             ]
         )
@@ -427,6 +432,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_var(ed_cur_col, round_((state.ms_x - (ed_vx + 34)) / ed_cw))
                         b.set_var(ed_len, str_length(ed_lines[ed_cur_line]))
                         b.clamp_var(ed_cur_col, 0, ed_len)
+                        b.set_vars([(ed_cur_on, 1), (ed_cur_t, 0)])
                         b.call(dirty_proc)
 
         # Mouse wheel scroll
@@ -448,7 +454,23 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_((state.os_mode.eq("gui")).and_(state.wm_kb_target.ne("edit"))):
             b.stop_this_script()
 
+        with b.if_else(state.cfg_cursor_blink.eq(1)) as (ec_on, ec_off):
+            with ec_on:
+                b.change_var(ed_cur_t, state.os_dt)
+                with b.if_(ed_cur_t >= TTY_CURSOR_BLINK):
+                    b.change_var(ed_cur_t, -TTY_CURSOR_BLINK)
+                    with b.if_(ed_cur_t >= TTY_CURSOR_BLINK):
+                        b.set_var(ed_cur_t, 0)
+                    b.set_var(ed_cur_on, 1 - ed_cur_on)
+                    b.call(dirty_proc)
+            with ec_off:
+                with b.if_(ed_cur_on.eq(0)):
+                    b.set_vars([(ed_cur_on, 1), (ed_cur_t, 0)])
+                    b.call(dirty_proc)
+
         b.set_vars([(ed_ev_n, state.kb_evt_type.length()), (ed_ev_i, 1)])
+        with b.if_(ed_ev_n > 0):
+            b.set_vars([(ed_cur_on, 1), (ed_cur_t, 0)])
         with b.repeat_until(ed_ev_i > ed_ev_n):
             b.set_vars(
                 [(ed_ev_t, state.kb_evt_type[ed_ev_i]), (ed_ev_v, state.kb_evt_val[ed_ev_i])]
@@ -646,7 +668,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
                             b.change_var(ed_i, 1)
                 dl.text(ed_disp, ed_vx + 34, ed_ry + 2, ED_FONT_SIZE, state.th_on_surface, 1)
 
-                with b.if_(ed_idx.eq(ed_cur_line)):
+                with b.if_((ed_idx.eq(ed_cur_line)).and_((ed_cur_on.eq(1)).or_(state.cfg_cursor_blink.eq(0)))):
                     b.set_var(ed_cx, ed_vx + 34 + ed_cur_col * ed_cw)
                     dl.fill_rect(ed_cx, ed_ry + 1, 2, ED_LINE_H - 2, state.th_primary)
             b.change_var(ed_row, 1)
@@ -701,7 +723,7 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.when_broadcast_received("os:init_apps"):
         b.hide()
-        b.set_vars([(ed_sb_drag, 0), (ed_sb_hover, 0), (ed_sb_vis, 0)])
+        b.set_vars([(ed_sb_drag, 0), (ed_sb_hover, 0), (ed_sb_vis, 0), (ed_cur_on, 1), (ed_cur_t, 0)])
         b.delete_all(ed_lines)
         b.add_to_list(ed_lines, "")
 

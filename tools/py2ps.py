@@ -145,6 +145,7 @@ class PenPyCompiler:
         self.uses_lists = False
         self.uses_vfs_list = False
         self.uses_pow = False
+        self.uses_app_cfg = False
 
         self.tmp_depth = 0
         self.max_tmp_depth = 0
@@ -279,6 +280,8 @@ class PenPyCompiler:
             self._emit_vfs_list_helper()
         if self.uses_pow:
             self._emit_pow_helper()
+        if self.uses_app_cfg:
+            self._emit_app_cfg_helpers()
 
         header = [self.app_header] if self.app_header else []
         full_lines = header + self.lines
@@ -605,11 +608,30 @@ class PenPyCompiler:
                 ["ui", "button"],
                 ["ui", "toggle"],
                 ["ui", "tab"],
+                ["sys", "set_wm"],
+                ["cfg", "get_int"],
             ):
                 return "int"
             if chain == ["ui", "slider"]:
                 return "float"
-            if chain in (["vfs", "read"], ["vfs", "ls"], ["clip", "get"], ["sys", "clip_get"], ["sys", "cfg_get"], ["gfx", "rgb"]):
+            if chain == ["sys", "info"]:
+                if (
+                    node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and node.args[0].value in ("fps", "vfs_files", "vfs_bytes", "uptime")
+                ):
+                    return "int"
+                return "str"
+            if chain in (
+                ["vfs", "read"],
+                ["vfs", "ls"],
+                ["clip", "get"],
+                ["sys", "clip_get"],
+                ["sys", "cfg_get"],
+                ["gfx", "rgb"],
+                ["cfg", "path"],
+                ["cfg", "get"],
+            ):
                 return "str"
             if chain == ["vfs", "stat"] and len(node.args) >= 1:
                 return "str"
@@ -1729,6 +1751,80 @@ class PenPyCompiler:
         if chain == ["sys", "cfg_reload"]:
             self.emit("cfg_reload")
             return "0"
+        if chain == ["sys", "info"]:
+            k_v = self._emit_expr(node.args[0])
+            dst = self.alloc_tmp()
+            self.emit(f"sys_info {k_v} {dst}")
+            return dst
+        if chain == ["sys", "snap_save"]:
+            self.emit("sys_snap_save")
+            return "0"
+        if chain == ["sys", "set_wm"]:
+            e_v = self._emit_expr(node.args[0])
+            dst = self.alloc_tmp()
+            self.emit(f"sys_set_wm {e_v} {dst}")
+            return dst
+        if chain == ["cfg", "path"]:
+            a_v = self._emit_expr(node.args[0])
+            t1 = self.alloc_tmp()
+            dst = self.alloc_tmp()
+            self.emit(f'set {t1} "/home/user/.config/" .. {a_v}')
+            self.emit(f'set {dst} {t1} .. ".cfg"')
+            return dst
+        if chain == ["cfg", "get"]:
+            self.uses_app_cfg = True
+            self.used_vars.update(("__cg_app", "__cg_key", "__cg_def", "__ret"))
+            a_v = self._emit_expr(node.args[0])
+            k_v = self._emit_expr(node.args[1])
+            d_v = self._emit_expr(node.args[2]) if len(node.args) >= 3 else '""'
+            self.emit(f"set __cg_app {a_v}")
+            self.emit(f"set __cg_key {k_v}")
+            self.emit(f"set __cg_def {d_v}")
+            self.emit("call __cfg_get")
+            dst = self.alloc_tmp()
+            self.emit(f"set {dst} __ret")
+            return dst
+        if chain == ["cfg", "get_int"]:
+            self.uses_app_cfg = True
+            self.used_vars.update(("__cg_app", "__cg_key", "__cg_def", "__ret"))
+            a_v = self._emit_expr(node.args[0])
+            k_v = self._emit_expr(node.args[1])
+            d_v = self._emit_expr(node.args[2]) if len(node.args) >= 3 else "0"
+            self.emit(f"set __cg_app {a_v}")
+            self.emit(f"set __cg_key {k_v}")
+            self.emit('set __cg_def ""')
+            self.emit("call __cfg_get")
+            dst = self.alloc_tmp()
+            self.emit('if __ret == ""')
+            self.indent_level += 1
+            self.emit(f"set {dst} {d_v}")
+            self.indent_level -= 1
+            self.emit("else")
+            self.indent_level += 1
+            self.emit(f"set {dst} int __ret")
+            self.indent_level -= 1
+            self.emit("end")
+            return dst
+        if chain == ["cfg", "set"]:
+            self.uses_app_cfg = True
+            self.used_vars.update(("__cg_app", "__cg_key", "__cg_val"))
+            a_v = self._emit_expr(node.args[0])
+            k_v = self._emit_expr(node.args[1])
+            v_v = self._emit_expr(node.args[2])
+            self.emit(f"set __cg_app {a_v}")
+            self.emit(f"set __cg_key {k_v}")
+            self.emit(f"set __cg_val {v_v}")
+            self.emit("call __cfg_set")
+            return "0"
+        if chain == ["cfg", "remove"]:
+            self.uses_app_cfg = True
+            self.used_vars.update(("__cg_app", "__cg_key"))
+            a_v = self._emit_expr(node.args[0])
+            k_v = self._emit_expr(node.args[1])
+            self.emit(f"set __cg_app {a_v}")
+            self.emit(f"set __cg_key {k_v}")
+            self.emit("call __cfg_del")
+            return "0"
         if chain == ["sys", "clip_set"]:
             arg = self._emit_expr(node.args[0])
             self.emit(f"clip_set {arg}")
@@ -2182,6 +2278,159 @@ class PenPyCompiler:
                 "    set __pw_i __pw_i + 1",
                 "  end",
                 "  set __ret __pw_r",
+                "end",
+            ]
+        )
+
+    def _emit_app_cfg_helpers(self) -> None:
+        self.used_vars.update(
+            (
+                "__cg_app",
+                "__cg_key",
+                "__cg_val",
+                "__cg_def",
+                "__cg_path",
+                "__cg_raw",
+                "__cg_len",
+                "__cg_pos",
+                "__cg_nl",
+                "__cg_llen",
+                "__cg_ln",
+                "__cg_eq",
+                "__cg_klen",
+                "__cg_lhs",
+                "__cg_vpos",
+                "__cg_vlen",
+                "__cg_out",
+                "__cg_found",
+                "__ret",
+                "err",
+            )
+        )
+        self.lines.extend(
+            [
+                "sub __cfg_get",
+                '  set __cg_path "/home/user/.config/" .. __cg_app',
+                '  set __cg_path __cg_path .. ".cfg"',
+                '  set __cg_raw ""',
+                "  vfs_read __cg_path __cg_raw",
+                "  if err != 0",
+                "    set __ret __cg_def",
+                "    ret",
+                "  end",
+                "  str_len __cg_raw __cg_len",
+                "  str_len __cg_key __cg_klen",
+                "  set __cg_pos 0",
+                "  while __cg_pos < __cg_len",
+                '    str_find __cg_raw "\\n" __cg_pos __cg_nl',
+                "    if __cg_nl < 0",
+                "      set __cg_nl __cg_len",
+                "    end",
+                "    set __cg_llen __cg_nl - __cg_pos",
+                "    str_sub __cg_raw __cg_pos __cg_llen __cg_ln",
+                '    str_find __cg_ln "=" 0 __cg_eq',
+                "    if __cg_eq == __cg_klen",
+                "      str_sub __cg_ln 0 __cg_eq __cg_lhs",
+                "      if __cg_lhs == __cg_key",
+                "        set __cg_vpos __cg_eq + 1",
+                "        set __cg_vlen __cg_llen - __cg_vpos",
+                "        str_sub __cg_ln __cg_vpos __cg_vlen __ret",
+                "        ret",
+                "      end",
+                "    end",
+                "    set __cg_pos __cg_nl + 1",
+                "  end",
+                "  set __ret __cg_def",
+                "  ret",
+                "end",
+                "sub __cfg_set",
+                '  vfs_mkdir "/home/user/.config"',
+                '  set __cg_path "/home/user/.config/" .. __cg_app',
+                '  set __cg_path __cg_path .. ".cfg"',
+                '  set __cg_raw ""',
+                "  vfs_read __cg_path __cg_raw",
+                "  if err != 0",
+                '    set __cg_raw ""',
+                "  end",
+                '  set __cg_out ""',
+                "  set __cg_found 0",
+                "  str_len __cg_raw __cg_len",
+                "  set __cg_pos 0",
+                "  while __cg_pos < __cg_len",
+                '    str_find __cg_raw "\\n" __cg_pos __cg_nl',
+                "    if __cg_nl < 0",
+                "      set __cg_nl __cg_len",
+                "    end",
+                "    set __cg_llen __cg_nl - __cg_pos",
+                "    str_sub __cg_raw __cg_pos __cg_llen __cg_ln",
+                "    if __cg_llen > 0",
+                '      str_find __cg_ln "=" 0 __cg_eq',
+                '      set __cg_lhs ""',
+                "      if __cg_eq > 0",
+                "        str_sub __cg_ln 0 __cg_eq __cg_lhs",
+                "      end",
+                "      if __cg_lhs == __cg_key",
+                '        set __cg_ln __cg_key .. "="',
+                "        set __cg_ln __cg_ln .. __cg_val",
+                "        set __cg_found 1",
+                "      end",
+                '      if __cg_out == ""',
+                "        set __cg_out __cg_ln",
+                "      else",
+                '        set __cg_out __cg_out .. "\\n"',
+                "        set __cg_out __cg_out .. __cg_ln",
+                "      end",
+                "    end",
+                "    set __cg_pos __cg_nl + 1",
+                "  end",
+                "  if __cg_found == 0",
+                '    set __cg_ln __cg_key .. "="',
+                "    set __cg_ln __cg_ln .. __cg_val",
+                '    if __cg_out == ""',
+                "      set __cg_out __cg_ln",
+                "    else",
+                '      set __cg_out __cg_out .. "\\n"',
+                "      set __cg_out __cg_out .. __cg_ln",
+                "    end",
+                "  end",
+                "  vfs_write __cg_path __cg_out 0",
+                "end",
+                "sub __cfg_del",
+                '  set __cg_path "/home/user/.config/" .. __cg_app',
+                '  set __cg_path __cg_path .. ".cfg"',
+                '  set __cg_raw ""',
+                "  vfs_read __cg_path __cg_raw",
+                "  if err != 0",
+                "    ret",
+                "  end",
+                '  set __cg_out ""',
+                "  str_len __cg_raw __cg_len",
+                "  set __cg_pos 0",
+                "  while __cg_pos < __cg_len",
+                '    str_find __cg_raw "\\n" __cg_pos __cg_nl',
+                "    if __cg_nl < 0",
+                "      set __cg_nl __cg_len",
+                "    end",
+                "    set __cg_llen __cg_nl - __cg_pos",
+                "    str_sub __cg_raw __cg_pos __cg_llen __cg_ln",
+                "    if __cg_llen > 0",
+                '      str_find __cg_ln "=" 0 __cg_eq',
+                '      set __cg_lhs ""',
+                "      if __cg_eq > 0",
+                "        str_sub __cg_ln 0 __cg_eq __cg_lhs",
+                "      end",
+                "      if __cg_lhs != __cg_key",
+                '        if __cg_out == ""',
+                "          set __cg_out __cg_ln",
+                "        else",
+                '          set __cg_out __cg_out .. "\\n"',
+                "          set __cg_out __cg_out .. __cg_ln",
+                "        end",
+                "      end",
+                "    end",
+                "    set __cg_pos __cg_nl + 1",
+                "  end",
+                "  vfs_write __cg_path __cg_out 0",
                 "end",
             ]
         )

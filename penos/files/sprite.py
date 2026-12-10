@@ -12,6 +12,7 @@ from sb3gen import (
     letter_of,
     round_,
     str_length,
+    timer,
 )
 
 from ..config import (
@@ -127,6 +128,8 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
     fm_ic_id = sp.add_var("fm_ic_id", ICON_FILE)
     fm_ic_col = sp.add_var("fm_ic_col", M3_PRIMARY)
     fm_status = sp.add_var("fm_status", "")
+    fm_click_t = sp.add_var("fm_click_t", -10)
+    fm_click_idx = sp.add_var("fm_click_idx", 0)
 
     with b.def_proc(
         "fm_load_dir",
@@ -178,7 +181,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_var(fm_sel, 1)
             with no_items:
                 b.set_var(fm_sel, 0)
-        b.set_vars([(fm_scroll, 0), (fm_mode, 0), (fm_status, "")])
+        b.set_vars([(fm_scroll, 0), (fm_mode, 0), (fm_status, ""), (fm_click_idx, 0), (fm_click_t, -10)])
 
     with b.def_proc(
         "fm_open_file",
@@ -417,15 +420,29 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
                         )
                         with b.if_((fm_idx >= 1).and_(fm_idx <= fm_names.length())):
                             with b.if_else(
-                                (fm_types[fm_idx].eq("f"))
-                                .and_(fm_idx.ne(fm_sel))
-                                .and_(state.kb_shift.eq(0))
-                            ) as (sel_only, act_now):
-                                with sel_only:
-                                    b.set_vars([(fm_sel, fm_idx), (fm_status, "")])
-                                with act_now:
-                                    b.set_var(fm_sel, fm_idx)
+                                (fm_types[fm_idx].ne("f")).or_(state.kb_shift.eq(1))
+                            ) as (act_dir, chk_file):
+                                with act_dir:
+                                    b.set_vars([(fm_sel, fm_idx), (fm_click_idx, 0)])
                                     b.call(activate_proc)
+                                with chk_file:
+                                    b.set_var(fm_sb_frac, timer())
+                                    with b.if_else(
+                                        (fm_idx.eq(fm_click_idx))
+                                        .and_((fm_sb_frac - fm_click_t) * 1000 <= state.cfg_dblclick_ms)
+                                    ) as (dbl_yes, dbl_no):
+                                        with dbl_yes:
+                                            b.set_vars([(fm_sel, fm_idx), (fm_click_idx, 0), (fm_click_t, -10)])
+                                            b.call(activate_proc)
+                                        with dbl_no:
+                                            b.set_vars(
+                                                [
+                                                    (fm_sel, fm_idx),
+                                                    (fm_status, ""),
+                                                    (fm_click_idx, fm_idx),
+                                                    (fm_click_t, fm_sb_frac),
+                                                ]
+                                            )
                             b.set_var(state.app_dirty_files, DIRTY_FULL)
 
         # Mouse wheel scroll (works on hover even if window is unfocused)
@@ -707,7 +724,7 @@ def build_files_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.when_broadcast_received("os:init_apps"):
         b.hide()
-        b.set_vars([(fm_sb_drag, 0), (fm_sb_hover, 0), (fm_sb_vis, 0), (fm_status, "")])
+        b.set_vars([(fm_sb_drag, 0), (fm_sb_hover, 0), (fm_sb_vis, 0), (fm_status, ""), (fm_click_idx, 0), (fm_click_t, -10)])
         _emit_vfs_call(b, state, VFS_OP_RESOLVE, 1, "/home/user")
         with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_home, no_home):
             with ok_home:

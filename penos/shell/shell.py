@@ -530,12 +530,15 @@ def build_shell_procs(
             b.set_vars([(state.os_mode, "gfxtest"), (state.os_dirty, DIRTY_FULL)])
             b.stop_this_script()
 
-        # startx <tilewm|desktop>
+        # startx [tilewm|desktop]
         with b.if_(cmd.eq("startx")):
-            with b.if_(ex_argc < 2):
-                cw.write("Usage: startx <tilewm|desktop>", COL_TERM_CYAN)
-                b.stop_this_script()
-            b.set_var(sh_arg, state.cmd_args[2])
+            with b.if_else(ex_argc < 2) as (sx_def, sx_arg):
+                with sx_def:
+                    b.set_var(sh_arg, state.cfg_default_wm)
+                    with b.if_((sh_arg.ne("tilewm")).and_(sh_arg.ne("desktop"))):
+                        b.set_var(sh_arg, "desktop")
+                with sx_arg:
+                    b.set_var(sh_arg, state.cmd_args[2])
             with b.if_((sh_arg.ne("tilewm")).and_(sh_arg.ne("desktop"))):
                 cw.write(join("startx: unknown environment: ", sh_arg), COL_TERM_RED)
                 cw.write("Available: tilewm, desktop", COL_TERM_MUTED)
@@ -822,6 +825,13 @@ def build_shell_procs(
                     ("anim_scale", state.cfg_anim_scale),
                     ("show_fps", state.cfg_show_fps),
                     ("win_radius", state.cfg_win_radius),
+                    ("win_shadow", state.cfg_win_shadow),
+                    ("bg_grid", state.cfg_bg_grid),
+                    ("dock_compact", state.cfg_dock_compact),
+                    ("show_tty", state.cfg_show_tty),
+                    ("dblclick_ms", state.cfg_dblclick_ms),
+                    ("cursor_blink", state.cfg_cursor_blink),
+                    ("default_wm", state.cfg_default_wm),
                 ):
                     cw.write(join(f"{k_name}=", st_var), COL_TERM_TEXT)
                 b.stop_this_script()

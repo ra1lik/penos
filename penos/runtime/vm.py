@@ -31,6 +31,7 @@ from sb3gen import (
 from ..config import (
     COL_TERM_RED,
     DIRTY_PARTIAL,
+    OS_VERSION,
     VFS_OK,
     VFS_OP_CP,
     VFS_OP_LIST,
@@ -38,6 +39,7 @@ from ..config import (
     VFS_OP_MV,
     VFS_OP_READ,
     VFS_OP_RM,
+    VFS_OP_SNAP_SAVE,
     VFS_OP_STAT,
     VFS_OP_WRITE,
     VM_ARR_STRIDE,
@@ -77,6 +79,9 @@ from ..config import (
     VM_OP_STR_FIND,
     VM_OP_STR_SUB,
     VM_OP_SYS_EXPORT,
+    VM_OP_SYS_INFO,
+    VM_OP_SYS_SET_WM,
+    VM_OP_SYS_SNAP_SAVE,
     VM_OP_SYS_SPAWN,
     VM_OP_TEXT,
     VM_OP_TRI,
@@ -1015,6 +1020,68 @@ def build_vm_procs(
                     b.replace_item(vm.vval, cur_var_base + 23, 0)
                 with sp_no:
                     b.replace_item(vm.vval, cur_var_base + 23, 1)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_INFO)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_vars([(va, vm_ev), (vm_str, ""), (vm_ok, 1)])
+            with b.if_(va.eq("ver")):
+                b.set_vars([(vm_str, OS_VERSION), (vm_ok, 0)])
+            with b.if_(va.eq("fps")):
+                b.set_vars([(vm_str, state.os_fps), (vm_ok, 0)])
+            with b.if_(va.eq("wm")):
+                b.set_var(vm_ok, 0)
+                with b.if_else((state.os_mode.eq("gui")).and_(state.wm_env.ne(""))) as (wm_g, wm_t):
+                    with wm_g:
+                        b.set_var(vm_str, state.wm_env)
+                    with wm_t:
+                        b.set_var(vm_str, "tty")
+            with b.if_((va.eq("vfs_files")).or_(va.eq("vfs_bytes"))):
+                _emit_vfs_call(b, state, VFS_OP_STAT)
+                b.set_var(vm_ok, 0)
+                with b.if_else(va.eq("vfs_files")) as (si_vf, si_vb):
+                    with si_vf:
+                        b.set_var(vm_str, state.vfs_stat_files)
+                    with si_vb:
+                        b.set_var(vm_str, state.vfs_stat_bytes)
+            with b.if_(va.eq("uptime")):
+                b.set_var(vm_str, floor(state.os_now))
+                with b.if_(vm_str < 0):
+                    b.set_var(vm_str, 0)
+                b.set_var(vm_ok, 0)
+            b.replace_item(vm.vval, vm.b[vm_pc], vm_str)
+            b.replace_item(vm.vval, cur_var_base + 23, vm_ok)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_SNAP_SAVE)):
+            _emit_vfs_call(b, state, VFS_OP_SNAP_SAVE)
+            b.set_vars([(state.exp_title, "VFS Snapshot"), (state.exp_data, state.vfs_res_data)])
+            b.broadcast_and_wait("os:export")
+            b.replace_item(vm.vval, cur_var_base + 22, state.vfs_res_id)
+            b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_SET_WM)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_vars([(va, vm_ev), (vm_ok, 0)])
+            with b.if_((va.eq("desktop")).or_(va.eq("tilewm"))):
+                b.set_vars(
+                    [
+                        (state.pkg_req_op, "check"),
+                        (state.pkg_req_cmd, va),
+                        (state.pkg_res_found, 0),
+                    ]
+                )
+                b.broadcast_and_wait("pkg:run")
+                with b.if_(state.pkg_res_found.eq(1)):
+                    b.set_var(vm_ok, 1)
+                    with b.if_((state.os_mode.ne("gui")).or_(state.wm_env.ne(va))):
+                        b.set_vars([(state.wm_req_op, "set_wm"), (state.wm_req_arg, va)])
+                        b.broadcast_and_wait("wm:cmd")
+            with b.if_(vm.b[vm_pc] > 0):
+                b.replace_item(vm.vval, vm.b[vm_pc], vm_ok)
+            b.replace_item(vm.vval, cur_var_base + 22, vm_ok)
+            b.replace_item(vm.vval, cur_var_base + 23, 1 - vm_ok)
             b.stop_this_script()
 
         # 22-26. SYSTEM & WM SYSCALLS

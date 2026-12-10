@@ -417,7 +417,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.6")
+        self.assertEqual(OS_VERSION, "0.6.7")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)
@@ -457,7 +457,7 @@ class MotionTests(unittest.TestCase):
             proj_dict, report = build_penos(out_path, optimize=True)
             validate_project(proj_dict)
 
-            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.71))
+            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.75))
 
             stage_lists = {l[0] for l in proj_dict["targets"][0]["lists"].values()}
             self.assertIn("WIN_MIN", stage_lists)

@@ -250,7 +250,7 @@ def build_tty_procs(
                 dl.text(pv_disp, state.vp_x + TTY_PAD_X, tty_in_y, TTY_FONT_SIZE, COL_TERM_TEXT, 1)
                 with b.if_else(state.vp_focused.eq(1)) as (foc_y, foc_n):
                     with foc_y:
-                        with b.if_(cursor_on.eq(1)):
+                        with b.if_((cursor_on.eq(1)).or_(state.cfg_cursor_blink.eq(0))):
                             dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
                     with foc_n:
                         dl.stroke_rect(pv_cur_x, tty_in_y + 1, 6, 12, 1, COL_TERM_MUTED)
@@ -324,7 +324,7 @@ def build_tty_procs(
             # Active input line & cursor
             b.call(prompt_view_proc)
             dl.text(pv_disp, state.vp_x + TTY_PAD_X, tty_in_y, TTY_FONT_SIZE, COL_TERM_TEXT, 1)
-            with b.if_(cursor_on.eq(1)):
+            with b.if_((cursor_on.eq(1)).or_(state.cfg_cursor_blink.eq(0))):
                 dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
             b.call(sb_proc, state.vp_y + TTY_HDR_H + 4, state.vp_h - TTY_HDR_H - 8)
 
@@ -367,7 +367,7 @@ def build_tty_procs(
                 dl.text(
                     pv_disp, state.vp_x + TTY_PAD_X, tty_in_y, TTY_FONT_SIZE, COL_TERM_TEXT, 1
                 )
-                with b.if_(cursor_on.eq(1)):
+                with b.if_((cursor_on.eq(1)).or_(state.cfg_cursor_blink.eq(0))):
                     dl.fill_rect(pv_cur_x, tty_in_y + 1, 6, 12, COL_TERM_CURSOR)
                 b.set_vars([(tty_dirty_input, 0), (tty_dirty_cursor, 0)])
             with check_cur:

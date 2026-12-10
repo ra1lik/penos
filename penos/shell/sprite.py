@@ -228,18 +228,27 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_((state.os_mode.eq("gui")).and_(state.wm_kb_target.ne("term"))):
             b.stop_this_script()
 
-        # Cursor blink driven strictly by dt
-        b.change_var(cur_t, state.os_dt)
-        with b.if_(cur_t >= TTY_CURSOR_BLINK):
-            b.change_var(cur_t, -TTY_CURSOR_BLINK)
-            with b.if_(cur_t >= TTY_CURSOR_BLINK):
-                b.set_var(cur_t, 0)
-            b.set_var(cursor_on, 1 - cursor_on)
-            b.set_var(tty_dirty_cursor, 1)
-            with b.if_(state.os_dirty.eq(0)):
-                b.set_var(state.os_dirty, DIRTY_PARTIAL)
-            with b.if_(state.app_dirty_term.eq(0)):
-                b.set_var(state.app_dirty_term, DIRTY_PARTIAL)
+        # Cursor blink driven strictly by dt (respects cfg_cursor_blink)
+        with b.if_else(state.cfg_cursor_blink.eq(1)) as (cb_on, cb_off):
+            with cb_on:
+                b.change_var(cur_t, state.os_dt)
+                with b.if_(cur_t >= TTY_CURSOR_BLINK):
+                    b.change_var(cur_t, -TTY_CURSOR_BLINK)
+                    with b.if_(cur_t >= TTY_CURSOR_BLINK):
+                        b.set_var(cur_t, 0)
+                    b.set_var(cursor_on, 1 - cursor_on)
+                    b.set_var(tty_dirty_cursor, 1)
+                    with b.if_(state.os_dirty.eq(0)):
+                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+                    with b.if_(state.app_dirty_term.eq(0)):
+                        b.set_var(state.app_dirty_term, DIRTY_PARTIAL)
+            with cb_off:
+                with b.if_(cursor_on.eq(0)):
+                    b.set_vars([(cursor_on, 1), (cur_t, 0), (tty_dirty_cursor, 1)])
+                    with b.if_(state.os_dirty.eq(0)):
+                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+                    with b.if_(state.app_dirty_term.eq(0)):
+                        b.set_var(state.app_dirty_term, DIRTY_PARTIAL)
 
         with b.if_((state.os_fps_changed.eq(1)).and_(state.cfg_show_fps.eq(1)).and_(state.os_dirty.eq(0))):
             b.set_var(state.os_dirty, DIRTY_PARTIAL)
