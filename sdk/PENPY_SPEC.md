@@ -4,8 +4,15 @@ PenPy is a strictly-checked Python subset compiled ahead-of-time to PenScript (`
 
 ```bash
 python tools/py2ps.py my_app.py -o my_app.ps
-python tools/py2ps.py my_app.py --oneliner   # single-line ';' output for PenOS 'import'
+python tools/py2ps.py my_app.py --oneliner   # single-line PENOS_PKG1 package
 ```
+
+Optional `# @pkg` header comment (or CLI flags `--pkg-name`, `--pkg-icon`, `--pkg-bin`, `--pkg-data`, `--pkg-assoc`):
+```python
+# @pkg name=MyApp icon=paint bin=/bin/myapp.ps data=/home/user/.config/myapp assoc=.vec
+```
+Generates:
+`PENOS_PKG1|name=<Name>|icon=<icon>|bin=<path>|data=<dir_or_empty>|assoc=<ext_list_or_empty>|<escaped_ps_payload>`
 
 ---
 
@@ -68,6 +75,7 @@ Each running PenOS process has an isolated segment in the VM:
     - Supported keys: `theme` (`dark`, `light`, `ocean`, `sunset`), `accent` (`#RRGGBB` / `0xRRGGBB` / `""`), `wallpaper` (`default`, `minimal`, `solid`, `#RRGGBB`), `anim_scale` (`0..3`), `show_fps` (`0`/`1`), `win_radius` (`0..12`), `win_shadow` (`0`/`1`), `bg_grid` (`0`/`1`), `dock_compact` (`0`/`1`), `show_tty` (`0`/`1`), `dblclick_ms` (`200..650`), `cursor_blink` (`0`/`1`), `default_wm` (`desktop`/`tilewm`)
   - `sys.info(key)` -> live telemetry by key: `"ver"`, `"fps"`, `"wm"` (`"desktop"` / `"tilewm"` / `"tty"`), `"vfs_files"`, `"vfs_bytes"`, `"uptime"` (seconds)
   - `sys.snap_save()` — runs `vfs_snap_save` into `EXPORT_BUF` (`PENOS_SNAP1|...`) and shows the export banner
+  - `sys.app_install()` — opens the `PENOS_PKG1` one-click package installer dialog (`os:app_install`)
   - `sys.set_wm(env)` -> `int` — switches active environment between `"desktop"` and `"tilewm"` if installed (returns `1` on success, `0` otherwise)
   - **Local App Configs (`cfg.*`)** — key=value helpers for `/home/user/.config/<app>.cfg` (zero bytes added to `project.json`, emitted only when used):
     - `cfg.path(app)` -> `"/home/user/.config/<app>.cfg"`

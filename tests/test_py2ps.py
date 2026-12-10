@@ -7,7 +7,15 @@ import random
 import unittest
 from typing import Any
 
-from tools.py2ps import CompileError, compile_file, compile_source, to_oneliner
+from tools.py2ps import (
+    SYS_SUB_NAMES,
+    SYS_VAR_NAMES,
+    CompileError,
+    compile_file,
+    compile_source,
+    main as py2ps_main,
+    to_oneliner,
+)
 
 
 def decode_oneliner_like_penos(raw: str) -> str:
@@ -815,6 +823,283 @@ def tick():
         vm.vars["mwheel"] = 0
         vm.run("tick")
         self.assertEqual(vm.prints, ["z=110|sys=1", "z=100|sys=-1"])
+
+    def test_campfire_example_compile_and_run(self) -> None:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src_path = os.path.join(root, "examples", "campfire.py")
+        ps_path = os.path.join(root, "dist", "campfire.ps")
+        imp_path = os.path.join(root, "dist", "campfire_import.txt")
+
+        ps_nom, stats_nom = compile_file(src_path, minify=False)
+        ps, stats = compile_file(src_path)
+        self.assertTrue(stats.is_gui)
+        self.assertEqual(stats.warnings, [])
+        self.assertLess(stats.instructions, 65536)
+        self.assertLess(stats.variables, 8192)
+        self.assertLess(len(ps), len(ps_nom) * 0.45)
+        self.assertLess(stats.variables, stats_nom.variables)
+
+        # Verify existing dist/campfire.ps still runs cleanly, and test both minified & --no-minify
+        with open(ps_path, "r", encoding="utf-8") as fh:
+            dist_ps = fh.read()
+        with open(imp_path, "r", encoding="utf-8") as fh:
+            oneliner = fh.read().strip()
+        self.assertNotIn("\n", oneliner)
+
+        def drive_campfire(vm: RefPenScriptVM, check_named_vars: bool) -> None:
+            vm.vars["w"] = 320
+            vm.vars["h"] = 224
+            vm.vars["dt"] = 0.004  # 250 FPS
+            vm.run("init")
+            heap_after_init = len(vm.arr)
+            self.assertGreater(heap_after_init, 0)
+            self.assertLess(heap_after_init, 4096)
+
+            for _ in range(10):
+                s_t = vm.run("tick")
+                s_d = vm.run("draw")
+                self.assertLess(s_t + s_d, 1000000)
+            self.assertGreater(len(vm.tris), 0)
+
+            vm.vars["key"] = " "
+            vm.run("tick")
+            if check_named_vars:
+                self.assertGreater(vm.vars["fire_boost"], 0.99)
+            vm.vars["key"] = ""
+
+            if check_named_vars:
+                vm.vars["fire_boost"] = 0.0
+            vm.vars["mclick"] = 1
+            vm.vars["mx"] = 160
+            vm.vars["my"] = 172
+            vm.run("tick")
+            if check_named_vars:
+                self.assertGreater(vm.vars["fire_boost"], 0.99)
+            vm.vars["mclick"] = 0
+
+            vm.vars["mclick"] = 1
+            vm.vars["mx"] = 80
+            vm.vars["my"] = 30
+            vm.run("tick")
+            if check_named_vars:
+                self.assertEqual(vm.vars["met_on"], 1)
+            vm.vars["mclick"] = 0
+
+            for k, exp_mode in [("2", 2), ("3", 3), ("1", 1)]:
+                vm.vars["key"] = k
+                vm.run("tick")
+                if check_named_vars:
+                    self.assertEqual(vm.vars["mode"], exp_mode)
+            vm.vars["key"] = "h"
+            vm.run("tick")
+            if check_named_vars:
+                self.assertEqual(vm.vars["show_hud"], 0)
+            vm.vars["key"] = "h"
+            vm.run("tick")
+            if check_named_vars:
+                self.assertEqual(vm.vars["show_hud"], 1)
+            vm.vars["key"] = ""
+
+            for rw, rh in [(640, 336), (160, 120), (320, 224)]:
+                vm.vars["w"] = rw
+                vm.vars["h"] = rh
+                vm.vars["mx"] = rw * 0.9
+                vm.run("tick")
+                vm.run("draw")
+
+            self.assertEqual(len(vm.arr), heap_after_init)
+
+        vm_dist = RefPenScriptVM(decode_oneliner_like_penos(oneliner))
+        drive_campfire(vm_dist, check_named_vars=True)
+        vm_dist_ps = RefPenScriptVM(dist_ps)
+        drive_campfire(vm_dist_ps, check_named_vars=True)
+
+        random.seed(12345)
+        vm_nom = RefPenScriptVM(ps_nom)
+        drive_campfire(vm_nom, check_named_vars=True)
+
+        random.seed(12345)
+        vm_min = RefPenScriptVM(decode_oneliner_like_penos(to_oneliner(ps)))
+        drive_campfire(vm_min, check_named_vars=False)
+        self.assertEqual(vm_min.tris, vm_nom.tris)
+        self.assertEqual(vm_min.arr, vm_nom.arr)
+
+    def test_minify_equivalence_nested_calls_and_cli_flag(self) -> None:
+        import tempfile
+
+        nested_src = r"""
+from penos import sys, vfs
+
+def leaf_a(x: int, y: int) -> int:
+    tmp = x * 3 + y
+    return tmp - 1
+
+def leaf_b(z: int) -> int:
+    s = 0
+    for i in range(1, z + 1):
+        if i == 3:
+            continue
+        s += i * 2
+    return s
+
+def combine(a: int, b: int) -> int:
+    r = leaf_a(a + 1, leaf_b(b)) + leaf_b(a) + leaf_a(b, 4)
+    return r
+
+class Box:
+    def __init__(self, x: int, y: int):
+        self.x = x
+        self.y = y
+    def score(self, k: int) -> int:
+        return combine(self.x, self.y) + k
+
+boxes: list[Box] = []
+for idx in range(4):
+    boxes.append(Box(idx + 1, idx + 2))
+
+total = 0
+for b in boxes:
+    total += b.score(sys.w // 100)
+
+msg = "a;b\nc\"d"
+vfs.write("/home/user/out.txt", f"{total}:{msg}:{sys.mx}:{sys.my}")
+sys.print(vfs.read("/home/user/out.txt"))
+"""
+        ps_nom, st_nom = compile_source(nested_src, minify=False)
+        ps_min, st_min = compile_source(nested_src, minify=True)
+
+        self.assertLess(len(ps_min), len(ps_nom))
+        self.assertLessEqual(st_min.variables, st_nom.variables)
+        for line in ps_min.splitlines():
+            self.assertEqual(line, line.strip())
+            self.assertFalse(line.startswith("#"))
+
+        vm_nom = RefPenScriptVM(ps_nom)
+        vm_min = RefPenScriptVM(ps_min)
+        vm_nom.run()
+        vm_min.run()
+        self.assertEqual(vm_min.prints, vm_nom.prints)
+        self.assertEqual(vm_min.vfs, vm_nom.vfs)
+        self.assertEqual(vm_min.arr, vm_nom.arr)
+
+        # CLI --no-minify vs default minify equivalence & apps equivalence
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as tmp:
+            py_file = os.path.join(tmp, "prog.py")
+            out_min = os.path.join(tmp, "prog.min.ps")
+            out_nom = os.path.join(tmp, "prog.nom.ps")
+            with open(py_file, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(nested_src)
+            self.assertEqual(py2ps_main([py_file, "-o", out_min, "--quiet"]), 0)
+            self.assertEqual(py2ps_main([py_file, "--no-minify", "-o", out_nom, "--quiet"]), 0)
+            with open(out_min, "r", encoding="utf-8") as fh:
+                cli_min = fh.read()
+            with open(out_nom, "r", encoding="utf-8") as fh:
+                cli_nom = fh.read()
+            self.assertEqual(cli_min, ps_min)
+            self.assertEqual(cli_nom, ps_nom)
+
+        for app_name in ("cube3d.py", "paint.py"):
+            app_path = os.path.join(root, "apps", app_name)
+            p_nom, s_nom = compile_file(app_path, minify=False)
+            p_min, s_min = compile_file(app_path, minify=True)
+            self.assertLess(len(p_min), len(p_nom) * 0.5)
+            self.assertLess(s_min.variables, s_nom.variables)
+            v_nom = RefPenScriptVM(p_nom)
+            v_min = RefPenScriptVM(p_min)
+            v_nom.run("init")
+            v_min.run("init")
+            for _ in range(5):
+                v_nom.run("tick")
+                v_nom.run("draw")
+                v_min.run("tick")
+                v_min.run("draw")
+            self.assertEqual(v_min.tris, v_nom.tris)
+            self.assertEqual(v_min.arr, v_nom.arr)
+
+    def test_settings_ps_real_vc_compile_line_in_sb3(self) -> None:
+        import json
+        import zipfile
+        from penos.config import OS_VERSION
+        from penos.runtime.compiler import SYS_VAR_NAMES as COMPILER_SYS_VAR_NAMES
+        from tests.test_v065 import _MiniScratchVM
+
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src_path = os.path.join(root, "examples", "settings.py")
+        ps_path = os.path.join(root, "dist", "settings.ps")
+        imp_path = os.path.join(root, "dist", "settings_import.txt")
+        sb3_path = os.path.join(root, "dist", f"penos-v{OS_VERSION}.sb3")
+
+        ps_min, st_min = compile_file(src_path, minify=True)
+        ps_nom, st_nom = compile_file(src_path, minify=False)
+        self.assertEqual(st_min.warnings, [])
+        self.assertLess(len(ps_min), len(ps_nom) * 0.45)
+        self.assertLess(st_min.variables, 200)
+
+        with open(ps_path, "r", encoding="utf-8") as fh:
+            dist_ps = fh.read()
+        self.assertEqual(dist_ps, ps_min)
+        with open(imp_path, "r", encoding="utf-8") as fh:
+            dist_imp = fh.read().strip()
+        self.assertNotIn("\n", dist_imp)
+        self.assertTrue(dist_imp.startswith("PENOS_PKG1|name=Settings|icon=gear|bin=/bin/settings.ps|"))
+        pkg_payload = dist_imp.split("|", 6)[-1]
+        self.assertEqual(pkg_payload, to_oneliner(ps_min))
+        self.assertEqual(decode_oneliner_like_penos(pkg_payload).strip(), ps_min.strip())
+
+        with zipfile.ZipFile(sb3_path, "r") as zf:
+            proj_dict = json.loads(zf.read("project.json").decode("utf-8"))
+
+        def compile_and_draw_in_sb3(ps_source: str) -> tuple[Any, ...]:
+            vm = _MiniScratchVM(proj_dict)
+            vm.boot()
+            vm.run_shell("pkg install desktop")
+            vm.run_shell("startx desktop")
+            vm.vfs_write("/bin/settings.ps", ps_source)
+            vm.stage_lists["TTY_LINES"].clear()
+            vm.run_shell("run /bin/settings.ps")
+
+            tty_lines = [str(x) for x in vm.stage_lists["TTY_LINES"]]
+            self.assertFalse(any("[vm]" in ln or "cannot read" in ln for ln in tty_lines), tty_lines)
+
+            rt_lists = vm.target_lists["Runtime"]
+            self.assertEqual(int(vm.stage_lists["PROC_ACTIVE"][1]), 1)
+            self.assertGreater(int(rt_lists["PROC_PC_INIT"][1]), 0)
+            self.assertGreater(int(rt_lists["PROC_PC_TICK"][1]), 0)
+            self.assertGreater(int(rt_lists["PROC_PC_DRAW"][1]), 0)
+            for hook in SYS_SUB_NAMES:
+                self.assertIn(hook, rt_lists["VM_SUB_NAME"])
+            self.assertEqual(
+                rt_lists["VM_VNAME"][: len(COMPILER_SYS_VAR_NAMES)],
+                list(COMPILER_SYS_VAR_NAMES),
+            )
+
+            vm.broadcast("os:tick", targets_filter=("Runtime",))
+            vm.stage_lists["DL_OP"].clear()
+            vm.stage_lists["DL_P1"].clear()
+            vm.stage_lists["DL_P2"].clear()
+            vm.stage_lists["DL_STR"].clear()
+            vm.stage_vars["vp_app"] = "app1"
+            vm.stage_vars["vp_x"] = 10
+            vm.stage_vars["vp_y"] = 10
+            vm.stage_vars["vp_w"] = 512
+            vm.stage_vars["vp_h"] = 284
+            vm.stage_vars["vp_focused"] = 1
+            vm.broadcast("app:draw", targets_filter=("Runtime",))
+            return (
+                len(rt_lists["VM_VNAME"]),
+                int(rt_lists["PROC_CODE_LEN"][1]),
+                list(vm.stage_lists["DL_OP"]),
+                list(vm.stage_lists["DL_P1"]),
+                list(vm.stage_lists["DL_P2"]),
+                list(vm.stage_lists["DL_STR"]),
+            )
+
+        res_min = compile_and_draw_in_sb3(dist_ps)
+        res_nom = compile_and_draw_in_sb3(ps_nom)
+        self.assertLessEqual(res_min[0], 200)
+        self.assertGreater(len(res_min[2]), 0)
+        self.assertEqual(res_min[2:], res_nom[2:])
 
 
 if __name__ == "__main__":

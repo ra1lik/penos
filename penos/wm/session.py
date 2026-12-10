@@ -26,7 +26,9 @@ from ..config import (
     DIRTY_PARTIAL,
     ICON_CUBE,
     ICON_EDIT,
+    ICON_FILE,
     ICON_FILES,
+    ICON_GEAR,
     ICON_PAINT,
     ICON_PS,
     ICON_TERM,
@@ -172,6 +174,19 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
     lnch_labels = sp.add_list("LNCH_LABELS")
     lnch_kinds = sp.add_list("LNCH_KINDS")
     lnch_targets = sp.add_list("LNCH_TARGETS")
+    lnch_icons = sp.add_list("LNCH_ICONS")
+    app_reg_bin = sp.add_list("APP_REG_BIN")
+    app_reg_name = sp.add_list("APP_REG_NAME")
+    app_reg_icon = sp.add_list("APP_REG_ICON")
+    ar_raw = sp.add_var("ar_raw", "")
+    ar_len = sp.add_var("ar_len", 0)
+    ar_i = sp.add_var("ar_i", 0)
+    ar_ch = sp.add_var("ar_ch", "")
+    ar_seg = sp.add_var("ar_seg", 0)
+    ar_b = sp.add_var("ar_b", "")
+    ar_nm = sp.add_var("ar_nm", "")
+    ar_ic = sp.add_var("ar_ic", "")
+    ar_idx = sp.add_var("ar_idx", 0)
     dock_ids = sp.add_list("DOCK_IDS")
 
     # M3 Expressive Motion state (real-time timer driven, 0 idle overhead)
@@ -1394,14 +1409,61 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         b.delete_all(lnch_labels)
         b.delete_all(lnch_kinds)
         b.delete_all(lnch_targets)
-        for lbl, kind, tgt in (
-            ("Terminal", "builtin", "term"),
-            ("Files", "builtin", "files"),
-            ("Editor", "builtin", "edit"),
+        b.delete_all(lnch_icons)
+        b.delete_all(app_reg_bin)
+        b.delete_all(app_reg_name)
+        b.delete_all(app_reg_icon)
+
+        # Load /etc/apps.conf (bin|name|icon)
+        _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/apps.conf")
+        with b.if_((state.vfs_res_err.eq(VFS_OK)).and_(state.vfs_res_data.ne(""))):
+            b.set_vars(
+                [
+                    (ar_raw, state.vfs_res_data),
+                    (ar_len, str_length(state.vfs_res_data)),
+                    (ar_i, 1),
+                    (ar_seg, 0),
+                    (ar_b, ""),
+                    (ar_nm, ""),
+                    (ar_ic, ""),
+                ]
+            )
+            with b.repeat_until(ar_i > ar_len + 1):
+                with b.if_else(ar_i <= ar_len) as (has_ac, at_aeof):
+                    with has_ac:
+                        b.set_var(ar_ch, letter_of(ar_i, ar_raw))
+                    with at_aeof:
+                        b.set_var(ar_ch, "\n")
+                with b.if_else(join("a", ar_ch).eq("a\n")) as (aeol_y, aeol_n):
+                    with aeol_y:
+                        with b.if_(join("a", ar_b).ne("a")):
+                            b.add_to_list(app_reg_bin, ar_b)
+                            b.add_to_list(app_reg_name, ar_nm)
+                            b.add_to_list(app_reg_icon, ar_ic)
+                        b.set_vars([(ar_seg, 0), (ar_b, ""), (ar_nm, ""), (ar_ic, "")])
+                    with aeol_n:
+                        with b.if_(join("a", ar_ch).ne("a\r")):
+                            with b.if_else(join("a", ar_ch).eq("a|")) as (is_bar, not_bar):
+                                with is_bar:
+                                    b.change_var(ar_seg, 1)
+                                with not_bar:
+                                    with b.if_(ar_seg.eq(0)):
+                                        b.set_var(ar_b, join(ar_b, ar_ch))
+                                    with b.if_(ar_seg.eq(1)):
+                                        b.set_var(ar_nm, join(ar_nm, ar_ch))
+                                    with b.if_(ar_seg.eq(2)):
+                                        b.set_var(ar_ic, join(ar_ic, ar_ch))
+                b.change_var(ar_i, 1)
+
+        for lbl, kind, tgt, ic in (
+            ("Terminal", "builtin", "term", "term"),
+            ("Files", "builtin", "files", "files"),
+            ("Editor", "builtin", "edit", "edit"),
         ):
             b.add_to_list(lnch_labels, lbl)
             b.add_to_list(lnch_kinds, kind)
             b.add_to_list(lnch_targets, tgt)
+            b.add_to_list(lnch_icons, ic)
         _emit_vfs_call(b, state, VFS_OP_RESOLVE, 1, "/bin")
         with b.if_(state.vfs_res_err.eq(VFS_OK)):
             _emit_vfs_call(b, state, VFS_OP_LIST, state.vfs_res_id)
@@ -1420,10 +1482,28 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         with b.repeat(wm_len - 3):
                             b.set_var(wm_top_app, join(wm_top_app, letter_of(wm_k, wm_lbl)))
                             b.change_var(wm_k, 1)
-                        b.add_to_list(lnch_labels, wm_top_app)
+                        b.set_var(ar_b, join("/bin/", wm_lbl))
+                        b.set_var(ar_idx, app_reg_bin.item_num(ar_b))
+                        with b.if_else(ar_idx > 0) as (reg_hit, reg_miss):
+                            with reg_hit:
+                                b.set_var(ar_nm, app_reg_name[ar_idx])
+                                with b.if_(join("a", ar_nm).eq("a")):
+                                    b.set_var(ar_nm, wm_top_app)
+                                b.set_var(ar_ic, app_reg_icon[ar_idx])
+                                with b.if_(join("a", ar_ic).eq("a")):
+                                    b.set_var(ar_ic, "code")
+                                b.add_to_list(lnch_labels, ar_nm)
+                                b.add_to_list(lnch_icons, ar_ic)
+                            with reg_miss:
+                                b.add_to_list(lnch_labels, wm_top_app)
+                                b.add_to_list(lnch_icons, wm_top_app)
                         b.add_to_list(lnch_kinds, "ps")
-                        b.add_to_list(lnch_targets, join("/bin/", wm_lbl))
+                        b.add_to_list(lnch_targets, ar_b)
                 b.change_var(wm_i, 1)
+        b.add_to_list(lnch_labels, "+ Install")
+        b.add_to_list(lnch_kinds, "install")
+        b.add_to_list(lnch_targets, "install")
+        b.add_to_list(lnch_icons, "install")
         b.set_vars(
             [
                 (lnch_x, DESK_DOCK_X),
@@ -1698,19 +1778,23 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     b.set_var(wm_k, floor((state.ms_y - (lnch_y + 26)) / 22) + 1)
                     b.call(close_lnch_proc)
                     with b.if_((wm_k >= 1).and_(wm_k <= lnch_targets.length())):
-                        with b.if_else(lnch_kinds[wm_k].eq("builtin")) as (is_bi, is_ps):
+                        with b.if_else(lnch_kinds[wm_k].eq("builtin")) as (is_bi, is_other):
                             with is_bi:
                                 b.call(open_app_proc, lnch_targets[wm_k])
-                            with is_ps:
-                                b.delete_all(state.vm_args)
-                                b.set_vars(
-                                    [
-                                        (state.vm_req_op, "run_file"),
-                                        (state.vm_req_path, lnch_targets[wm_k]),
-                                        (state.vm_req_arg, ""),
-                                    ]
-                                )
-                                b.broadcast_and_wait("vm:cmd")
+                            with is_other:
+                                with b.if_else(lnch_kinds[wm_k].eq("install")) as (is_inst, is_ps):
+                                    with is_inst:
+                                        b.set_var(state.app_install_pending, 1)
+                                    with is_ps:
+                                        b.delete_all(state.vm_args)
+                                        b.set_vars(
+                                            [
+                                                (state.vm_req_op, "run_file"),
+                                                (state.vm_req_path, lnch_targets[wm_k]),
+                                                (state.vm_req_arg, ""),
+                                            ]
+                                        )
+                                        b.broadcast_and_wait("vm:cmd")
                 with out_litems:
                     b.call(close_lnch_proc)
             b.stop_this_script()
@@ -2065,14 +2149,20 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(app_arg.eq("edit")):
             b.set_var(wm_icon_id, ICON_EDIT)
             b.stop_this_script()
-        with b.if_(contains(label_arg, "cube")):
+        with b.if_((app_arg.eq("gear")).or_(contains(label_arg, "settings"))):
+            b.set_var(wm_icon_id, ICON_GEAR)
+            b.stop_this_script()
+        with b.if_((app_arg.eq("cube")).or_(contains(label_arg, "cube"))):
             b.set_var(wm_icon_id, ICON_CUBE)
             b.stop_this_script()
-        with b.if_(contains(label_arg, "paint")):
+        with b.if_((app_arg.eq("paint")).or_(contains(label_arg, "paint"))):
             b.set_var(wm_icon_id, ICON_PAINT)
             b.stop_this_script()
-        with b.if_(contains(label_arg, "vec")):
+        with b.if_((app_arg.eq("vector")).or_(app_arg.eq("vec")).or_(contains(label_arg, "vec"))):
             b.set_var(wm_icon_id, ICON_VECTOR)
+            b.stop_this_script()
+        with b.if_(app_arg.eq("file")):
+            b.set_var(wm_icon_id, ICON_FILE)
             b.stop_this_script()
         b.set_var(wm_icon_id, ICON_PS)
 
@@ -2276,8 +2366,8 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_var(wm_tcol, state.th_on_prim_cont)
                     with lh_n:
                         b.set_var(wm_tcol, state.th_on_surface)
-                b.call(icon_for_proc, lnch_targets[wm_i], lnch_labels[wm_i])
-                with b.if_else(lnch_kinds[wm_i].eq("builtin")) as (lk_b, lk_p):
+                b.call(icon_for_proc, lnch_icons[wm_i], lnch_labels[wm_i])
+                with b.if_else(lnch_kinds[wm_i].eq("builtin")) as (lk_b, lk_o):
                     with lk_b:
                         with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lbi_h, lbi_n):
                             with lbi_h:
@@ -2285,13 +2375,24 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             with lbi_n:
                                 dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_primary)
                         dl.text("sys", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
-                    with lk_p:
-                        with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lpi_h, lpi_n):
-                            with lpi_h:
-                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_on_prim_cont)
-                            with lpi_n:
-                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_SECONDARY)
-                        dl.text("bin", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
+                    with lk_o:
+                        with b.if_else(lnch_kinds[wm_i].eq("install")) as (lk_inst, lk_p):
+                            with lk_inst:
+                                with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lii_h, lii_n):
+                                    with lii_h:
+                                        b.set_var(wm_btn_c, state.th_on_prim_cont)
+                                    with lii_n:
+                                        b.set_var(wm_btn_c, state.th_primary)
+                                dl.line(lnch_x + 12, wm_ry + 10, lnch_x + 20, wm_ry + 10, 1.6, wm_btn_c)
+                                dl.line(lnch_x + 16, wm_ry + 6, lnch_x + 16, wm_ry + 14, 1.6, wm_btn_c)
+                                dl.text("pkg", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
+                            with lk_p:
+                                with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lpi_h, lpi_n):
+                                    with lpi_h:
+                                        dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_on_prim_cont)
+                                    with lpi_n:
+                                        dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_SECONDARY)
+                                dl.text("bin", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
                 dl.text(lnch_labels[wm_i], lnch_x + 26, wm_ry + 5, 10, wm_tcol, 1)
                 b.change_var(wm_i, 1)
             dl.clip_pop()

@@ -81,6 +81,7 @@ from ..config import (
     VM_OP_SYS_EXPORT,
     VM_OP_SYS_INFO,
     VM_OP_SYS_SET_WM,
+    VM_OP_SYS_APP_INSTALL,
     VM_OP_SYS_SNAP_SAVE,
     VM_OP_SYS_SPAWN,
     VM_OP_TEXT,
@@ -1059,6 +1060,11 @@ def build_vm_procs(
             b.broadcast_and_wait("os:export")
             b.replace_item(vm.vval, cur_var_base + 22, state.vfs_res_id)
             b.replace_item(vm.vval, cur_var_base + 23, state.vfs_res_err)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_APP_INSTALL)):
+            b.set_var(state.app_install_pending, 1)
+            b.replace_item(vm.vval, cur_var_base + 23, 0)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_SYS_SET_WM)):

@@ -53,6 +53,7 @@ from ..config import (
     VM_OP_SYS_EXPORT,
     VM_OP_SYS_INFO,
     VM_OP_SYS_SET_WM,
+    VM_OP_SYS_APP_INSTALL,
     VM_OP_SYS_SNAP_SAVE,
     VM_OP_SYS_SPAWN,
     VM_OP_TEXT,
@@ -714,6 +715,9 @@ def build_compiler_procs(
             b.stop_this_script()
         with b.if_(vc_kw.eq("sys_snap_save")):
             b.call(emit_proc, VM_OP_SYS_SNAP_SAVE)
+            b.stop_this_script()
+        with b.if_(vc_kw.eq("sys_app_install")):
+            b.call(emit_proc, VM_OP_SYS_APP_INSTALL)
             b.stop_this_script()
         with b.if_((vc_kw.eq("sys_set_wm")).and_(vc_ntok >= 2)):
             _compile_arg(2, oa_m, oa_v)

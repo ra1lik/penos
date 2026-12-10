@@ -21,7 +21,7 @@ def _clear_dl(vm: _MiniScratchVM) -> None:
 
 class V067CoreReleaseTests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.8")
+        self.assertEqual(OS_VERSION, "0.6.9")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -383,7 +383,7 @@ class V067CoreReleaseTests(unittest.TestCase):
                 'n3 = cfg.get_int("notes", "zoom", 75)\n'
                 'sys.print(f"CFG:{p}:{d1}:{n1}:{d2}:{n2}:{au}:{n3}")\n'
             )
-            ps_cfg, stats = compile_source(py_cfg)
+            ps_cfg, stats = compile_source(py_cfg, minify=False)
             self.assertEqual(stats.warnings, [])
             self.assertIn("sub __cfg_get", ps_cfg)
             self.assertIn("sub __cfg_set", ps_cfg)

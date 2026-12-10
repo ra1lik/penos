@@ -228,6 +228,7 @@ class OSState:
     os_clipboard: VarRef
     sys_clipboard: VarRef
     snap_pending: VarRef
+    app_install_pending: VarRef
     cfg_theme: VarRef
     cfg_accent: VarRef
     cfg_wallpaper: VarRef
@@ -429,6 +430,7 @@ class OSState:
             os_clipboard=stage.add_var("os_clipboard", ""),
             sys_clipboard=stage.add_var("SYS_CLIPBOARD", ""),
             snap_pending=stage.add_var("snap_pending", 0),
+            app_install_pending=stage.add_var("app_install_pending", 0),
             cfg_theme=stage.add_var("cfg_theme", "dark"),
             cfg_accent=stage.add_var("cfg_accent", ""),
             cfg_wallpaper=stage.add_var("cfg_wallpaper", "default"),

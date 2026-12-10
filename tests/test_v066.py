@@ -40,7 +40,7 @@ def _render_app_slot(vm: _MiniScratchVM, slot_idx: int) -> None:
 
 class V066UIKitTests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.8")
+        self.assertEqual(OS_VERSION, "0.6.9")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -119,7 +119,7 @@ class V066UIKitTests(unittest.TestCase):
                 'sys.print(f"OUT1:{c_bg}:{c_surf}:{c_card}:{c_text}:{c_muted}")\n'
                 'sys.print(f"OUT2:{c_acc}:{c_atxt}:{c_brd}:{c_unk}")\n'
             )
-            ps_src, stats = compile_source(py_src)
+            ps_src, stats = compile_source(py_src, minify=False)
             self.assertEqual(stats.warnings, [])
             vm.vfs_write("/home/user/coltest.ps", ps_src)
 
@@ -200,7 +200,7 @@ class V066UIKitTests(unittest.TestCase):
                 '    if ui.tab(84, 124, 60, 20, "T2", tab_id == 1):\n'
                 "        tab_id = 1\n"
             )
-            ps_src, stats = compile_source(py_src)
+            ps_src, stats = compile_source(py_src, minify=False)
             self.assertEqual(stats.warnings, [])
             vm.vfs_write("/home/user/uidemo.ps", ps_src)
 

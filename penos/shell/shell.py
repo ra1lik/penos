@@ -351,7 +351,7 @@ def build_shell_procs(
         with b.if_(cmd.eq("help")):
             cw.write("Builtins: help clear pwd ls cd mkdir touch rm cat echo", COL_TERM_CYAN)
             cw.write("          uname sysinfo pkg startx files edit import export run", COL_TERM_CYAN)
-            cw.write("          assoc open snap cfg clip", COL_TERM_CYAN)
+            cw.write("          assoc open snap cfg clip install", COL_TERM_CYAN)
             cw.write("Tips: Shift+Enter to paste, '>' or '>>' to redirect,", COL_TERM_MUTED)
             cw.write("      Up/Down history, Shift+Up/Down scroll, 'pkg list'.", COL_TERM_MUTED)
             b.stop_this_script()
@@ -568,6 +568,11 @@ def build_shell_procs(
                         "files: GUI app - start a session with 'startx tilewm' or 'startx desktop'",
                         COL_TERM_MUTED,
                     )
+            b.stop_this_script()
+
+        # install (opens PENOS_PKG1 installer dialog)
+        with b.if_(cmd.eq("install")):
+            b.set_var(state.app_install_pending, 1)
             b.stop_this_script()
 
         # import <path>

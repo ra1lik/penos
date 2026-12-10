@@ -23,6 +23,7 @@ from ..config import (
     TTY_PAD_Y,
     VFS_OK,
     VFS_OP_GET_PATH,
+    VFS_OP_MKDIR,
     VFS_OP_READ,
     VFS_OP_RESOLVE,
     VFS_OP_WRITE,
@@ -373,6 +374,33 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     exp_len = sp.add_var("exp_len", 0)
     exp_ch = sp.add_var("exp_ch", "")
     exp_line = sp.add_var("exp_line", "")
+    pk_len = sp.add_var("pk_len", 0)
+    pk_pos = sp.add_var("pk_pos", 0)
+    pk_ch = sp.add_var("pk_ch", "")
+    pk_hdr = sp.add_var("pk_hdr", "")
+    pk_pipes = sp.add_var("pk_pipes", 0)
+    pk_key = sp.add_var("pk_key", "")
+    pk_val = sp.add_var("pk_val", "")
+    pk_eq = sp.add_var("pk_eq", 0)
+    pk_name = sp.add_var("pk_name", "")
+    pk_icon = sp.add_var("pk_icon", "")
+    pk_bin = sp.add_var("pk_bin", "")
+    pk_data = sp.add_var("pk_data", "")
+    pk_assoc = sp.add_var("pk_assoc", "")
+    pk_pay = sp.add_var("pk_pay", "")
+    pk_slash = sp.add_var("pk_slash", 0)
+    pk_dir = sp.add_var("pk_dir", "")
+    pk_k = sp.add_var("pk_k", 0)
+    pk_raw = sp.add_var("pk_raw", "")
+    pk_out = sp.add_var("pk_out", "")
+    pk_line = sp.add_var("pk_line", "")
+    pk_lhs = sp.add_var("pk_lhs", "")
+    pk_found = sp.add_var("pk_found", 0)
+    pk_bar = sp.add_var("pk_bar", 0)
+    pk_i = sp.add_var("pk_i", 0)
+    pk_llen = sp.add_var("pk_llen", 0)
+    pk_ext = sp.add_var("pk_ext", "")
+    pk_epos = sp.add_var("pk_epos", 0)
 
     with b.def_proc("sh_decode_import", ["raw"], warp=True) as (dec_imp_proc, args):
         (raw_arg,) = args
@@ -384,6 +412,17 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                 (imp_inq, 0),
             ]
         )
+        with b.if_(imp_len >= 11):
+            b.set_vars([(pk_hdr, ""), (pk_k, 1)])
+            with b.repeat(11):
+                b.set_var(pk_hdr, join(pk_hdr, letter_of(pk_k, raw_arg)))
+                b.change_var(pk_k, 1)
+            with b.if_(join("a", pk_hdr).eq("aPENOS_PKG1|")):
+                b.set_var(pk_pipes, 0)
+                with b.repeat_until((imp_i > imp_len).or_(pk_pipes >= 6)):
+                    with b.if_(join("a", letter_of(imp_i, raw_arg)).eq("a|")):
+                        b.change_var(pk_pipes, 1)
+                    b.change_var(imp_i, 1)
         with b.repeat_until(imp_i > imp_len):
             b.set_var(imp_ch, letter_of(imp_i, raw_arg))
             with b.if_else(imp_inq.eq(1)) as (in_q, out_q):
@@ -491,6 +530,242 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
             b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
             b.stop_this_script()
         b.call(sh_procs.apply_snap, imp_raw)
+
+    with b.def_proc("sh_install_pkg", ["raw_pkg"], warp=True) as (install_pkg_proc, args):
+        (raw_pkg,) = args
+        b.set_var(pk_len, str_length(raw_pkg))
+        with b.if_(pk_len < 12):
+            cw.write("[install] invalid PENOS_PKG1 package", COL_TERM_RED)
+            b.stop_this_script()
+        b.set_vars([(pk_hdr, ""), (pk_pos, 1)])
+        with b.repeat(11):
+            b.set_var(pk_hdr, join(pk_hdr, letter_of(pk_pos, raw_pkg)))
+            b.change_var(pk_pos, 1)
+        with b.if_(join("a", pk_hdr).ne("aPENOS_PKG1|")):
+            cw.write("[install] invalid PENOS_PKG1 package", COL_TERM_RED)
+            b.stop_this_script()
+
+        b.set_vars(
+            [
+                (pk_name, "App"),
+                (pk_icon, "code"),
+                (pk_bin, ""),
+                (pk_data, ""),
+                (pk_assoc, ""),
+                (pk_pipes, 1),
+                (pk_key, ""),
+                (pk_val, ""),
+                (pk_eq, 0),
+            ]
+        )
+        with b.repeat_until((pk_pos > pk_len).or_(pk_pipes >= 6)):
+            b.set_var(pk_ch, letter_of(pk_pos, raw_pkg))
+            with b.if_else(join("a", pk_ch).eq("a|")) as (is_bar, not_bar):
+                with is_bar:
+                    with b.if_(pk_eq.eq(1)):
+                        with b.if_(join("a", pk_key).eq("aname")):
+                            b.set_var(pk_name, pk_val)
+                        with b.if_(join("a", pk_key).eq("aicon")):
+                            b.set_var(pk_icon, pk_val)
+                        with b.if_(join("a", pk_key).eq("abin")):
+                            b.set_var(pk_bin, pk_val)
+                        with b.if_(join("a", pk_key).eq("adata")):
+                            b.set_var(pk_data, pk_val)
+                        with b.if_(join("a", pk_key).eq("aassoc")):
+                            b.set_var(pk_assoc, pk_val)
+                    b.set_vars([(pk_key, ""), (pk_val, ""), (pk_eq, 0)])
+                    b.change_var(pk_pipes, 1)
+                with not_bar:
+                    with b.if_(join("a", pk_ch).ne("a\r")):
+                        with b.if_else((pk_eq.eq(0)).and_(join("a", pk_ch).eq("a="))) as (hit_eq, body_ch):
+                            with hit_eq:
+                                b.set_var(pk_eq, 1)
+                            with body_ch:
+                                with b.if_else(pk_eq.eq(0)) as (in_k, in_v):
+                                    with in_k:
+                                        b.set_var(pk_key, join(pk_key, pk_ch))
+                                    with in_v:
+                                        b.set_var(pk_val, join(pk_val, pk_ch))
+            b.change_var(pk_pos, 1)
+
+        with b.if_(pk_pipes < 6):
+            cw.write("[install] invalid PENOS_PKG1 package", COL_TERM_RED)
+            b.stop_this_script()
+        with b.if_(join("a", pk_bin).eq("a")):
+            cw.write("[install] missing bin= path", COL_TERM_RED)
+            b.stop_this_script()
+        with b.if_(join("a", letter_of(1, pk_bin)).ne("a/")):
+            b.set_var(pk_bin, join("/bin/", pk_bin))
+        with b.if_(join("a", pk_name).eq("a")):
+            b.set_var(pk_name, "App")
+        with b.if_(join("a", pk_icon).eq("a")):
+            b.set_var(pk_icon, "code")
+
+        # Extract and decode payload
+        b.set_var(pk_pay, "")
+        with b.repeat_until(pk_pos > pk_len):
+            b.set_var(pk_pay, join(pk_pay, letter_of(pk_pos, raw_pkg)))
+            b.change_var(pk_pos, 1)
+        b.call(dec_imp_proc, pk_pay)
+
+        # Ensure parent directory of bin exists
+        b.set_vars([(pk_slash, 0), (pk_k, 1), (pk_llen, str_length(pk_bin))])
+        with b.repeat_until(pk_k > pk_llen):
+            with b.if_(join("a", letter_of(pk_k, pk_bin)).eq("a/")):
+                b.set_var(pk_slash, pk_k)
+            b.change_var(pk_k, 1)
+        with b.if_(pk_slash > 1):
+            b.set_vars([(pk_dir, ""), (pk_k, 1)])
+            with b.repeat(pk_slash - 1):
+                b.set_var(pk_dir, join(pk_dir, letter_of(pk_k, pk_bin)))
+                b.change_var(pk_k, 1)
+            _emit_vfs_call(b, state, VFS_OP_MKDIR, 1, pk_dir)
+
+        _emit_vfs_call(b, state, VFS_OP_WRITE, 1, pk_bin, imp_dec, 0, "user")
+        with b.if_(state.vfs_res_err.ne(VFS_OK)):
+            cw.write(join("[install] failed: ", pk_bin), COL_TERM_RED)
+            b.stop_this_script()
+
+        with b.if_(join("a", pk_data).ne("a")):
+            _emit_vfs_call(b, state, VFS_OP_MKDIR, 1, pk_data)
+
+        # Upsert bin|name|icon in /etc/apps.conf
+        _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/apps.conf")
+        b.set_var(pk_raw, "")
+        with b.if_(state.vfs_res_err.eq(VFS_OK)):
+            b.set_var(pk_raw, state.vfs_res_data)
+        b.set_vars(
+            [
+                (pk_llen, str_length(pk_raw)),
+                (pk_i, 1),
+                (pk_line, ""),
+                (pk_lhs, ""),
+                (pk_bar, 0),
+                (pk_out, ""),
+                (pk_found, 0),
+            ]
+        )
+        with b.repeat_until(pk_i > pk_llen + 1):
+            with b.if_else(pk_i <= pk_llen) as (has_ac, at_aeof):
+                with has_ac:
+                    b.set_var(pk_ch, letter_of(pk_i, pk_raw))
+                with at_aeof:
+                    b.set_var(pk_ch, "\n")
+            with b.if_else(join("a", pk_ch).eq("a\n")) as (aeol_y, aeol_n):
+                with aeol_y:
+                    with b.if_(join("a", pk_line).ne("a")):
+                        with b.if_((pk_bar.eq(1)).and_(join("a", pk_lhs).eq(join("a", pk_bin)))):
+                            b.set_var(pk_line, join(pk_bin, join("|", join(pk_name, join("|", pk_icon)))))
+                            b.set_var(pk_found, 1)
+                        with b.if_else(join("a", pk_out).eq("a")) as (ao_f, ao_n):
+                            with ao_f:
+                                b.set_var(pk_out, pk_line)
+                            with ao_n:
+                                b.set_var(pk_out, join(pk_out, join("\n", pk_line)))
+                    b.set_vars([(pk_line, ""), (pk_lhs, ""), (pk_bar, 0)])
+                with aeol_n:
+                    with b.if_(join("a", pk_ch).ne("a\r")):
+                        b.set_var(pk_line, join(pk_line, pk_ch))
+                        with b.if_else((pk_bar.eq(0)).and_(join("a", pk_ch).eq("a|"))) as (hit_b, body_b):
+                            with hit_b:
+                                b.set_var(pk_bar, 1)
+                            with body_b:
+                                with b.if_(pk_bar.eq(0)):
+                                    b.set_var(pk_lhs, join(pk_lhs, pk_ch))
+            b.change_var(pk_i, 1)
+        with b.if_(pk_found.eq(0)):
+            b.set_var(pk_line, join(pk_bin, join("|", join(pk_name, join("|", pk_icon)))))
+            with b.if_else(join("a", pk_out).eq("a")) as (ao_f2, ao_n2):
+                with ao_f2:
+                    b.set_var(pk_out, pk_line)
+                with ao_n2:
+                    b.set_var(pk_out, join(pk_out, join("\n", pk_line)))
+        _emit_vfs_call(b, state, VFS_OP_WRITE, 1, "/etc/apps.conf", pk_out, 0, "user")
+
+        # Upsert comma-separated extensions in /etc/assoc.conf
+        with b.if_(join("a", pk_assoc).ne("a")):
+            b.set_vars([(pk_epos, 1), (pk_ext, "")])
+            with b.repeat_until(pk_epos > str_length(pk_assoc) + 1):
+                with b.if_else(pk_epos <= str_length(pk_assoc)) as (has_ec, at_eeof):
+                    with has_ec:
+                        b.set_var(pk_ch, letter_of(pk_epos, pk_assoc))
+                    with at_eeof:
+                        b.set_var(pk_ch, ",")
+                with b.if_else(join("a", pk_ch).eq("a,")) as (ec_y, ec_n):
+                    with ec_y:
+                        with b.if_(join("a", pk_ext).ne("a")):
+                            with b.if_(join("a", letter_of(1, pk_ext)).ne("a.")):
+                                b.set_var(pk_ext, join(".", pk_ext))
+                            _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/assoc.conf")
+                            b.set_var(pk_raw, "")
+                            with b.if_(state.vfs_res_err.eq(VFS_OK)):
+                                b.set_var(pk_raw, state.vfs_res_data)
+                            b.set_vars(
+                                [
+                                    (pk_llen, str_length(pk_raw)),
+                                    (pk_i, 1),
+                                    (pk_line, ""),
+                                    (pk_lhs, ""),
+                                    (pk_eq, 0),
+                                    (pk_out, ""),
+                                    (pk_found, 0),
+                                ]
+                            )
+                            with b.repeat_until(pk_i > pk_llen + 1):
+                                with b.if_else(pk_i <= pk_llen) as (has_sc, at_seof):
+                                    with has_sc:
+                                        b.set_var(pk_ch, letter_of(pk_i, pk_raw))
+                                    with at_seof:
+                                        b.set_var(pk_ch, "\n")
+                                with b.if_else(join("a", pk_ch).eq("a\n")) as (seol_y, seol_n):
+                                    with seol_y:
+                                        with b.if_(join("a", pk_line).ne("a")):
+                                            with b.if_((pk_eq.eq(1)).and_(join("a", pk_lhs).eq(join("a", pk_ext)))):
+                                                b.set_var(pk_line, join(pk_ext, join("=", pk_bin)))
+                                                b.set_var(pk_found, 1)
+                                            with b.if_else(join("a", pk_out).eq("a")) as (so_f, so_n):
+                                                with so_f:
+                                                    b.set_var(pk_out, pk_line)
+                                                with so_n:
+                                                    b.set_var(pk_out, join(pk_out, join("\n", pk_line)))
+                                        b.set_vars([(pk_line, ""), (pk_lhs, ""), (pk_eq, 0)])
+                                    with seol_n:
+                                        with b.if_(join("a", pk_ch).ne("a\r")):
+                                            b.set_var(pk_line, join(pk_line, pk_ch))
+                                            with b.if_else((pk_eq.eq(0)).and_(join("a", pk_ch).eq("a="))) as (hit_seq, body_s):
+                                                with hit_seq:
+                                                    b.set_var(pk_eq, 1)
+                                                with body_s:
+                                                    with b.if_(pk_eq.eq(0)):
+                                                        b.set_var(pk_lhs, join(pk_lhs, pk_ch))
+                                b.change_var(pk_i, 1)
+                            with b.if_(pk_found.eq(0)):
+                                b.set_var(pk_line, join(pk_ext, join("=", pk_bin)))
+                                with b.if_else(join("a", pk_out).eq("a")) as (so_f2, so_n2):
+                                    with so_f2:
+                                        b.set_var(pk_out, pk_line)
+                                    with so_n2:
+                                        b.set_var(pk_out, join(pk_out, join("\n", pk_line)))
+                            _emit_vfs_call(b, state, VFS_OP_WRITE, 1, "/etc/assoc.conf", pk_out, 0, "user")
+                        b.set_var(pk_ext, "")
+                    with ec_n:
+                        with b.if_(join("a", pk_ch).ne("a ")):
+                            b.set_var(pk_ext, join(pk_ext, pk_ch))
+                b.change_var(pk_epos, 1)
+
+        cw.write(join("[install] ", join(pk_name, join(" -> ", pk_bin))), COL_TERM_GREEN)
+        b.broadcast_and_wait("fm:refresh")
+        b.set_vars([(state.wm_req_op, "refresh_launcher"), (state.wm_req_arg, "")])
+        b.broadcast_and_wait("wm:cmd")
+        b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+
+    with b.when_broadcast_received("os:app_install"):
+        b.set_var(state.app_install_pending, 0)
+        b.ask_and_wait("Paste PENOS_PKG1 package:")
+        b.set_var(imp_raw, answer())
+        with b.if_(join("a", imp_raw).eq("a")):
+            b.stop_this_script()
+        b.call(install_pkg_proc, imp_raw)
 
     with b.when_broadcast_received("sh:exec_ext"):
         b.call(sh_procs.execute, state.sh_ext_cmd)

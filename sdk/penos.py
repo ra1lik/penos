@@ -159,6 +159,9 @@ class _SysAPI:
     def snap_save(self) -> None:
         """Run vfs_snap_save into EXPORT_BUF and show the export banner."""
 
+    def app_install(self) -> None:
+        """Open the PenOS PENOS_PKG1 package installer dialog (os:app_install)."""
+
     def set_wm(self, env: str) -> int:
         """Switch active window environment between 'desktop' and 'tilewm'; returns 1 on success, 0 otherwise."""
         return 0

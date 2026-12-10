@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import math
 import os
+import shlex
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -45,6 +48,131 @@ SYS_VAR_NAMES = frozenset(
         "vfs_bytes",
         "arg",
         "mwheel",
+    }
+)
+SYS_VAR_NAMES_LOWER = frozenset(n.lower() for n in SYS_VAR_NAMES)
+SYS_SUB_NAMES = frozenset({"init", "tick", "draw"})
+SYS_SUB_NAMES_LOWER = frozenset(n.lower() for n in SYS_SUB_NAMES)
+
+# Keywords, opcodes, and operators from penos/runtime/compiler.py & vm.py
+PENSCRIPT_RESERVED_LOWER = frozenset(
+    {
+        "app",
+        "sub",
+        "if",
+        "else",
+        "while",
+        "end",
+        "set",
+        "call",
+        "ret",
+        "halt",
+        "clear",
+        "rect",
+        "box",
+        "line",
+        "circle",
+        "ring",
+        "text",
+        "tri",
+        "kdown",
+        "vfs_read",
+        "vfs_write",
+        "vfs_append",
+        "vfs_list",
+        "vfs_ls",
+        "vfs_mv",
+        "vfs_cp",
+        "vfs_mkdir",
+        "vfs_rm",
+        "vfs_stat",
+        "str_len",
+        "str_sub",
+        "str_find",
+        "rgb",
+        "clip_set",
+        "clip_get",
+        "sys_export",
+        "sys_spawn",
+        "cfg_get",
+        "cfg_set",
+        "cfg_reload",
+        "sys_info",
+        "sys_snap_save",
+        "sys_set_wm",
+        "sys_app_install",
+        "ui_color",
+        "ui_hit",
+        "ui_panel",
+        "ui_button",
+        "ui_toggle",
+        "ui_slider",
+        "ui_tab",
+        "print",
+        "win_title",
+        "win_close",
+        "exec",
+        "redraw",
+        "arr_clear",
+        "arr_push",
+        "arr_pop",
+        "arr_get",
+        "arr_set",
+        "arr_len",
+        "arr_resize",
+        "arr_del",
+        # unary & binary operators
+        "neg",
+        "abs",
+        "sin",
+        "cos",
+        "tan",
+        "asin",
+        "acos",
+        "atan",
+        "sqrt",
+        "floor",
+        "ceil",
+        "round",
+        "int",
+        "str",
+        "len",
+        "not",
+        "rand",
+        "randf",
+        "atan2",
+        "char",
+        "in",
+        # JS/Scratch special float literals
+        "inf",
+        "nan",
+        "infinity",
+    }
+)
+
+_SAFE_COPY_FOLD_OPS = frozenset(
+    {
+        "set",
+        "kdown",
+        "vfs_ls",
+        "vfs_stat",
+        "str_len",
+        "str_sub",
+        "str_find",
+        "rgb",
+        "clip_get",
+        "cfg_get",
+        "sys_info",
+        "sys_set_wm",
+        "ui_color",
+        "ui_hit",
+        "ui_button",
+        "ui_toggle",
+        "ui_slider",
+        "ui_tab",
+        "arr_pop",
+        "arr_get",
+        "arr_len",
     }
 )
 
@@ -127,9 +255,10 @@ def _extract_attr_chain(node: ast.AST) -> list[str] | None:
 
 
 class PenPyCompiler:
-    def __init__(self, source: str, filename: str = "<input>") -> None:
+    def __init__(self, source: str, filename: str = "<input>", minify: bool = True) -> None:
         self.source = source
         self.filename = filename
+        self.minify = minify
         self.lines: list[str] = []
         self.app_header: str | None = None
 
@@ -141,6 +270,10 @@ class PenPyCompiler:
         self.list_elem_types: dict[str, str] = {} # list_var_name -> <ClassName>|"scalar"
         self.func_ret_types: dict[str, str] = {}  # mangled_name -> "int"|"float"|"str"|"list"|<ClassName>
         self.used_vars: set[str] = set()
+        self.temp_vars: set[str] = set()
+        self.pure_temp_vars: set[str] = set()     # expression temporaries (_t*, _ft_*)
+        self.local_vars_by_sub: dict[str, set[str]] = {}
+        self.param_vars_by_sub: dict[str, list[str]] = {}
 
         self.uses_lists = False
         self.uses_vfs_list = False
@@ -172,6 +305,14 @@ class PenPyCompiler:
         if self.tmp_depth > self.max_tmp_depth:
             self.max_tmp_depth = self.tmp_depth
         self.used_vars.add(name)
+        self.temp_vars.add(name)
+        self.pure_temp_vars.add(name)
+        return name
+
+    def alloc_loop_var(self, prefix: str) -> str:
+        name = f"{prefix}{self.next_id()}"
+        self.used_vars.add(name)
+        self.temp_vars.add(name)
         return name
 
     def free_tmp_to(self, saved_depth: int) -> None:
@@ -192,6 +333,7 @@ class PenPyCompiler:
         if name in fn.params or name in fn.locals_set:
             m = f"_f_{fn.mangled_name}_{name}"
             self.used_vars.add(m)
+            self.local_vars_by_sub.setdefault(fn.mangled_name, set()).add(m)
             return m
         self.used_vars.add(name)
         return name
@@ -284,11 +426,14 @@ class PenPyCompiler:
             self._emit_app_cfg_helpers()
 
         header = [self.app_header] if self.app_header else []
+        optimized_lines, final_used_vars = self._optimize_and_minify(self.lines)
+        self.lines = optimized_lines
+        self.used_vars = final_used_vars
         full_lines = header + self.lines
         ps_text = "\n".join(full_lines) + "\n"
 
         instr_count = self._count_instructions(full_lines)
-        var_count = len(SYS_VAR_NAMES) + len(self.used_vars)
+        var_count = len(SYS_VAR_NAMES) + len(final_used_vars)
         warnings: list[str] = []
         if instr_count > CODE_STRIDE_LIMIT:
             warnings.append(f"ERROR: instructions ({instr_count}) exceed VM_CODE_STRIDE ({CODE_STRIDE_LIMIT})")
@@ -309,6 +454,580 @@ class PenPyCompiler:
             warnings=warnings,
         )
         return ps_text, stats
+
+    # ------------------------------------------------------------------
+    # Optimizer, Register Pooling & Minifier
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _tok_ps_line(sline: str) -> list[tuple[str, bool]]:
+        toks: list[tuple[str, bool]] = []
+        tok = ""
+        has = False
+        inq = False
+        j = 0
+        n = len(sline)
+        while j < n:
+            ch = sline[j]
+            if inq:
+                if ch == '"':
+                    toks.append((tok, True))
+                    tok = ""
+                    has = False
+                    inq = False
+                elif ch == "\\" and j + 1 < n:
+                    nch = sline[j + 1]
+                    if nch == "n":
+                        tok += "\n"
+                        j += 1
+                    elif nch == '"':
+                        tok += '"'
+                        j += 1
+                    elif nch == "\\":
+                        tok += "\\"
+                        j += 1
+                    else:
+                        tok += ch
+                else:
+                    tok += ch
+            else:
+                if ch in (" ", "\t"):
+                    if has:
+                        toks.append((tok, False))
+                        tok = ""
+                        has = False
+                elif ch == '"':
+                    if has:
+                        toks.append((tok, False))
+                    tok = ""
+                    has = False
+                    inq = True
+                elif ch == "#" and not has and (j + 6 >= n or sline[j + 1] == " "):
+                    break
+                else:
+                    tok += ch
+                    has = True
+            j += 1
+        if has or inq:
+            toks.append((tok, inq))
+        return toks
+
+    @staticmethod
+    def _is_var_token(tok: str, is_q: bool) -> bool:
+        if is_q or tok == "":
+            return False
+        if len(tok) >= 3 and tok[:2].lower() == "0x":
+            return False
+        if len(tok) == 7 and tok[0] == "#":
+            return False
+        if tok.lower() in ("infinity", "+infinity", "-infinity"):
+            return False
+        try:
+            v = float(tok)
+            return math.isnan(v)
+        except ValueError:
+            return True
+
+    @staticmethod
+    def _instr_rw_indices(toks: list[tuple[str, bool]]) -> tuple[list[int], list[int], str | None]:
+        if not toks:
+            return [], [], None
+        kw = toks[0][0]
+        n = len(toks)
+        if kw in ("sub", "else", "end", "ret", "halt", "cfg_reload", "sys_snap_save", "sys_app_install", "win_close", "redraw", "arr_clear", "app"):
+            return [], [], None
+        if kw == "call":
+            return [], [], (toks[1][0] if n >= 2 else None)
+        if kw in ("if", "while"):
+            return ([1, 3] if n >= 4 else []), [], None
+        if kw == "set":
+            if n == 3:
+                return [2], [1], None
+            if n == 4:
+                return [3], [1], None
+            if n >= 5:
+                return [2, 4], [1], None
+            return [], [], None
+        if kw in ("kdown", "vfs_read", "vfs_ls", "str_len", "cfg_get", "sys_info", "ui_color", "arr_get"):
+            return ([1], [2], None) if n >= 3 else ([], [], None)
+        if kw in ("vfs_stat", "sys_set_wm"):
+            if n >= 3:
+                return [1], [2], None
+            if n == 2:
+                return [1], [], None
+            return [], [], None
+        if kw in ("str_sub", "str_find", "rgb"):
+            return ([1, 2, 3], [4], None) if n >= 5 else ([], [], None)
+        if kw in ("clip_get", "arr_pop", "arr_len"):
+            return ([], [1], None) if n >= 2 else ([], [], None)
+        if kw == "ui_hit":
+            return ([1, 2, 3, 4], [5], None) if n >= 6 else ([], [], None)
+        if kw in ("ui_button", "ui_toggle"):
+            return (list(range(1, n - 1)), [n - 1], None) if n >= 3 else ([], [], None)
+        if kw in ("ui_slider", "ui_tab"):
+            return ([1, 2, 3, 4, 5, 6], [7], None) if n >= 8 else ([], [], None)
+        # All remaining instructions only read their arguments
+        return list(range(1, n)), [], None
+
+    def _instr_var_rw(
+        self, toks: list[tuple[str, bool]]
+    ) -> tuple[set[str], set[str], list[int], list[int], str | None]:
+        r_idx, w_idx, callee = self._instr_rw_indices(toks)
+        r_var_idx = [i for i in r_idx if i < len(toks) and self._is_var_token(toks[i][0], toks[i][1])]
+        w_var_idx = [i for i in w_idx if i < len(toks) and self._is_var_token(toks[i][0], toks[i][1])]
+        reads = {toks[i][0] for i in r_var_idx}
+        writes = {toks[i][0] for i in w_var_idx}
+        if callee and callee in self.param_vars_by_sub:
+            reads.update(self.param_vars_by_sub[callee])
+        return reads, writes, r_var_idx, w_var_idx, callee
+
+    def _compute_liveness(
+        self, instrs: list[list[tuple[str, bool]]]
+    ) -> tuple[list[set[str]], list[set[str]], list[set[str]], list[set[str]]]:
+        n = len(instrs)
+        if n == 0:
+            return [], [], [], []
+        reads_l: list[set[str]] = []
+        writes_l: list[set[str]] = []
+        succ: list[list[int]] = [[] for _ in range(n)]
+        bstk: list[tuple[str, int, int]] = []  # (kind, header_idx, else_idx)
+
+        for i, toks in enumerate(instrs):
+            r, w, _, _, _ = self._instr_var_rw(toks)
+            reads_l.append(r)
+            writes_l.append(w)
+            kw = toks[0][0]
+            if kw in ("ret", "halt", "win_close"):
+                succ[i] = []
+            elif kw == "if":
+                bstk.append(("if", i, -1))
+            elif kw == "else":
+                if bstk and bstk[-1][0] == "if":
+                    _, h_idx, _ = bstk.pop()
+                    bstk.append(("else", h_idx, i))
+                    if i - 1 >= 0 and instrs[i - 1][0][0] not in ("ret", "halt", "win_close"):
+                        succ[i - 1] = [i]
+                    succ[h_idx].append(i + 1 if i + 1 < n else n)
+                    if h_idx + 1 < i:
+                        succ[h_idx].append(h_idx + 1)
+                    else:
+                        succ[h_idx].append(i)
+            elif kw == "while":
+                bstk.append(("while", i, -1))
+            elif kw == "end":
+                if bstk:
+                    kind, h_idx, e_idx = bstk.pop()
+                    after = i + 1
+                    if kind == "if":
+                        succ[h_idx] = [h_idx + 1, after]
+                        succ[i] = [after]
+                    elif kind == "else":
+                        succ[e_idx] = [after]
+                        succ[i] = [after]
+                    elif kind == "while":
+                        succ[h_idx] = [h_idx + 1, after]
+                        succ[i] = [h_idx]
+                else:
+                    succ[i] = [i + 1]
+            else:
+                succ[i] = [i + 1]
+
+        # Ensure normal fallthrough edges (excluding 'else', 'if', 'while', 'end', 'ret', 'halt', 'win_close')
+        for i, toks in enumerate(instrs):
+            kw = toks[0][0]
+            if kw == "else":
+                # Previous instruction at end of then-branch jumps over else-branch
+                if i > 0 and instrs[i - 1][0][0] not in ("ret", "halt", "win_close"):
+                    succ[i - 1] = [i]
+            elif kw not in ("if", "while", "end", "ret", "halt", "win_close"):
+                if succ[i] == [i + 1] and i + 1 < n and instrs[i + 1][0][0] == "else":
+                    succ[i] = [i + 1]
+
+        live_in: list[set[str]] = [set() for _ in range(n)]
+        live_out: list[set[str]] = [set() for _ in range(n)]
+        changed = True
+        while changed:
+            changed = False
+            for i in range(n - 1, -1, -1):
+                out_s: set[str] = set()
+                for s in succ[i]:
+                    if 0 <= s < n:
+                        out_s |= live_in[s]
+                in_s = reads_l[i] | (out_s - writes_l[i])
+                if out_s != live_out[i] or in_s != live_in[i]:
+                    live_out[i] = out_s
+                    live_in[i] = in_s
+                    changed = True
+        return live_in, live_out, reads_l, writes_l
+
+    def _peephole_proc(self, instrs: list[list[tuple[str, bool]]]) -> list[list[tuple[str, bool]]]:
+        changed = True
+        while changed:
+            changed = False
+            _, live_out, _, _ = self._compute_liveness(instrs)
+            out: list[list[tuple[str, bool]]] = []
+            i = 0
+            n = len(instrs)
+            while i < n:
+                toks = instrs[i]
+                kw = toks[0][0]
+
+                # 1. Remove self-copy: set x x
+                if kw == "set" and len(toks) == 3 and not toks[1][1] and not toks[2][1] and toks[1][0] == toks[2][0]:
+                    changed = True
+                    i += 1
+                    continue
+
+                # 2. Dead pure temp write: set t ... where t is pure temp and not live after
+                if kw == "set" and len(toks) >= 3 and not toks[1][1]:
+                    dst = toks[1][0]
+                    if dst in self.pure_temp_vars and dst not in live_out[i]:
+                        changed = True
+                        i += 1
+                        continue
+
+                if i + 1 < n:
+                    nxt = instrs[i + 1]
+                    nkw = nxt[0][0]
+
+                    # 3. Fold comparison/not into following if
+                    if kw == "set" and nkw == "if" and len(nxt) == 4 and not nxt[1][1] and not nxt[2][1] and not nxt[3][1]:
+                        t = toks[1][0] if len(toks) >= 2 and not toks[1][1] else ""
+                        if (
+                            t
+                            and t in self.pure_temp_vars
+                            and nxt[1][0] == t
+                            and nxt[3][0] == "0"
+                            and nxt[2][0] in ("!=", "==")
+                            and t not in live_out[i + 1]
+                        ):
+                            if len(toks) == 5 and not toks[3][1] and toks[3][0] in ("==", "!=", "<", ">", "<=", ">="):
+                                cmp_op = toks[3][0]
+                                if nxt[2][0] == "!=":
+                                    out.append([("if", False), toks[2], (cmp_op, False), toks[4]])
+                                    changed = True
+                                    i += 2
+                                    continue
+                                if nxt[2][0] == "==" and cmp_op in ("==", "!="):
+                                    inv = "!=" if cmp_op == "==" else "=="
+                                    out.append([("if", False), toks[2], (inv, False), toks[4]])
+                                    changed = True
+                                    i += 2
+                                    continue
+                            if len(toks) == 4 and not toks[2][1] and toks[2][0] == "not":
+                                new_cmp = "==" if nxt[2][0] == "!=" else "!="
+                                out.append([("if", False), toks[3], (new_cmp, False), ("0", False)])
+                                changed = True
+                                i += 2
+                                continue
+
+                    # 4. Copy-forwarding: OP ... t ; set x t  ->  OP ... x
+                    if nkw == "set" and len(nxt) == 3 and not nxt[1][1] and not nxt[2][1]:
+                        x = nxt[1][0]
+                        t = nxt[2][0]
+                        if t != x and t in self.pure_temp_vars and t not in live_out[i + 1]:
+                            _, _, _, w_idx, _ = self._instr_var_rw(toks)
+                            if len(w_idx) == 1 and toks[w_idx[0]][0] == t:
+                                if kw in _SAFE_COPY_FOLD_OPS:
+                                    new_toks = list(toks)
+                                    new_toks[w_idx[0]] = (x, False)
+                                    out.append(new_toks)
+                                    changed = True
+                                    i += 2
+                                    continue
+                                if (
+                                    kw == "vfs_read"
+                                    and len(out) >= 1
+                                    and out[-1] == [("set", False), (t, False), ("", True)]
+                                    and (toks[1][1] or toks[1][0] != x)
+                                ):
+                                    out[-1] = [("set", False), (x, False), ("", True)]
+                                    new_toks = list(toks)
+                                    new_toks[w_idx[0]] = (x, False)
+                                    out.append(new_toks)
+                                    changed = True
+                                    i += 2
+                                    continue
+
+                out.append(toks)
+                i += 1
+            instrs = out
+        return instrs
+
+    @staticmethod
+    def _gen_short_names(forbidden_lower: set[str]) -> Any:
+        first_chars = "abcdefghijklmnopqrstuvwxyz_"
+        rest_chars = "abcdefghijklmnopqrstuvwxyz0123456789_"
+        for c in first_chars:
+            if c.lower() not in forbidden_lower:
+                yield c
+        length = 2
+        while True:
+            # Generate iteratively by length
+            from itertools import product
+
+            for c0 in first_chars:
+                for rest in product(rest_chars, repeat=length - 1):
+                    cand = c0 + "".join(rest)
+                    if cand.lower() not in forbidden_lower:
+                        yield cand
+            length += 1
+
+    def _optimize_and_minify(self, raw_lines: list[str]) -> tuple[list[str], set[str]]:
+        # Parse raw_lines into top-level placeholders and procedure instruction lists
+        top_items: list[tuple[str, Any]] = []
+        procs: dict[str, list[list[tuple[str, bool]]]] = {}
+        main_instrs: list[list[tuple[str, bool]]] = []
+        has_main = False
+
+        cur_sub: str | None = None
+        sub_depth = 0
+        for raw in raw_lines:
+            toks = self._tok_ps_line(raw)
+            if not toks:
+                continue
+            kw = toks[0][0]
+            if cur_sub is None:
+                if kw == "sub" and len(toks) >= 2:
+                    cur_sub = toks[1][0]
+                    sub_depth = 1
+                    procs[cur_sub] = []
+                    top_items.append(("sub", cur_sub))
+                else:
+                    if not has_main:
+                        top_items.append(("main", None))
+                        has_main = True
+                    main_instrs.append(toks)
+            else:
+                if kw in ("if", "while", "sub"):
+                    sub_depth += 1
+                elif kw == "end":
+                    sub_depth -= 1
+                    if sub_depth == 0:
+                        cur_sub = None
+                        continue
+                procs[cur_sub].append(toks)
+
+        if has_main:
+            procs["__main__"] = main_instrs
+
+        # 1. Peephole optimizations per procedure
+        for pname in list(procs.keys()):
+            procs[pname] = self._peephole_proc(procs[pname])
+
+        # 2. Call graph reachability for interprocedural register allocation
+        call_edges: dict[str, set[str]] = {p: set() for p in procs}
+        for pname, instrs in procs.items():
+            for toks in instrs:
+                if toks[0][0] == "call" and len(toks) >= 2 and toks[1][0] in procs:
+                    call_edges[pname].add(toks[1][0])
+
+        reach: dict[str, set[str]] = {}
+        for pname in procs:
+            seen: set[str] = set()
+            stack = list(call_edges[pname])
+            while stack:
+                q = stack.pop()
+                if q not in seen:
+                    seen.add(q)
+                    stack.extend(call_edges.get(q, ()))
+            reach[pname] = seen
+
+        # 3. Determine poolable variables
+        #    - Always pool compiler temporaries + loop helpers
+        #    - When minify=True, also pool function locals/params that never read uninitialized
+        liveness_by_proc: dict[str, tuple[list[set[str]], list[set[str]], list[set[str]], list[set[str]]]] = {}
+        pool_vars: set[str] = set()
+        all_tokens_vars: set[str] = set()
+        vars_in_sub: dict[str, set[str]] = {p: set() for p in procs}
+
+        for pname, instrs in procs.items():
+            lv = self._compute_liveness(instrs)
+            liveness_by_proc[pname] = lv
+            for toks in instrs:
+                r, w, _, _, _ = self._instr_var_rw(toks)
+                used_here = r | w
+                all_tokens_vars |= used_here
+                vars_in_sub[pname] |= used_here
+
+        # Compiler temps & loop vars actually present in code
+        pool_vars |= (self.temp_vars & all_tokens_vars)
+
+        if self.minify:
+            for pname, local_set in self.local_vars_by_sub.items():
+                if pname not in procs:
+                    continue
+                live_in, _, _, _ = liveness_by_proc[pname]
+                entry_live = live_in[0] if live_in else set()
+                params_set = set(self.param_vars_by_sub.get(pname, ()))
+                for lv_name in local_set:
+                    if lv_name not in all_tokens_vars:
+                        continue
+                    # Only pool non-param locals that cannot be read uninitialized at entry
+                    if lv_name not in params_set and lv_name in entry_live:
+                        continue
+                    pool_vars.add(lv_name)
+
+        # Build interference graph over pool_vars
+        adj: dict[str, set[str]] = {v: set() for v in pool_vars}
+        vars_in_subtree: dict[str, set[str]] = {}
+        for pname in procs:
+            sub_tree = set(vars_in_sub[pname])
+            for q in reach[pname]:
+                sub_tree |= vars_in_sub[q]
+            vars_in_subtree[pname] = sub_tree & pool_vars
+
+        def add_clique(vs: set[str]) -> None:
+            lst = [v for v in vs if v in pool_vars]
+            for idx_a in range(len(lst)):
+                a = lst[idx_a]
+                for idx_b in range(idx_a + 1, len(lst)):
+                    b = lst[idx_b]
+                    adj[a].add(b)
+                    adj[b].add(a)
+
+        for pname, instrs in procs.items():
+            live_in, live_out, _, writes_l = liveness_by_proc[pname]
+            entry_set = set(self.param_vars_by_sub.get(pname, ()))
+            if live_in:
+                entry_set |= live_in[0]
+            add_clique(entry_set)
+            for i, toks in enumerate(instrs):
+                add_clique(live_in[i])
+                add_clique(live_out[i])
+                w_pool = writes_l[i] & pool_vars
+                lo_pool = live_out[i] & pool_vars
+                for w in w_pool:
+                    for v in lo_pool:
+                        if v != w:
+                            adj[w].add(v)
+                            adj[v].add(w)
+                if toks[0][0] == "call" and len(toks) >= 2 and toks[1][0] in procs:
+                    callee = toks[1][0]
+                    callee_pool = vars_in_subtree[callee]
+                    for v in lo_pool:
+                        for u in callee_pool:
+                            if u != v:
+                                adj[v].add(u)
+                                adj[u].add(v)
+
+        # Greedy graph coloring (Welsh-Powell by degree)
+        non_pool_lower = {v.lower() for v in (all_tokens_vars - pool_vars)}
+        color_of: dict[str, int] = {}
+        for v in sorted(pool_vars, key=lambda x: (-len(adj[x]), x)):
+            used_colors = {color_of[nb] for nb in adj[v] if nb in color_of}
+            c = 0
+            while c in used_colors:
+                c += 1
+            color_of[v] = c
+
+        pool_map: dict[str, str] = {}
+        if self.minify:
+            for v, c in color_of.items():
+                pool_map[v] = f"__pool_{c}"
+        else:
+            color_names: dict[int, str] = {}
+            seq = 0
+            for c in sorted(set(color_of.values())):
+                while f"_t{seq}" in non_pool_lower or f"_t{seq}" in SYS_VAR_NAMES_LOWER:
+                    seq += 1
+                color_names[c] = f"_t{seq}"
+                seq += 1
+            for v, c in color_of.items():
+                pool_map[v] = color_names[c]
+
+        # Apply pool_map to instructions
+        if pool_map:
+            for pname, instrs in procs.items():
+                for toks in instrs:
+                    _, _, r_idx, w_idx, _ = self._instr_var_rw(toks)
+                    for idx in r_idx + w_idx:
+                        nm = toks[idx][0]
+                        if nm in pool_map:
+                            toks[idx] = (pool_map[nm], False)
+
+        # 4. Minify variable & sub names (sorted by frequency descending)
+        var_map: dict[str, str] = {}
+        sub_map: dict[str, str] = {}
+        if self.minify:
+            var_freq: Counter[str] = Counter()
+            sub_freq: Counter[str] = Counter()
+            for pname, instrs in procs.items():
+                if pname != "__main__" and pname.lower() not in SYS_SUB_NAMES_LOWER:
+                    sub_freq[pname] += 1
+                for toks in instrs:
+                    if toks[0][0] == "call" and len(toks) >= 2:
+                        cn = toks[1][0]
+                        if cn.lower() not in SYS_SUB_NAMES_LOWER:
+                            sub_freq[cn] += 1
+                    _, _, r_idx, w_idx, _ = self._instr_var_rw(toks)
+                    for idx in r_idx + w_idx:
+                        vn = toks[idx][0]
+                        if vn.lower() not in SYS_VAR_NAMES_LOWER:
+                            var_freq[vn] += 1
+
+            var_forbidden = set(SYS_VAR_NAMES_LOWER) | PENSCRIPT_RESERVED_LOWER
+            var_gen = self._gen_short_names(var_forbidden)
+            for vn, _ in sorted(var_freq.items(), key=lambda kv: (-kv[1], kv[0])):
+                var_map[vn] = next(var_gen)
+
+            sub_forbidden = set(SYS_SUB_NAMES_LOWER) | PENSCRIPT_RESERVED_LOWER
+            sub_gen = self._gen_short_names(sub_forbidden)
+            for sn, _ in sorted(sub_freq.items(), key=lambda kv: (-kv[1], kv[0])):
+                sub_map[sn] = next(sub_gen)
+
+            for pname, instrs in procs.items():
+                for toks in instrs:
+                    if toks[0][0] == "call" and len(toks) >= 2 and toks[1][0] in sub_map:
+                        toks[1] = (sub_map[toks[1][0]], False)
+                    _, _, r_idx, w_idx, _ = self._instr_var_rw(toks)
+                    for idx in r_idx + w_idx:
+                        vn = toks[idx][0]
+                        if vn in var_map:
+                            toks[idx] = (var_map[vn], False)
+
+        # 5. Reassemble final lines & count final non-system variables
+        final_lines: list[str] = []
+        final_vars: set[str] = set()
+
+        def emit_toks(toks: list[tuple[str, bool]], indent: int) -> None:
+            r_idx, w_idx, _ = self._instr_rw_indices(toks)
+            for idx in r_idx + w_idx:
+                if idx < len(toks) and self._is_var_token(toks[idx][0], toks[idx][1]):
+                    vn = toks[idx][0]
+                    if vn.lower() not in SYS_VAR_NAMES_LOWER:
+                        final_vars.add(vn)
+            text = " ".join(ps_quote(t) if q else t for t, q in toks)
+            if self.minify:
+                final_lines.append(text)
+            else:
+                final_lines.append(("  " * indent) + text)
+
+        def emit_body(instrs: list[list[tuple[str, bool]]], base_indent: int) -> None:
+            ind = base_indent
+            for toks in instrs:
+                kw = toks[0][0]
+                if kw == "end":
+                    ind = max(base_indent, ind - 1)
+                    emit_toks(toks, ind)
+                elif kw == "else":
+                    emit_toks(toks, max(base_indent, ind - 1))
+                elif kw in ("if", "while"):
+                    emit_toks(toks, ind)
+                    ind += 1
+                else:
+                    emit_toks(toks, ind)
+
+        for kind, payload in top_items:
+            if kind == "sub":
+                orig_sub = payload
+                out_sub = sub_map.get(orig_sub, orig_sub)
+                emit_toks([("sub", False), (out_sub, False)], 0)
+                emit_body(procs[orig_sub], 1)
+                emit_toks([("end", False)], 0)
+            elif kind == "main":
+                emit_body(procs["__main__"], 0)
+
+        return final_lines, final_vars
 
     def _count_instructions(self, lines: list[str]) -> int:
         cnt = 0
@@ -393,11 +1112,13 @@ class PenPyCompiler:
             elif isinstance(sub, ast.AnnAssign) and isinstance(sub.target, ast.Name):
                 fn.locals_set.add(sub.target.id)
         for a in node.args.args:
+            p_var = f"_f_{fn.mangled_name}_{a.arg}"
+            self.local_vars_by_sub.setdefault(fn.mangled_name, set()).add(p_var)
+            self.param_vars_by_sub.setdefault(fn.mangled_name, []).append(p_var)
             if a.annotation:
                 t = self._parse_type_ann(a.annotation)
                 if t:
-                    k = f"_f_{fn.mangled_name}_{a.arg}"
-                    self.var_types[k] = t
+                    self.var_types[p_var] = t
         if node.returns:
             rt = self._parse_type_ann(node.returns)
             if rt:
@@ -819,8 +1540,7 @@ class PenPyCompiler:
                 raise self.err("'break' outside loop", stmt)
             ctx = self.loop_stack[-1]
             if ctx.brk_var is None:
-                ctx.brk_var = f"_brk_{self.next_id()}"
-                self.used_vars.add(ctx.brk_var)
+                ctx.brk_var = self.alloc_loop_var("_brk_")
             ctx.used_brk = True
             self.emit(f"set {ctx.brk_var} 1")
             return
@@ -830,8 +1550,7 @@ class PenPyCompiler:
                 raise self.err("'continue' outside loop", stmt)
             ctx = self.loop_stack[-1]
             if ctx.cnt_var is None:
-                ctx.cnt_var = f"_cnt_{self.next_id()}"
-                self.used_vars.add(ctx.cnt_var)
+                ctx.cnt_var = self.alloc_loop_var("_cnt_")
             ctx.used_cnt = True
             self.emit(f"set {ctx.cnt_var} 1")
             return
@@ -990,17 +1709,13 @@ class PenPyCompiler:
         if stmt.orelse:
             raise self.err("while...else is not supported", stmt)
         has_brk, has_cnt = self._scan_loop_ctrl(stmt.body)
-        brk_var = f"_brk_{self.next_id()}" if has_brk else None
-        cnt_var = f"_cnt_{self.next_id()}" if has_cnt else None
+        brk_var = self.alloc_loop_var("_brk_") if has_brk else None
+        cnt_var = self.alloc_loop_var("_cnt_") if has_cnt else None
         if brk_var:
-            self.used_vars.add(brk_var)
             self.emit(f"set {brk_var} 0")
-        if cnt_var:
-            self.used_vars.add(cnt_var)
         ctx = LoopCtx(brk_var=brk_var, cnt_var=cnt_var)
 
-        loop_flag = f"_lp_{self.next_id()}"
-        self.used_vars.add(loop_flag)
+        loop_flag = self.alloc_loop_var("_lp_")
         saved = self.tmp_depth
         cond_v = self._emit_cond(stmt.test)
         self.emit(f"set {loop_flag} {cond_v}")
@@ -1040,13 +1755,10 @@ class PenPyCompiler:
             raise self.err("for loop target must be a simple variable name", stmt.target)
         loop_var = self.mangle_var(stmt.target.id)
         has_brk, has_cnt = self._scan_loop_ctrl(stmt.body)
-        brk_var = f"_brk_{self.next_id()}" if has_brk else None
-        cnt_var = f"_cnt_{self.next_id()}" if has_cnt else None
+        brk_var = self.alloc_loop_var("_brk_") if has_brk else None
+        cnt_var = self.alloc_loop_var("_cnt_") if has_cnt else None
         if brk_var:
-            self.used_vars.add(brk_var)
             self.emit(f"set {brk_var} 0")
-        if cnt_var:
-            self.used_vars.add(cnt_var)
         ctx = LoopCtx(brk_var=brk_var, cnt_var=cnt_var)
 
         # Case 1: for i in range(...)
@@ -1068,16 +1780,14 @@ class PenPyCompiler:
                 stop_v = self._emit_expr(args[1])
                 step_v = self._emit_expr(args[2])
 
-            stop_reg = f"_rstop_{self.next_id()}"
-            step_reg = f"_rstep_{self.next_id()}"
-            self.used_vars.update((stop_reg, step_reg))
+            stop_reg = self.alloc_loop_var("_rstop_")
+            step_reg = self.alloc_loop_var("_rstep_")
             self.emit(f"set {loop_var} {start_v}")
             self.emit(f"set {stop_reg} {stop_v}")
             self.emit(f"set {step_reg} {step_v}")
             self.free_tmp_to(saved)
 
-            cond_reg = f"_rcnd_{self.next_id()}"
-            self.used_vars.add(cond_reg)
+            cond_reg = self.alloc_loop_var("_rcnd_")
             self._emit_range_cond(cond_reg, loop_var, stop_reg, step_reg, brk_var)
             self.emit(f"while {cond_reg} != 0")
             self.indent_level += 1
@@ -1098,11 +1808,10 @@ class PenPyCompiler:
         self.uses_lists = True
         saved = self.tmp_depth
         lst_v = self._emit_expr(stmt.iter)
-        hdr_reg = f"_lhdr_{self.next_id()}"
-        len_reg = f"_llen_{self.next_id()}"
-        ptr_reg = f"_lptr_{self.next_id()}"
-        idx_reg = f"_lidx_{self.next_id()}"
-        self.used_vars.update((hdr_reg, len_reg, ptr_reg, idx_reg))
+        hdr_reg = self.alloc_loop_var("_lhdr_")
+        len_reg = self.alloc_loop_var("_llen_")
+        ptr_reg = self.alloc_loop_var("_lptr_")
+        idx_reg = self.alloc_loop_var("_lidx_")
         self.emit(f"set {hdr_reg} {lst_v}")
         self.free_tmp_to(saved)
 
@@ -1118,8 +1827,7 @@ class PenPyCompiler:
         self.free_tmp_to(saved)
         self.emit(f"set {idx_reg} 0")
 
-        cond_reg = f"_lcnd_{self.next_id()}"
-        self.used_vars.add(cond_reg)
+        cond_reg = self.alloc_loop_var("_lcnd_")
         self.emit(f"set {cond_reg} {idx_reg} < {len_reg}")
         if brk_var:
             self.emit(f"if {brk_var} != 0")
@@ -1759,6 +2467,11 @@ class PenPyCompiler:
         if chain == ["sys", "snap_save"]:
             self.emit("sys_snap_save")
             return "0"
+        if chain == ["sys", "app_install"]:
+            if node.args or node.keywords:
+                raise CompileError("sys.app_install() takes no arguments", node.lineno, node.col_offset, self.filename)
+            self.emit("sys_app_install")
+            return "0"
         if chain == ["sys", "set_wm"]:
             e_v = self._emit_expr(node.args[0])
             dst = self.alloc_tmp()
@@ -2115,6 +2828,7 @@ class PenPyCompiler:
         for p_name, val in zip(fn.params, arg_vals):
             p_var = f"_f_{fn.mangled_name}_{p_name}"
             self.used_vars.add(p_var)
+            self.local_vars_by_sub.setdefault(fn.mangled_name, set()).add(p_var)
             self.emit(f"set {p_var} {val}")
         self.used_vars.add("__ret")
         self.emit(f"call {fn.mangled_name}")
@@ -2436,15 +3150,15 @@ class PenPyCompiler:
         )
 
 
-def compile_source(source: str, filename: str = "<input>") -> tuple[str, CompileStats]:
-    compiler = PenPyCompiler(source, filename=filename)
+def compile_source(source: str, filename: str = "<input>", minify: bool = True) -> tuple[str, CompileStats]:
+    compiler = PenPyCompiler(source, filename=filename, minify=minify)
     return compiler.compile()
 
 
-def compile_file(path: str) -> tuple[str, CompileStats]:
+def compile_file(path: str, minify: bool = True) -> tuple[str, CompileStats]:
     with open(path, "r", encoding="utf-8") as fh:
         src = fh.read()
-    return compile_source(src, filename=path)
+    return compile_source(src, filename=path, minify=minify)
 
 
 def to_oneliner(ps_text: str) -> str:
@@ -2477,6 +3191,69 @@ def to_oneliner(ps_text: str) -> str:
     return ";".join(parts)
 
 
+def parse_pkg_metadata(source: str, filename: str = "") -> dict[str, str]:
+    """Parse '# @pkg key=value ...' metadata from the top of a PenPy file, with defaults."""
+    base = os.path.basename(filename) if filename and filename != "<input>" else ""
+    stem = os.path.splitext(base)[0] if base else "app"
+    if not stem:
+        stem = "app"
+    meta: dict[str, str] = {
+        "name": stem.capitalize(),
+        "icon": "code",
+        "bin": f"/bin/{stem}.ps",
+        "data": "",
+        "assoc": "",
+    }
+    for raw_line in source.splitlines()[:30]:
+        s = raw_line.strip()
+        if not s.startswith("#"):
+            continue
+        body = s[1:].strip()
+        if not body.startswith("@pkg"):
+            continue
+        rest = body[4:].strip()
+        if not rest:
+            continue
+        try:
+            tokens = shlex.split(rest)
+        except ValueError:
+            tokens = rest.split()
+        for tok in tokens:
+            if "=" not in tok:
+                continue
+            k, v = tok.split("=", 1)
+            k = k.strip().lower()
+            if k in meta:
+                meta[k] = v.strip()
+    return meta
+
+
+def _sanitize_pkg_val(val: str) -> str:
+    return val.replace("|", "").replace("\r", "").replace("\n", "").strip()
+
+
+def to_package(
+    ps_text: str,
+    *,
+    name: str = "App",
+    icon: str = "code",
+    bin_path: str = "/bin/app.ps",
+    data_dir: str = "",
+    assoc: str = "",
+) -> str:
+    """Wrap PenScript source in a self-extracting PENOS_PKG1 one-liner."""
+    s_name = _sanitize_pkg_val(name) or "App"
+    s_icon = _sanitize_pkg_val(icon) or "code"
+    s_bin = _sanitize_pkg_val(bin_path) or "/bin/app.ps"
+    s_data = _sanitize_pkg_val(data_dir)
+    s_assoc = _sanitize_pkg_val(assoc)
+    payload = to_oneliner(ps_text)
+    return (
+        f"PENOS_PKG1|name={s_name}|icon={s_icon}|bin={s_bin}"
+        f"|data={s_data}|assoc={s_assoc}|{payload}"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compile PenPy (.py) to PenScript (.ps)")
     parser.add_argument("input", help="Input .py file")
@@ -2484,21 +3261,54 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--oneliner",
         action="store_true",
-        help="Output compressed single-line format for PenOS 'import'",
+        help="Output compressed single-line PENOS_PKG1 package for PenOS",
+    )
+    parser.add_argument("--pkg-name", help="Override PENOS_PKG1 app display name")
+    parser.add_argument("--pkg-icon", help="Override PENOS_PKG1 icon name")
+    parser.add_argument("--pkg-bin", help="Override PENOS_PKG1 target /bin/*.ps path")
+    parser.add_argument("--pkg-data", help="Override PENOS_PKG1 data directory path")
+    parser.add_argument("--pkg-assoc", help="Override PENOS_PKG1 file extension associations")
+    parser.add_argument(
+        "--no-minify",
+        action="store_true",
+        help="Disable output minification (keep readable variable/sub names and indentation)",
     )
     parser.add_argument("--quiet", action="store_true", help="Suppress stats output")
     args = parser.parse_args(argv)
 
     try:
-        ps_text, stats = compile_file(args.input)
-        out_text = to_oneliner(ps_text) if args.oneliner else ps_text
+        with open(args.input, "r", encoding="utf-8") as fh:
+            src_text = fh.read()
+        ps_text, stats = compile_source(src_text, filename=args.input, minify=not args.no_minify)
+        if args.oneliner:
+            meta = parse_pkg_metadata(src_text, filename=args.input)
+            if args.pkg_name is not None:
+                meta["name"] = args.pkg_name
+            if args.pkg_icon is not None:
+                meta["icon"] = args.pkg_icon
+            if args.pkg_bin is not None:
+                meta["bin"] = args.pkg_bin
+            if args.pkg_data is not None:
+                meta["data"] = args.pkg_data
+            if args.pkg_assoc is not None:
+                meta["assoc"] = args.pkg_assoc
+            out_text = to_package(
+                ps_text,
+                name=meta["name"],
+                icon=meta["icon"],
+                bin_path=meta["bin"],
+                data_dir=meta["data"],
+                assoc=meta["assoc"],
+            )
+        else:
+            out_text = ps_text
     except CompileError as exc:
         print(str(exc), file=sys.stderr)
         return 1
 
     if args.output:
         os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
-        with open(args.output, "w", encoding="utf-8") as fh:
+        with open(args.output, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(out_text)
     else:
         sys.stdout.write(out_text)

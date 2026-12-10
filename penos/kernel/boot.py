@@ -148,6 +148,7 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.os_clipboard, ""),
                 (state.sys_clipboard, ""),
                 (state.snap_pending, 0),
+                (state.app_install_pending, 0),
                 (state.cfg_theme, "dark"),
                 (state.cfg_accent, ""),
                 (state.cfg_wallpaper, "default"),
@@ -262,6 +263,12 @@ def build_stage_boot(project: Project, state: OSState) -> None:
 
             with b.if_(state.snap_pending.eq(1)):
                 b.broadcast_and_wait("os:snap_load")
+                b.broadcast_and_wait("kb:sync")
+                b.set_var(state.os_now, (days_since_2000() * 86400) - state.os_boot_t)
+                b.set_var(state.os_last_t, state.os_now)
+
+            with b.if_(state.app_install_pending.eq(1)):
+                b.broadcast_and_wait("os:app_install")
                 b.broadcast_and_wait("kb:sync")
                 b.set_var(state.os_now, (days_since_2000() * 86400) - state.os_boot_t)
                 b.set_var(state.os_last_t, state.os_now)

@@ -9,8 +9,8 @@ from ..state import OSState
 from .clip import ClipProcs
 from .text import TextProcs
 
-# Icons 1..9 on a 0..14 (hex 0..e) grid:
-# 1: Terminal  2: Files  3: Editor  4: Cube3D  5: Paint  6: Vector  7: .ps  8: Up  9: File
+# Icons 1..10 on a 0..14 (hex 0..e) grid:
+# 1: Terminal  2: Files  3: Editor  4: Cube3D  5: Paint  6: Vector  7: .ps  8: Up  9: File  10: Gear
 PACKED_ICONS = "|".join(
     [
         "12d2dc1c12,356739,89b9",
@@ -22,6 +22,7 @@ PACKED_ICONS = "|".join(
         "53175b,93d79b,836b",
         "7c72,3672b6",
         "3191b3bd3d31,9193b3,5797",
+        "5393b5b99b5b393553,658596988969585665,7173,7b7d,1737,b7d7,3344,b3a4,3b4a,bbaa",
     ]
 )
 

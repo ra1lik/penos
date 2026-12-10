@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.6.8"
+OS_VERSION = "0.6.9"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -234,6 +234,7 @@ ICON_VECTOR = 6
 ICON_PS = 7
 ICON_UP = 8
 ICON_FILE = 9
+ICON_GEAR = 10
 
 # Unified scrollbar geometry
 SB_W = 6
@@ -358,6 +359,7 @@ VM_OP_UI_TAB = 56
 VM_OP_SYS_INFO = 57
 VM_OP_SYS_SNAP_SAVE = 58
 VM_OP_SYS_SET_WM = 59
+VM_OP_SYS_APP_INSTALL = 60
 
 # Minimalist diagnostic Stage 1 palette (24-bit RGB)
 COL_BG = 0x0F141B

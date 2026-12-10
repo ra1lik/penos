@@ -1,7 +1,10 @@
 """Inode-based Virtual File System (VFS) sprite with syscall dispatcher."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from sb3gen import BlockBuilder, Project, Sprite, contains, join, letter_of, not_, str_length
+from tools.py2ps import compile_file
 
 from ..config import (
     OS_NAME,
@@ -150,6 +153,10 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             b.change_var(vf_i, 1)
 
     # 3. Init default Linux-style rootfs
+    _settings_src, _ = compile_file(
+        str(Path(__file__).resolve().parents[2] / "examples" / "settings.py"),
+        minify=True,
+    )
     with b.def_proc("vfs_init", [], warp=True, comment="Initialize default PenOS directory tree.") as (
         init_proc,
         _,
@@ -190,6 +197,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         )
         b.call(alloc_proc, "f", 3, "hostname", "penos", "boot")
         b.call(alloc_proc, "f", 3, "pkg.db", "", "boot")
+        b.call(alloc_proc, "f", 3, "apps.conf", "/bin/settings.ps|Settings|gear", "boot")
         b.call(alloc_proc, "f", 3, "assoc.conf", ".vec=/bin/vector.ps", "boot")
         b.call(
             alloc_proc,
@@ -386,6 +394,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             ]
         )
 
+        b.call(alloc_proc, "f", 2, "settings.ps", _settings_src, "boot")
         b.call(alloc_proc, "f", 7, "bounce.ps", bounce_src, "boot")
         b.call(alloc_proc, "f", 7, "sysreport.ps", sysreport_src, "boot")
         b.set_var(state.vfs_res_err, VFS_OK)
