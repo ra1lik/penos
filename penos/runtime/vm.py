@@ -281,6 +281,7 @@ def build_vm_procs(
                 b.replace_item(vm.vval, cur_var_base + 28, state.ms_wheel)
             with wh_n:
                 b.replace_item(vm.vval, cur_var_base + 28, 0)
+        b.replace_item(vm.vval, cur_var_base + 29, state.kb_ctrl)
 
     with b.def_proc("vm_eval", ["raw", "mch"], warp=True) as (eval_proc, args):
         raw, mch = args
@@ -975,7 +976,7 @@ def build_vm_procs(
 
         with b.if_(vm_op_cur.eq(VM_OP_CLIP_SET)):
             b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
-            b.set_var(state.sys_clipboard, vm_ev)
+            b.set_vars([(state.sys_clipboard, vm_ev), (state.os_clipboard, vm_ev)])
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_CLIP_GET)):
@@ -1080,12 +1081,13 @@ def build_vm_procs(
 
         with b.if_(vm_op_cur.eq(VM_OP_SYS_OPEN_EDITOR)):
             b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
-            b.set_var(state.ed_req_path, vm_ev)
-            b.broadcast_and_wait("ed:open")
-            with b.if_(state.os_mode.eq("gui")):
-                b.set_vars([(state.wm_req_op, "open"), (state.wm_req_arg, "edit")])
-                b.broadcast_and_wait("wm:cmd")
-            b.replace_item(vm.vval, cur_var_base + 23, 0)
+            with b.if_else(state.os_mode.eq("gui")) as (oe_ok, oe_no):
+                with oe_ok:
+                    b.add_to_list(state.vm_spawn_q, "/bin/editor.ps")
+                    b.add_to_list(state.vm_spawn_args, vm_ev)
+                    b.replace_item(vm.vval, cur_var_base + 23, 0)
+                with oe_no:
+                    b.replace_item(vm.vval, cur_var_base + 23, 1)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_SYS_IMPORT_FILE)):

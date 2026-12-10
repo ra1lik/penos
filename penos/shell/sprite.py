@@ -122,11 +122,6 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     with b.def_proc("sh_tick", [], warp=True) as (tick_proc, _):
         b.set_var(ev_n, state.kb_evt_type.length())
 
-        # In edit mode, Shell does not consume keyboard/wheel events
-        with b.if_(state.os_mode.eq("edit")):
-            b.set_vars([(sh_sb_drag, 0), (sh_sb_hover, 0)])
-            b.stop_this_script()
-
         # Active scrollbar thumb drag
         with b.if_(sh_sb_drag.eq(1)):
             with b.if_else(state.ms_down.eq(0)) as (shd_end, shd_cont):
@@ -243,14 +238,22 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
             b.set_vars([(ev_t, state.kb_evt_type[ev_i]), (ev_v, state.kb_evt_val[ev_i])])
 
             with b.if_(ev_t.eq(KB_CHAR)):
-                b.set_var(sh_input, join(sh_input, ev_v))
-                b.set_vars([(cursor_on, 1), (cur_t, 0), (tty_dirty_input, 1), (state.app_dirty_term, DIRTY_FULL)])
-                with b.if_else(state.tty_scroll > 0) as (was_scr, not_scr):
-                    with was_scr:
-                        b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
-                    with not_scr:
-                        with b.if_(state.os_dirty.eq(0)):
-                            b.set_var(state.os_dirty, DIRTY_PARTIAL)
+                with b.if_else(state.kb_ctrl.eq(1)) as (ctrl_ch, norm_ch):
+                    with ctrl_ch:
+                        with b.if_((ev_v.eq("v")).and_(state.sys_clipboard.ne(""))):
+                            b.set_var(sh_input, join(sh_input, state.sys_clipboard))
+                            b.set_vars([(cursor_on, 1), (cur_t, 0), (tty_dirty_input, 1), (state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+                        with b.if_((ev_v.eq("c")).and_(sh_input.ne(""))):
+                            b.set_vars([(state.sys_clipboard, sh_input), (state.os_clipboard, sh_input)])
+                    with norm_ch:
+                        b.set_var(sh_input, join(sh_input, ev_v))
+                        b.set_vars([(cursor_on, 1), (cur_t, 0), (tty_dirty_input, 1), (state.app_dirty_term, DIRTY_FULL)])
+                        with b.if_else(state.tty_scroll > 0) as (was_scr, not_scr):
+                            with was_scr:
+                                b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+                            with not_scr:
+                                with b.if_(state.os_dirty.eq(0)):
+                                    b.set_var(state.os_dirty, DIRTY_PARTIAL)
 
             with b.if_(ev_t.eq(KB_BACKSPACE)):
                 b.call(bs_proc)
@@ -391,13 +394,6 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     pk_slash = sp.add_var("pk_slash", 0)
     pk_dir = sp.add_var("pk_dir", "")
     pk_k = sp.add_var("pk_k", 0)
-    pk_raw = sp.add_var("pk_raw", "")
-    pk_out = sp.add_var("pk_out", "")
-    pk_line = sp.add_var("pk_line", "")
-    pk_lhs = sp.add_var("pk_lhs", "")
-    pk_found = sp.add_var("pk_found", 0)
-    pk_bar = sp.add_var("pk_bar", 0)
-    pk_i = sp.add_var("pk_i", 0)
     pk_llen = sp.add_var("pk_llen", 0)
     pk_ext = sp.add_var("pk_ext", "")
     pk_epos = sp.add_var("pk_epos", 0)
@@ -629,57 +625,14 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
             _emit_vfs_call(b, state, VFS_OP_MKDIR, 1, pk_data)
 
         # Upsert bin|name|icon in /etc/apps.conf
-        _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/apps.conf")
-        b.set_var(pk_raw, "")
-        with b.if_(state.vfs_res_err.eq(VFS_OK)):
-            b.set_var(pk_raw, state.vfs_res_data)
-        b.set_vars(
-            [
-                (pk_llen, str_length(pk_raw)),
-                (pk_i, 1),
-                (pk_line, ""),
-                (pk_lhs, ""),
-                (pk_bar, 0),
-                (pk_out, ""),
-                (pk_found, 0),
-            ]
+        b.call(
+            sh_procs.upsert_conf,
+            "/etc/apps.conf",
+            "|",
+            pk_bin,
+            join(pk_bin, join("|", join(pk_name, join("|", pk_icon)))),
+            "user",
         )
-        with b.repeat_until(pk_i > pk_llen + 1):
-            with b.if_else(pk_i <= pk_llen) as (has_ac, at_aeof):
-                with has_ac:
-                    b.set_var(pk_ch, letter_of(pk_i, pk_raw))
-                with at_aeof:
-                    b.set_var(pk_ch, "\n")
-            with b.if_else(join("a", pk_ch).eq("a\n")) as (aeol_y, aeol_n):
-                with aeol_y:
-                    with b.if_(join("a", pk_line).ne("a")):
-                        with b.if_((pk_bar.eq(1)).and_(join("a", pk_lhs).eq(join("a", pk_bin)))):
-                            b.set_var(pk_line, join(pk_bin, join("|", join(pk_name, join("|", pk_icon)))))
-                            b.set_var(pk_found, 1)
-                        with b.if_else(join("a", pk_out).eq("a")) as (ao_f, ao_n):
-                            with ao_f:
-                                b.set_var(pk_out, pk_line)
-                            with ao_n:
-                                b.set_var(pk_out, join(pk_out, join("\n", pk_line)))
-                    b.set_vars([(pk_line, ""), (pk_lhs, ""), (pk_bar, 0)])
-                with aeol_n:
-                    with b.if_(join("a", pk_ch).ne("a\r")):
-                        b.set_var(pk_line, join(pk_line, pk_ch))
-                        with b.if_else((pk_bar.eq(0)).and_(join("a", pk_ch).eq("a|"))) as (hit_b, body_b):
-                            with hit_b:
-                                b.set_var(pk_bar, 1)
-                            with body_b:
-                                with b.if_(pk_bar.eq(0)):
-                                    b.set_var(pk_lhs, join(pk_lhs, pk_ch))
-            b.change_var(pk_i, 1)
-        with b.if_(pk_found.eq(0)):
-            b.set_var(pk_line, join(pk_bin, join("|", join(pk_name, join("|", pk_icon)))))
-            with b.if_else(join("a", pk_out).eq("a")) as (ao_f2, ao_n2):
-                with ao_f2:
-                    b.set_var(pk_out, pk_line)
-                with ao_n2:
-                    b.set_var(pk_out, join(pk_out, join("\n", pk_line)))
-        _emit_vfs_call(b, state, VFS_OP_WRITE, 1, "/etc/apps.conf", pk_out, 0, "user")
 
         # Upsert comma-separated extensions in /etc/assoc.conf
         with b.if_(join("a", pk_assoc).ne("a")):
@@ -695,57 +648,14 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                         with b.if_(join("a", pk_ext).ne("a")):
                             with b.if_(join("a", letter_of(1, pk_ext)).ne("a.")):
                                 b.set_var(pk_ext, join(".", pk_ext))
-                            _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/assoc.conf")
-                            b.set_var(pk_raw, "")
-                            with b.if_(state.vfs_res_err.eq(VFS_OK)):
-                                b.set_var(pk_raw, state.vfs_res_data)
-                            b.set_vars(
-                                [
-                                    (pk_llen, str_length(pk_raw)),
-                                    (pk_i, 1),
-                                    (pk_line, ""),
-                                    (pk_lhs, ""),
-                                    (pk_eq, 0),
-                                    (pk_out, ""),
-                                    (pk_found, 0),
-                                ]
+                            b.call(
+                                sh_procs.upsert_conf,
+                                "/etc/assoc.conf",
+                                "=",
+                                pk_ext,
+                                join(pk_ext, join("=", pk_bin)),
+                                "user",
                             )
-                            with b.repeat_until(pk_i > pk_llen + 1):
-                                with b.if_else(pk_i <= pk_llen) as (has_sc, at_seof):
-                                    with has_sc:
-                                        b.set_var(pk_ch, letter_of(pk_i, pk_raw))
-                                    with at_seof:
-                                        b.set_var(pk_ch, "\n")
-                                with b.if_else(join("a", pk_ch).eq("a\n")) as (seol_y, seol_n):
-                                    with seol_y:
-                                        with b.if_(join("a", pk_line).ne("a")):
-                                            with b.if_((pk_eq.eq(1)).and_(join("a", pk_lhs).eq(join("a", pk_ext)))):
-                                                b.set_var(pk_line, join(pk_ext, join("=", pk_bin)))
-                                                b.set_var(pk_found, 1)
-                                            with b.if_else(join("a", pk_out).eq("a")) as (so_f, so_n):
-                                                with so_f:
-                                                    b.set_var(pk_out, pk_line)
-                                                with so_n:
-                                                    b.set_var(pk_out, join(pk_out, join("\n", pk_line)))
-                                        b.set_vars([(pk_line, ""), (pk_lhs, ""), (pk_eq, 0)])
-                                    with seol_n:
-                                        with b.if_(join("a", pk_ch).ne("a\r")):
-                                            b.set_var(pk_line, join(pk_line, pk_ch))
-                                            with b.if_else((pk_eq.eq(0)).and_(join("a", pk_ch).eq("a="))) as (hit_seq, body_s):
-                                                with hit_seq:
-                                                    b.set_var(pk_eq, 1)
-                                                with body_s:
-                                                    with b.if_(pk_eq.eq(0)):
-                                                        b.set_var(pk_lhs, join(pk_lhs, pk_ch))
-                                b.change_var(pk_i, 1)
-                            with b.if_(pk_found.eq(0)):
-                                b.set_var(pk_line, join(pk_ext, join("=", pk_bin)))
-                                with b.if_else(join("a", pk_out).eq("a")) as (so_f2, so_n2):
-                                    with so_f2:
-                                        b.set_var(pk_out, pk_line)
-                                    with so_n2:
-                                        b.set_var(pk_out, join(pk_out, join("\n", pk_line)))
-                            _emit_vfs_call(b, state, VFS_OP_WRITE, 1, "/etc/assoc.conf", pk_out, 0, "user")
                         b.set_var(pk_ext, "")
                     with ec_n:
                         with b.if_(join("a", pk_ch).ne("a ")):

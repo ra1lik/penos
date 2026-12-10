@@ -66,19 +66,19 @@ Each running PenOS process has an isolated segment in the VM:
   - `gfx.rgb(r, g, b)` / `rgb(r, g, b)` — clamps `0..255` and returns `"#rrggbb"` hex string
 - **Input & Clipboard**:
   - `inp.kdown(key)` — `1` while key is held (focus-gated in GUI); supports `"w"`, `"space"`, `"up"`/`"down"`/`"left"`/`"right"`, etc.
-  - `inp.mx`, `inp.my`, `inp.mdown`, `inp.mclick`, `inp.mrelease`, `inp.mshift`, `inp.mwheel` (`+1` up / `-1` down per notch), `inp.key` (ASCII char or `"enter"`, `"backspace"`, `"up"`, `"down"`, `"left"`, `"right"`), `inp.shift`
-  - `clip.set(text)`, `clip.get()` (also `sys.clip_set(text)`, `sys.clip_get()`) — shared system clipboard (`SYS_CLIPBOARD`) across Shell, Files, Editor, and `.ps` apps
+  - `inp.mx`, `inp.my`, `inp.mdown`, `inp.mclick`, `inp.mrelease`, `inp.mshift`, `inp.mwheel` (`+1` up / `-1` down per notch), `inp.key` (ASCII char or `"enter"`, `"backspace"`, `"delete"`, `"up"`, `"down"`, `"left"`, `"right"`), `inp.shift`, `inp.ctrl` (`1` when Ctrl is held in TurboWarp, `0` in Scratch 3.0)
+  - `clip.set(text)`, `clip.get()` (also `sys.clip_set(text)`, `sys.clip_get()`) — shared system clipboard (`SYS_CLIPBOARD` / `os_clipboard`) across Shell, Files, Editor, and `.ps` apps
 - **System, Settings & VFS**:
   - `sys.dt`, `sys.time`, `sys.fps`, `sys.w`, `sys.h`, `sys.focused`, `sys.env`, `sys.cwd`, `sys.err`, `sys.res`, `sys.arg`, `sys.argc`, `sys.arg1..4`
   - `sys.print(msg, col=0xD8E0E8)`, `sys.exec(cmd)`, `sys.heap_used()`, `sys.export(title, content)`, `sys.spawn(path, arg="")`
   - `sys.cfg_get(key)` -> `str`, `sys.cfg_set(key, val)` (applies immediately + saves `/etc/settings.cfg`), `sys.cfg_reload()`
-    - Supported keys: `theme` (`dark`, `light`, `ocean`, `sunset`), `accent` (`#RRGGBB` / `0xRRGGBB` / `""`), `wallpaper` (`default`, `minimal`, `solid`, `#RRGGBB`), `anim_scale` (`0..3`), `show_fps` (`0`/`1`), `win_radius` (`0..12`), `win_shadow` (`0`/`1`), `bg_grid` (`0`/`1`), `dock_compact` (`0`/`1`), `show_tty` (`0`/`1`), `dblclick_ms` (`200..650`), `cursor_blink` (`0`/`1`), `default_wm` (`desktop`/`tilewm`)
+    - Supported keys: `theme` (`dark`, `light`, `ocean`, `sunset`), `accent` (`#RRGGBB` / `0xRRGGBB` / `""`), `wallpaper` (`default`, `minimal`, `solid`, `#RRGGBB`), `anim_scale` (`0..3`), `show_fps` (`0`/`1`), `win_radius` (`0..12`), `win_shadow` (`0`/`1`), `bg_grid` (`0`/`1`), `dock_compact` (`0`/`1`), `show_tty` (`0`/`1`), `dblclick_ms` (`200..650`), `cursor_blink` (`0`/`1`), `default_wm` (`desktop`/`tilewm`), `tty_mono` (`0`/`1`)
   - `sys.info(key)` -> live telemetry by key: `"ver"`, `"fps"`, `"wm"` (`"desktop"` / `"tilewm"` / `"tty"`), `"vfs_files"`, `"vfs_bytes"`, `"uptime"` (seconds)
   - `sys.snap_save()` — runs `vfs_snap_save` into `EXPORT_BUF` (`PENOS_SNAP1|...`) and shows the export banner
   - `sys.app_install()` — opens the `PENOS_PKG1` one-click package installer dialog (`os:app_install`)
   - `sys.set_wm(env)` -> `int` — switches active environment between `"desktop"` and `"tilewm"` if installed (returns `1` on success, `0` otherwise)
   - `sys.prompt(msg)` -> `str` — shows a native single-line Scratch `ask` prompt and returns the entered string
-  - `sys.open_editor(path)` — opens `path` in the built-in PenOS Editor
+  - `sys.open_editor(path)` — launches `/bin/editor.ps` with `sys.arg = path` (in GUI mode)
   - `sys.import_file(dir_path="/")` — triggers the native import dialog (`os:import`) into `dir_path`
   - **Local App Configs (`cfg.*`)** — key=value helpers for `/home/user/.config/<app>.cfg` (zero bytes added to `project.json`, emitted only when used):
     - `cfg.path(app)` -> `"/home/user/.config/<app>.cfg"`

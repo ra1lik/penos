@@ -21,7 +21,7 @@ def _clear_dl(vm: _MiniScratchVM) -> None:
 
 class V067CoreReleaseTests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.7.0")
+        self.assertEqual(OS_VERSION, "0.8.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -181,31 +181,21 @@ class V067CoreReleaseTests(unittest.TestCase):
             vm.broadcast("os:wm_tick", targets_filter=("Session",))
             self.assertEqual(int(vm.stage_lists["WIN_MAX"][0]), 1)
 
-            # 9) cursor_blink=0 keeps cursor solid in both Shell and Editor
-            vm.stage_vars["wm_req_op"] = "open"
-            vm.stage_vars["wm_req_arg"] = "edit"
-            vm.broadcast("wm:cmd", targets_filter=("Session",))
+            # 9) cursor_blink=0 keeps cursor solid in Shell
             vm.run_shell("cfg set cursor_blink 0")
             vm.target_vars["Shell"]["cursor_on"] = 0
-            vm.target_vars["Editor"]["ed_cur_on"] = 0
             vm.stage_vars["os_dt"] = 0.6
             vm.stage_vars["wm_kb_target"] = "term"
             vm.broadcast("os:tick", targets_filter=("Shell",))
             self.assertEqual(int(vm.target_vars["Shell"]["cursor_on"]), 1)
-            vm.stage_vars["wm_kb_target"] = "edit"
-            vm.broadcast("os:tick", targets_filter=("Editor",))
-            self.assertEqual(int(vm.target_vars["Editor"]["ed_cur_on"]), 1)
 
             # cfg_blink=1 resumes toggling
             vm.run_shell("cfg set cursor_blink 1")
             vm.stage_vars["wm_kb_target"] = "term"
             vm.broadcast("os:tick", targets_filter=("Shell",))
             self.assertEqual(int(vm.target_vars["Shell"]["cursor_on"]), 0)
-            vm.stage_vars["wm_kb_target"] = "edit"
-            vm.broadcast("os:tick", targets_filter=("Editor",))
-            self.assertEqual(int(vm.target_vars["Editor"]["ed_cur_on"]), 0)
 
-            # 11) cfg reset restores all 13 defaults
+            # 11) cfg reset restores all 14 defaults
             vm.run_shell("cfg reset")
             self.assertEqual(int(vm.stage_vars["cfg_win_shadow"]), 1)
             self.assertEqual(int(vm.stage_vars["cfg_bg_grid"]), 0)

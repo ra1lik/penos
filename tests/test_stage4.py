@@ -13,7 +13,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage4Tests(unittest.TestCase):
     def test_stage4_runtime_editor_import_and_no_escape(self) -> None:
-        self.assertEqual(OS_VERSION, "0.7.0")
+        self.assertEqual(OS_VERSION, "0.8.0")
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
@@ -46,15 +46,10 @@ class Stage4Tests(unittest.TestCase):
                     cur = shell_blocks[cur]["parent"]
                 self.assertEqual(shell_blocks[cur].get("opcode"), "event_whenbroadcastreceived")
 
-            # Editor & Shell use sensing_askandwait outside warp procs; Editor & Runtime never use pen_clear
-            ed_tgt = next(t for t in proj_dict["targets"] if t["name"] == "Editor")
-            ed_ops = {blk.get("opcode") for blk in ed_tgt["blocks"].values()}
-            self.assertIn("sensing_askandwait", ed_ops)
-
-            for app_name in ("Editor", "Runtime"):
-                tgt = next(t for t in proj_dict["targets"] if t["name"] == app_name)
-                ops = {blk.get("opcode") for blk in tgt["blocks"].values()}
-                self.assertNotIn("pen_clear", ops)
+            # Shell uses sensing_askandwait outside warp procs; Runtime never uses pen_clear
+            tgt = next(t for t in proj_dict["targets"] if t["name"] == "Runtime")
+            ops = {blk.get("opcode") for blk in tgt["blocks"].values()}
+            self.assertNotIn("pen_clear", ops)
 
             # Stage declares vm_in_exec recursive-exec guard, paste_pending, & VM_ARGS
             stage_vars = {v[0] for v in proj_dict["targets"][0]["variables"].values()}

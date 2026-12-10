@@ -124,6 +124,7 @@ class OSState:
 
     # Keyboard event queue (populated by Input sprite on os:input)
     kb_shift: VarRef
+    kb_ctrl: VarRef
     kb_evt_type: ListRef
     kb_evt_val: ListRef
 
@@ -201,11 +202,8 @@ class OSState:
     vp_dirty: VarRef
     vp_anim: VarRef
     app_dirty_term: VarRef
-    app_dirty_edit: VarRef
 
-    # Stage 4/5 Editor, Runtime VM v2, Import & External Exec IPC
-    ed_req_path: VarRef
-    ed_title: VarRef
+    # Stage 4/5 Runtime VM v2, Import & External Exec IPC
     vm_req_op: VarRef
     vm_req_path: VarRef
     vm_req_arg: VarRef
@@ -243,6 +241,7 @@ class OSState:
     cfg_dblclick_ms: VarRef
     cfg_cursor_blink: VarRef
     cfg_default_wm: VarRef
+    cfg_tty_mono: VarRef
     cfg_req_op: VarRef
     cfg_req_key: VarRef
     cfg_req_val: VarRef
@@ -341,6 +340,7 @@ class OSState:
             dl_p2=stage.add_list("DL_P2"),
             dl_str=stage.add_list("DL_STR"),
             kb_shift=stage.add_var("kb_shift", 0),
+            kb_ctrl=stage.add_var("kb_ctrl", 0),
             kb_evt_type=stage.add_list("KB_EVT_TYPE"),
             kb_evt_val=stage.add_list("KB_EVT_VAL"),
             vfs_type=stage.add_list("VFS_TYPE"),
@@ -406,9 +406,6 @@ class OSState:
             vp_dirty=stage.add_var("vp_dirty", 0),
             vp_anim=stage.add_var("vp_anim", 0),
             app_dirty_term=stage.add_var("app_dirty_term", 0),
-            app_dirty_edit=stage.add_var("app_dirty_edit", 0),
-            ed_req_path=stage.add_var("ed_req_path", ""),
-            ed_title=stage.add_var("ed_title", "Editor"),
             vm_req_op=stage.add_var("vm_req_op", ""),
             vm_req_path=stage.add_var("vm_req_path", ""),
             vm_req_arg=stage.add_var("vm_req_arg", ""),
@@ -446,6 +443,7 @@ class OSState:
             cfg_dblclick_ms=stage.add_var("cfg_dblclick_ms", 400),
             cfg_cursor_blink=stage.add_var("cfg_cursor_blink", 1),
             cfg_default_wm=stage.add_var("cfg_default_wm", "desktop"),
+            cfg_tty_mono=stage.add_var("cfg_tty_mono", 0),
             cfg_req_op=stage.add_var("cfg_req_op", ""),
             cfg_req_key=stage.add_var("cfg_req_key", ""),
             cfg_req_val=stage.add_var("cfg_req_val", ""),

@@ -8,7 +8,6 @@ import sys
 from sb3gen import ListMonitor, Project, TurboWarpConfig
 
 from penos.config import OS_VERSION, SCREEN_H, SCREEN_W, TARGET_FPS
-from penos.editor import build_editor_sprite
 from penos.fs import build_vfs_sprite
 from penos.gfx import build_gfx_sprite
 from penos.input import build_input_sprite
@@ -55,7 +54,6 @@ def build_penos(
     build_shell_sprite(project, state)
     build_pkg_sprite(project, state)
     build_session_sprite(project, state)
-    build_editor_sprite(project, state)
     build_runtime_sprite(project, state)
 
     project_dict, report = project.save_sb3(

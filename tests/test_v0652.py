@@ -11,8 +11,6 @@ from penos.config import (
     DL_CLIP_POP,
     DL_CLIP_PUSH,
     DL_TEXT,
-    ED_BAR_H,
-    ED_LINE_H,
     HALF_H,
     HALF_W,
     OS_VERSION,
@@ -192,7 +190,7 @@ def _clear_dl(vm: _MiniScratchVM) -> None:
 
 class V0652SmoothRenderTests(unittest.TestCase):
     def test_version_and_terminal_bottom_anchor_on_non_multiple_resize(self) -> None:
-        self.assertEqual(OS_VERSION, "0.7.0")
+        self.assertEqual(OS_VERSION, "0.8.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, _ = build_penos(out_path, optimize=False)
@@ -291,41 +289,6 @@ class V0652SmoothRenderTests(unittest.TestCase):
             proj_dict, _ = build_penos(out_path, optimize=False)
             vm = _PenMiniScratchVM(proj_dict)
             vm.boot()
-
-            # 1) Editor at height not divisible by ED_LINE_H (15):
-            # vp_h = 180 -> floor((180 - 24 - 6)/15) = 10 full rows, ceil((180 - 24 - 3)/15) = 11 rows!
-            # Row 10 (11th line, "ed_line_11") starts at vp_y + 27 + 10*15 = vp_y + 177 (3px visible inside 180)
-            vm.target_lists["Editor"]["ED_LINES"] = [f"ed_line_{i:02d}" for i in range(1, 30)]
-            vm.target_vars["Editor"]["ed_scroll"] = 0
-            vm.target_vars["Editor"]["ed_cur_line"] = 1
-            vm.stage_vars["os_mode"] = "gui"
-            vm.stage_vars["vp_app"] = "edit"
-            vm.stage_vars["vp_x"] = 20
-            vm.stage_vars["vp_y"] = 30
-            vm.stage_vars["vp_w"] = 340
-            vm.stage_vars["vp_h"] = 180
-            vm.stage_vars["vp_dirty"] = 2
-            _clear_dl(vm)
-            vm.broadcast("app:draw", targets_filter=("Editor",))
-
-            ed_texts = _collect_dl_texts(vm)
-            self.assertEqual(int(vm.target_vars["Editor"]["ed_vis"]), 10)
-            self.assertTrue(any(t[0] == "ed_line_10" for t in ed_texts))
-            partial_ed = [t for t in ed_texts if t[0] == "ed_line_11"]
-            self.assertEqual(len(partial_ed), 1)
-            self.assertAlmostEqual(partial_ed[0][2], 30 + ED_BAR_H + 3 + 10 * ED_LINE_H + 2)
-            # Scroll logic still uses vis_full=10 -> ed_sb_max = 29 - 10 = 19
-            self.assertEqual(int(vm.target_vars["Editor"]["ed_sb_max"]), 19)
-
-            # Even if ed_scroll > ed_sb_max during animation, ed_scroll stays untouched & thumb stays clamped
-            vm.target_vars["Editor"]["ed_scroll"] = 25
-            _clear_dl(vm)
-            vm.broadcast("app:draw", targets_filter=("Editor",))
-            self.assertEqual(int(vm.target_vars["Editor"]["ed_scroll"]), 25)
-            ed_sb_y = float(vm.target_vars["Editor"]["ed_sb_y"])
-            ed_sb_span = float(vm.target_vars["Editor"]["ed_sb_span"])
-            ed_sb_ty = float(vm.target_vars["Editor"]["ed_sb_ty"])
-            self.assertLessEqual(ed_sb_ty, ed_sb_y + ed_sb_span)
 
             # 2) Verify Gfx executes real Scratch blocks for partially clipped text without discarding it!
             vm.broadcast("os:init_core", targets_filter=("Gfx",))

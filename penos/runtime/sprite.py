@@ -8,10 +8,13 @@ from ..config import (
     DIRTY_FULL,
     KB_BACKSPACE,
     KB_CHAR,
+    KB_DELETE,
     KB_DOWN,
     KB_ENTER,
     KB_LEFT,
     KB_RIGHT,
+    KB_SCROLL_DOWN,
+    KB_SCROLL_UP,
     KB_UP,
     VFS_OK,
     VFS_OP_READ,
@@ -171,6 +174,17 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                 b.call(vm_exec.sync_sys, 0, 0, state.vp_w, state.vp_h, 1, "")
                 b.call(vm_exec.run_from, 1, VM_MAX_STEPS_CLI)
 
+    with b.def_proc("rt_drain_spawns", [], warp=True) as (drain_spawns_proc, _):
+        with b.repeat_until(state.vm_spawn_q.length() <= 0):
+            b.set_var(rt_spawn_p, state.vm_spawn_q[1])
+            b.delete_item(state.vm_spawn_q, 1)
+            b.set_var(rt_spawn_a, "")
+            with b.if_(state.vm_spawn_args.length() > 0):
+                b.set_var(rt_spawn_a, state.vm_spawn_args[1])
+                b.delete_item(state.vm_spawn_args, 1)
+            b.delete_all(state.vm_args)
+            b.call(launch_proc, rt_spawn_p, rt_spawn_a)
+
     with b.def_proc("rt_handle_cmd", [], warp=True) as (cmd_proc, _):
         with b.if_(state.vm_in_exec.eq(1)):
             cw.write("[vm] recursive script exec blocked", COL_TERM_RED)
@@ -188,6 +202,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
             b.set_var(state.vm_req_arg, "")
             b.set_var(state.vm_req_op, "")
             b.call(launch_proc, state.vm_req_path, rt_spawn_a)
+            b.call(drain_spawns_proc)
 
     with b.def_proc("rt_tick", [], warp=True) as (tick_proc, _):
         with b.if_(state.os_mode.ne("gui")):
@@ -221,9 +236,11 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                                 b.set_var(rt_key, "enter")
                             with b.if_(state.kb_evt_type[1].eq(KB_BACKSPACE)):
                                 b.set_var(rt_key, "backspace")
-                            with b.if_(state.kb_evt_type[1].eq(KB_UP)):
+                            with b.if_(state.kb_evt_type[1].eq(KB_DELETE)):
+                                b.set_var(rt_key, "delete")
+                            with b.if_((state.kb_evt_type[1].eq(KB_UP)).or_(state.kb_evt_type[1].eq(KB_SCROLL_UP))):
                                 b.set_var(rt_key, "up")
-                            with b.if_(state.kb_evt_type[1].eq(KB_DOWN)):
+                            with b.if_((state.kb_evt_type[1].eq(KB_DOWN)).or_(state.kb_evt_type[1].eq(KB_SCROLL_DOWN))):
                                 b.set_var(rt_key, "down")
                             with b.if_(state.kb_evt_type[1].eq(KB_LEFT)):
                                 b.set_var(rt_key, "left")
@@ -243,15 +260,7 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                             b.call(vm_exec.run_from, vm.proc_pc_tick[rt_pslot], VM_MAX_STEPS_GUI)
             b.change_var(rt_pid, 1)
 
-        with b.repeat_until(state.vm_spawn_q.length() <= 0):
-            b.set_var(rt_spawn_p, state.vm_spawn_q[1])
-            b.delete_item(state.vm_spawn_q, 1)
-            b.set_var(rt_spawn_a, "")
-            with b.if_(state.vm_spawn_args.length() > 0):
-                b.set_var(rt_spawn_a, state.vm_spawn_args[1])
-                b.delete_item(state.vm_spawn_args, 1)
-            b.delete_all(state.vm_args)
-            b.call(launch_proc, rt_spawn_p, rt_spawn_a)
+        b.call(drain_spawns_proc)
 
     with b.def_proc("rt_draw", [], warp=True) as (draw_proc, _):
         b.set_var(rt_pid, letter_of(4, state.vp_app) + 0)

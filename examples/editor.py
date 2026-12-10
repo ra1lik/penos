@@ -1,0 +1,668 @@
+"""PenOS v0.8.0 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
+# @pkg name=Editor icon=edit bin=/bin/editor.ps
+from penos import app, gfx, inp, sys, ui, vfs, floor, min, max
+
+app.window("Editor", 400, 250)
+
+# Pre-allocated line buffer (zero per-frame heap growth)
+lines: list[str] = []
+
+file_path: str = ""
+modified: int = 0
+status_msg: str = ""
+status_t: float = 0.0
+
+cur_l: int = 0
+cur_c: int = 0
+sel_active: int = 0
+sel_al: int = 0
+sel_ac: int = 0
+dragging_sel: int = 0
+
+ord_sl: int = 0
+ord_sc: int = 0
+ord_el: int = 0
+ord_ec: int = 0
+
+scroll_y: int = 0
+need_redraw: int = 1
+pending_act: int = 0  # 1=open, 2=save_as, 3=insert_prompt
+
+cursor_blink: int = 1
+blink_t: float = 0.0
+blink_vis: int = 1
+
+prev_w: float = 0.0
+prev_h: float = 0.0
+prev_foc: int = 1
+prev_mx: float = -1.0
+prev_my: float = -1.0
+
+
+def set_status(msg: str) -> None:
+    global status_msg, status_t, need_redraw
+    status_msg = msg
+    status_t = 2.0
+    need_redraw = 1
+
+
+def update_title() -> None:
+    name = file_path if file_path != "" else "Untitled"
+    if modified == 1:
+        app.set_title("Editor: *" + name)
+    else:
+        app.set_title("Editor: " + name)
+
+
+def norm_sel() -> None:
+    global ord_sl, ord_sc, ord_el, ord_ec
+    if sel_al < cur_l or (sel_al == cur_l and sel_ac <= cur_c):
+        ord_sl = sel_al
+        ord_sc = sel_ac
+        ord_el = cur_l
+        ord_ec = cur_c
+    else:
+        ord_sl = cur_l
+        ord_sc = cur_c
+        ord_el = sel_al
+        ord_ec = sel_ac
+
+
+def clamp_cursor() -> None:
+    global cur_l, cur_c
+    n = len(lines)
+    if n <= 0:
+        lines.append("")
+        n = 1
+    if cur_l < 0:
+        cur_l = 0
+    if cur_l >= n:
+        cur_l = n - 1
+    ln_len = len(lines[cur_l])
+    if cur_c < 0:
+        cur_c = 0
+    if cur_c > ln_len:
+        cur_c = ln_len
+
+
+def ensure_visible() -> None:
+    global scroll_y
+    vis = max(1, floor((sys.h - 42.0) / 15.0))
+    if cur_l < scroll_y:
+        scroll_y = cur_l
+    elif cur_l >= scroll_y + vis:
+        scroll_y = cur_l - vis + 1
+    max_scr = max(0, len(lines) - vis)
+    if scroll_y > max_scr:
+        scroll_y = max_scr
+    if scroll_y < 0:
+        scroll_y = 0
+
+
+def load_text(raw: str) -> None:
+    global cur_l, cur_c, sel_active, scroll_y, modified
+    lines.clear()
+    n = len(raw)
+    if n == 0:
+        lines.append("")
+    else:
+        pos = 0
+        while pos <= n:
+            idx = raw.find("\n", pos)
+            if idx < 0:
+                lines.append(raw[pos:n])
+                pos = n + 1
+            else:
+                lines.append(raw[pos:idx])
+                pos = idx + 1
+    cur_l = 0
+    cur_c = 0
+    sel_active = 0
+    scroll_y = 0
+    modified = 0
+
+
+def join_lines() -> str:
+    out = ""
+    n = len(lines)
+    i = 0
+    while i < n:
+        if i > 0:
+            out += "\n"
+        out += lines[i]
+        i += 1
+    return out
+
+
+def open_file(path: str) -> None:
+    global file_path, need_redraw
+    if path == "":
+        return
+    file_path = path
+    if vfs.exists(path) == 1 and vfs.isdir(path) == 0:
+        raw = vfs.read(path)
+        if sys.err == 0:
+            load_text(raw)
+            set_status("Loaded")
+        else:
+            load_text("")
+            set_status("Read err")
+    else:
+        load_text("")
+        set_status("New file")
+    update_title()
+    need_redraw = 1
+
+
+def save_file(path: str) -> None:
+    global file_path, modified, need_redraw
+    if path == "":
+        return
+    file_path = path
+    vfs.write(file_path, join_lines(), 0)
+    if sys.err == 0:
+        modified = 0
+        update_title()
+        set_status("Saved")
+    else:
+        set_status("Save err")
+    need_redraw = 1
+
+
+def get_sel_text() -> str:
+    if sel_active == 0:
+        return lines[cur_l]
+    norm_sel()
+    if ord_sl == ord_el:
+        return lines[ord_sl][ord_sc:ord_ec]
+    out = lines[ord_sl][ord_sc:]
+    i = ord_sl + 1
+    while i < ord_el:
+        out += "\n" + lines[i]
+        i += 1
+    out += "\n" + lines[ord_el][:ord_ec]
+    return out
+
+
+def delete_sel() -> None:
+    global cur_l, cur_c, sel_active, modified
+    if sel_active == 0:
+        return
+    norm_sel()
+    if ord_sl == ord_el:
+        ln = lines[ord_sl]
+        lines[ord_sl] = ln[:ord_sc] + ln[ord_ec:]
+    else:
+        head = lines[ord_sl][:ord_sc]
+        tail = lines[ord_el][ord_ec:]
+        lines[ord_sl] = head + tail
+        diff = ord_el - ord_sl
+        n = len(lines)
+        i = ord_sl + 1
+        while i + diff < n:
+            lines[i] = lines[i + diff]
+            i += 1
+        k = 0
+        while k < diff:
+            lines.pop()
+            k += 1
+    cur_l = ord_sl
+    cur_c = ord_sc
+    sel_active = 0
+    modified = 1
+    clamp_cursor()
+    ensure_visible()
+    update_title()
+
+
+def insert_text(txt: str) -> None:
+    global cur_l, cur_c, modified
+    if sel_active == 1:
+        delete_sel()
+    if txt == "":
+        return
+    ln = lines[cur_l]
+    before = ln[:cur_c]
+    after = ln[cur_c:]
+    n_txt = len(txt)
+    if txt.find("\n", 0) < 0:
+        lines[cur_l] = before + txt + after
+        cur_c += n_txt
+    else:
+        extra = 0
+        pos = 0
+        while pos < n_txt:
+            idx = txt.find("\n", pos)
+            if idx < 0:
+                pos = n_txt
+            else:
+                extra += 1
+                pos = idx + 1
+        old_n = len(lines)
+        k = 0
+        while k < extra:
+            lines.append("")
+            k += 1
+        i = old_n - 1
+        while i > cur_l:
+            lines[i + extra] = lines[i]
+            i -= 1
+        pos = 0
+        row = cur_l
+        first = 1
+        while pos <= n_txt:
+            idx = txt.find("\n", pos)
+            if idx < 0:
+                seg = txt[pos:n_txt]
+                lines[row] = seg + after
+                cur_l = row
+                cur_c = len(seg)
+                pos = n_txt + 1
+            else:
+                seg = txt[pos:idx]
+                if first == 1:
+                    lines[row] = before + seg
+                    first = 0
+                else:
+                    lines[row] = seg
+                row += 1
+                pos = idx + 1
+    modified = 1
+    ensure_visible()
+    update_title()
+
+
+def select_all() -> None:
+    global sel_active, sel_al, sel_ac, cur_l, cur_c, need_redraw
+    n = len(lines)
+    if n <= 0:
+        return
+    sel_al = 0
+    sel_ac = 0
+    cur_l = n - 1
+    cur_c = len(lines[cur_l])
+    sel_active = 1 if (cur_l > 0 or cur_c > 0) else 0
+    ensure_visible()
+    need_redraw = 1
+
+
+def do_copy() -> None:
+    txt = get_sel_text()
+    sys.clip_set(txt)
+    set_status("Copied")
+
+
+def do_cut() -> None:
+    global modified, cur_c, cur_l
+    if sel_active == 1:
+        sys.clip_set(get_sel_text())
+        delete_sel()
+    else:
+        sys.clip_set(lines[cur_l])
+        n = len(lines)
+        if n > 1:
+            i = cur_l
+            while i + 1 < n:
+                lines[i] = lines[i + 1]
+                i += 1
+            lines.pop()
+            if cur_l >= len(lines):
+                cur_l = len(lines) - 1
+            cur_c = 0
+        else:
+            lines[0] = ""
+            cur_c = 0
+        modified = 1
+        update_title()
+    set_status("Cut")
+
+
+def do_paste() -> None:
+    txt = sys.clip_get()
+    if txt != "":
+        insert_text(txt)
+        set_status("Pasted")
+
+
+def do_save() -> None:
+    global pending_act
+    if file_path == "":
+        pending_act = 2
+    else:
+        save_file(file_path)
+
+
+def init() -> None:
+    global cursor_blink, need_redraw
+    raw_cb = sys.cfg_get("cursor_blink")
+    cursor_blink = 1 if (raw_cb == "" or int(raw_cb) != 0) else 0
+    if sys.arg != "":
+        open_file(sys.arg)
+    else:
+        load_text("")
+        update_title()
+    need_redraw = 1
+
+
+def tick(dt: float) -> None:
+    global status_t, status_msg, blink_t, blink_vis, need_redraw, pending_act
+    global cur_l, cur_c, sel_active, sel_al, sel_ac, dragging_sel, scroll_y, modified
+    global prev_w, prev_h, prev_foc, prev_mx, prev_my
+
+    if pending_act == 1:
+        pending_act = 0
+        p = sys.prompt("Open file path:")
+        if p != "":
+            open_file(p)
+        return
+    elif pending_act == 2:
+        pending_act = 0
+        p = sys.prompt("Save file path:")
+        if p != "":
+            save_file(p)
+        return
+    elif pending_act == 3:
+        pending_act = 0
+        ins_s = sys.prompt("Insert text:")
+        if ins_s != "":
+            insert_text(ins_s)
+            set_status("Inserted")
+        return
+
+    if status_t > 0.0:
+        status_t -= dt
+        if status_t <= 0.0:
+            status_t = 0.0
+            status_msg = ""
+            need_redraw = 1
+
+    if sys.focused == 1:
+        if cursor_blink == 1:
+            blink_t += dt
+            if blink_t >= 0.5:
+                blink_t = 0.0
+                blink_vis = 0 if blink_vis == 1 else 1
+                need_redraw = 1
+        elif blink_vis == 0:
+            blink_vis = 1
+            need_redraw = 1
+
+    # Mouse wheel scrolling
+    if inp.mwheel != 0:
+        vis = max(1, floor((sys.h - 42.0) / 15.0))
+        max_scr = max(0, len(lines) - vis)
+        scroll_y = max(0, min(max_scr, scroll_y - inp.mwheel * 3))
+        need_redraw = 1
+
+    # Mouse click & drag in text area
+    if inp.mclick == 1 and inp.my >= 40.0 and inp.my < sys.h and inp.mx < sys.w - 12.0:
+        row = floor((inp.my - 40.0) / 15.0) + scroll_y
+        row = max(0, min(len(lines) - 1, row))
+        col = floor((inp.mx - 32.0 + 4.0) / 8.0)
+        col = max(0, min(len(lines[row]), col))
+        cur_l = row
+        cur_c = col
+        sel_al = row
+        sel_ac = col
+        sel_active = 0
+        dragging_sel = 1
+        blink_vis = 1
+        blink_t = 0.0
+        need_redraw = 1
+    elif dragging_sel == 1 and inp.mdown == 1:
+        row = floor((inp.my - 40.0) / 15.0) + scroll_y
+        row = max(0, min(len(lines) - 1, row))
+        col = floor((inp.mx - 32.0 + 4.0) / 8.0)
+        col = max(0, min(len(lines[row]), col))
+        if row != cur_l or col != cur_c:
+            cur_l = row
+            cur_c = col
+            sel_active = 1 if (cur_l != sel_al or cur_c != sel_ac) else 0
+            ensure_visible()
+            need_redraw = 1
+    if inp.mrelease == 1:
+        dragging_sel = 0
+
+    # Keyboard handling (focused only)
+    k = inp.key
+    if sys.focused == 1 and k != "":
+        blink_vis = 1
+        blink_t = 0.0
+        if inp.ctrl == 1:
+            if k == "a" or k == "A":
+                select_all()
+            elif k == "c" or k == "C":
+                do_copy()
+            elif k == "x" or k == "X":
+                do_cut()
+            elif k == "v" or k == "V":
+                do_paste()
+                need_redraw = 1
+            elif k == "s" or k == "S":
+                do_save()
+        elif k == "left" or k == "right" or k == "up" or k == "down":
+            if inp.shift == 1:
+                if sel_active == 0:
+                    sel_al = cur_l
+                    sel_ac = cur_c
+            else:
+                sel_active = 0
+            if k == "left":
+                if cur_c > 0:
+                    cur_c -= 1
+                elif cur_l > 0:
+                    cur_l -= 1
+                    cur_c = len(lines[cur_l])
+            elif k == "right":
+                if cur_c < len(lines[cur_l]):
+                    cur_c += 1
+                elif cur_l + 1 < len(lines):
+                    cur_l += 1
+                    cur_c = 0
+            elif k == "up":
+                if cur_l > 0:
+                    cur_l -= 1
+                    cur_c = min(cur_c, len(lines[cur_l]))
+            elif k == "down":
+                if cur_l + 1 < len(lines):
+                    cur_l += 1
+                    cur_c = min(cur_c, len(lines[cur_l]))
+            if inp.shift == 1:
+                sel_active = 1 if (cur_l != sel_al or cur_c != sel_ac) else 0
+            ensure_visible()
+            need_redraw = 1
+        elif k == "backspace":
+            if sel_active == 1:
+                delete_sel()
+            elif cur_c > 0:
+                ln = lines[cur_l]
+                lines[cur_l] = ln[: cur_c - 1] + ln[cur_c:]
+                cur_c -= 1
+                modified = 1
+                update_title()
+            elif cur_l > 0:
+                prev_len = len(lines[cur_l - 1])
+                lines[cur_l - 1] = lines[cur_l - 1] + lines[cur_l]
+                n = len(lines)
+                i = cur_l
+                while i + 1 < n:
+                    lines[i] = lines[i + 1]
+                    i += 1
+                lines.pop()
+                cur_l -= 1
+                cur_c = prev_len
+                modified = 1
+                ensure_visible()
+                update_title()
+            need_redraw = 1
+        elif k == "delete":
+            if sel_active == 1:
+                delete_sel()
+            elif cur_c < len(lines[cur_l]):
+                ln = lines[cur_l]
+                lines[cur_l] = ln[:cur_c] + ln[cur_c + 1 :]
+                modified = 1
+                update_title()
+            elif cur_l + 1 < len(lines):
+                lines[cur_l] = lines[cur_l] + lines[cur_l + 1]
+                n = len(lines)
+                i = cur_l + 1
+                while i + 1 < n:
+                    lines[i] = lines[i + 1]
+                    i += 1
+                lines.pop()
+                modified = 1
+                update_title()
+            need_redraw = 1
+        elif k == "enter":
+            insert_text("\n")
+            need_redraw = 1
+        elif len(k) == 1:
+            insert_text(k)
+            need_redraw = 1
+
+    if (
+        need_redraw == 1
+        or inp.mclick == 1
+        or inp.mrelease == 1
+        or inp.mx != prev_mx
+        or inp.my != prev_my
+        or sys.w != prev_w
+        or sys.h != prev_h
+        or sys.focused != prev_foc
+    ):
+        prev_mx = inp.mx
+        prev_my = inp.my
+        prev_w = sys.w
+        prev_h = sys.h
+        prev_foc = sys.focused
+        need_redraw = 0
+        app.redraw()
+
+
+def draw() -> None:
+    global pending_act, need_redraw
+    w = sys.w
+    h = sys.h
+    c_bg = ui.color("bg")
+    c_surf = ui.color("surface")
+    c_card = ui.color("card")
+    c_txt = ui.color("text")
+    c_mut = ui.color("muted")
+    c_acc = ui.color("accent")
+    c_acct = ui.color("accent_text")
+    c_brd = ui.color("border")
+
+    gfx.clear(c_bg)
+
+    # 1. Top toolbar (7 adaptive buttons)
+    gfx.rect(0, 0, w, 24, c_surf)
+    gfx.line(0, 24, w, 24, 1, c_brd)
+    bw = max(24.0, floor((w - 12.0 - 18.0) / 7.0))
+    bx = 6.0
+    if ui.button(bx, 3, bw, 18, "Save", 1) == 1:
+        do_save()
+    bx += bw + 3.0
+    if ui.button(bx, 3, bw, 18, "Open", 0) == 1:
+        pending_act = 1
+    bx += bw + 3.0
+    if ui.button(bx, 3, bw, 18, "All", 0) == 1:
+        select_all()
+    bx += bw + 3.0
+    if ui.button(bx, 3, bw, 18, "Copy", 0) == 1:
+        do_copy()
+    bx += bw + 3.0
+    if ui.button(bx, 3, bw, 18, "Cut", 0) == 1:
+        do_cut()
+        need_redraw = 1
+    bx += bw + 3.0
+    if ui.button(bx, 3, bw, 18, "Paste", 0) == 1:
+        do_paste()
+        need_redraw = 1
+    bx += bw + 3.0
+    if ui.button(bx, 3, bw, 18, "Ins", 0) == 1:
+        pending_act = 3
+
+    # 2. Path & status bar
+    gfx.rect(0, 25, w, 14, c_card)
+    gfx.line(0, 39, w, 39, 1, c_brd)
+    path_lbl = file_path if file_path != "" else "Untitled"
+    if modified == 1:
+        path_lbl = "*" + path_lbl
+    max_pch = max(8, floor((w - 140.0) / 6.5))
+    if len(path_lbl) > max_pch:
+        path_lbl = ".." + path_lbl[len(path_lbl) - max_pch + 2 :]
+    gfx.text(6, 28, 9, c_txt, path_lbl, 1)
+    if status_msg != "":
+        gfx.text(w - 64, 28, 9, c_acc, status_msg, 1)
+    else:
+        gfx.text(w - 70, 28, 9, c_mut, f"Ln {cur_l + 1}:{cur_c + 1}", 1)
+
+    # 3. Text area & gutter
+    gfx.rect(0, 40, 28, h - 40, c_card)
+    gfx.line(28, 40, 28, h, 1, c_brd)
+
+    if sel_active == 1:
+        norm_sel()
+
+    n_lines = len(lines)
+    vis = max(1, floor((h - 42.0) / 15.0))
+    max_cols = max(4, floor((w - 44.0) / 8.0))
+    row = 0
+    while row <= vis and scroll_y + row < n_lines:
+        li = scroll_y + row
+        ry = 41.0 + row * 15.0
+        if ry >= h:
+            break
+
+        # Active line highlight
+        if li == cur_l:
+            gfx.rect(29, ry, w - 29, 15, c_surf)
+
+        # Line number
+        gfx.text(4, ry + 2, 10, c_mut, f"{li + 1}", 1)
+
+        ln = lines[li]
+        ln_len = len(ln)
+        disp = ln[:max_cols] if ln_len > max_cols else ln
+
+        # Selection highlight on this line
+        if sel_active == 1 and li >= ord_sl and li <= ord_el:
+            sc = ord_sc if li == ord_sl else 0
+            ec = ord_ec if li == ord_el else ln_len
+            if sc < max_cols:
+                ec_c = min(ec, max_cols)
+                if ec_c > sc:
+                    sx = 32.0 + sc * 8.0
+                    sw = (ec_c - sc) * 8.0
+                    gfx.rect(sx, ry, sw, 14, c_acc)
+                    gfx.text(32, ry + 2, 12, c_txt, disp, 1)
+                    gfx.text(sx, ry + 2, 12, c_acct, disp[sc:ec_c], 1)
+                else:
+                    if ec > ln_len or li < ord_el:
+                        gfx.rect(32.0 + sc * 8.0, ry, 6, 14, c_acc)
+                    gfx.text(32, ry + 2, 12, c_txt, disp, 1)
+            else:
+                gfx.text(32, ry + 2, 12, c_txt, disp, 1)
+        else:
+            gfx.text(32, ry + 2, 12, c_txt, disp, 1)
+
+        # Cursor
+        if li == cur_l and cur_c <= max_cols:
+            cx = 32.0 + cur_c * 8.0
+            if sys.focused == 1:
+                if blink_vis == 1 or cursor_blink == 0:
+                    gfx.rect(cx, ry + 1, 2, 12, c_acc)
+            else:
+                gfx.box(cx, ry + 1, 2, 12, 1, c_mut)
+
+        row += 1
+
+    # 4. Vertical scrollbar
+    if n_lines > vis and h > 60:
+        sb_h = h - 48.0
+        th = max(14.0, floor((vis / n_lines) * sb_h))
+        max_scr = max(1, n_lines - vis)
+        ty = 44.0 + floor((scroll_y / max_scr) * (sb_h - th))
+        gfx.rect(w - 8, 44, 5, sb_h, c_card)
+        gfx.rect(w - 8, ty, 5, th, c_mut)

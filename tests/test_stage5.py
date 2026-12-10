@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.7.0")
+        self.assertEqual(OS_VERSION, "0.8.0")
         self.assertEqual(VM_MAX_STEPS_GUI, 1000000)
         self.assertEqual(VM_MAX_STEPS_CLI, 2000000)
         self.assertEqual(VM_CODE_STRIDE, 65536)
@@ -110,10 +110,9 @@ class Stage5Tests(unittest.TestCase):
             self.assertTrue(any(p.startswith("wm_toggle_max") for p in sess_procs))
             self.assertTrue(any(p.startswith("wm_mark_slot_dirty") for p in sess_procs))
 
-            # Shell and Editor wire assoc:resolve
-            for tname in ("Shell", "Editor"):
-                tgt = next(t for t in proj_dict["targets"] if t["name"] == tname)
-                self.assertIn("assoc:resolve", str(tgt["blocks"]))
+            # Shell wires assoc:resolve
+            sh = next(t for t in proj_dict["targets"] if t["name"] == "Shell")
+            self.assertIn("assoc:resolve", str(sh["blocks"]))
 
             # Shell uses data_showlist/data_hidelist for EXPORT_BUF
             sh = next(t for t in proj_dict["targets"] if t["name"] == "Shell")

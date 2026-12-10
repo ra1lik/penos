@@ -38,10 +38,10 @@ class V070ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_no_native_files_sprite_and_builtin_files_ps_on_boot(self) -> None:
-        self.assertEqual(OS_VERSION, "0.7.0")
+        self.assertEqual(OS_VERSION, "0.8.0")
         target_names = [t["name"] for t in self.proj_dict["targets"]]
         self.assertNotIn("Files", target_names)
-        self.assertEqual(len(target_names), 9)
+        self.assertEqual(len(target_names), 8)
 
         report = validate_project(self.proj_dict)
         self.assertGreater(report.total_blocks, 0)
@@ -157,7 +157,7 @@ class V070ReleaseTests(unittest.TestCase):
 
         vm.answer_queue.extend(["imported.txt", "hello_imp"])
         vm.run_shell("run /home/user/ed_probe.ps")
-        self.assertIn("edit", vm.stage_lists["WIN_APP"])
+        self.assertIn("app1", vm.stage_lists["WIN_APP"])
         self.assertEqual(vm.stage_vars["imp_dir"], "/home/user")
         err_imp, got_imp = vm.vfs_read("/home/user/imported.txt")
         self.assertEqual(err_imp, 0)

@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.7.0"
+OS_VERSION = "0.8.0"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -206,6 +206,7 @@ KB_LEFT = 7
 KB_RIGHT = 8
 KB_SCROLL_UP = 9
 KB_SCROLL_DOWN = 10
+KB_DELETE = 11
 
 # Display-list opcodes consumed by Gfx sprite
 DL_CLEAR = 1       # p1 = bg_color (-1 = transparent)
@@ -279,13 +280,7 @@ COL_WM_PREFIX_BG = M3_AMBER
 COL_WM_PREFIX_FG = M3_ON_PRIMARY
 COL_WHITE = 0xFFFFFF
 
-# Stage 4/6 Editor & PenScript Runtime constants
-ED_BAR_H = 24
-ED_LINE_H = 15
-ED_FONT_SIZE = 11
-COL_ED_BG = M3_SURF_LOW
-COL_ED_CUR_LINE = M3_SURF_HIGH
-COL_ED_GUTTER = M3_MUTED
+# Stage 4/6 PenScript Runtime constants
 
 VM_MAX_STEPS_GUI = 1000000
 VM_MAX_STEPS_CLI = 2000000

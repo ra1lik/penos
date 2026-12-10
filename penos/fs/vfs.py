@@ -157,6 +157,10 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         str(Path(__file__).resolve().parents[2] / "examples" / "files.py"),
         minify=True,
     )
+    _editor_src, _ = compile_file(
+        str(Path(__file__).resolve().parents[2] / "examples" / "editor.py"),
+        minify=True,
+    )
     _settings_src, _ = compile_file(
         str(Path(__file__).resolve().parents[2] / "examples" / "settings.py"),
         minify=True,
@@ -201,14 +205,14 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         )
         b.call(alloc_proc, "f", 3, "hostname", "penos", "boot")
         b.call(alloc_proc, "f", 3, "pkg.db", "", "boot")
-        b.call(alloc_proc, "f", 3, "apps.conf", "/bin/files.ps|Files|files\n/bin/settings.ps|Settings|gear", "boot")
+        b.call(alloc_proc, "f", 3, "apps.conf", "/bin/files.ps|Files|files\n/bin/editor.ps|Editor|edit\n/bin/settings.ps|Settings|gear", "boot")
         b.call(alloc_proc, "f", 3, "assoc.conf", ".vec=/bin/vector.ps", "boot")
         b.call(
             alloc_proc,
             "f",
             3,
             "settings.cfg",
-            "theme=dark\naccent=\nwallpaper=default\nanim_scale=1\nshow_fps=1\nwin_radius=8\nwin_shadow=1\nbg_grid=0\ndock_compact=0\nshow_tty=1\ndblclick_ms=400\ncursor_blink=1\ndefault_wm=desktop",
+            "theme=dark\naccent=\nwallpaper=default\nanim_scale=1\nshow_fps=1\nwin_radius=8\nwin_shadow=1\nbg_grid=0\ndock_compact=0\nshow_tty=1\ndblclick_ms=400\ncursor_blink=1\ndefault_wm=desktop\ntty_mono=0",
             "boot",
         )
         b.call(
@@ -399,6 +403,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         )
 
         b.call(alloc_proc, "f", 2, "files.ps", _files_src, "boot")
+        b.call(alloc_proc, "f", 2, "editor.ps", _editor_src, "boot")
         b.call(alloc_proc, "f", 2, "settings.ps", _settings_src, "boot")
         b.call(alloc_proc, "f", 7, "bounce.ps", bounce_src, "boot")
         b.call(alloc_proc, "f", 7, "sysreport.ps", sysreport_src, "boot")

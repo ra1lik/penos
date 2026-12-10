@@ -48,6 +48,7 @@ SYS_VAR_NAMES = frozenset(
         "vfs_bytes",
         "arg",
         "mwheel",
+        "ctrl",
     }
 )
 SYS_VAR_NAMES_LOWER = frozenset(n.lower() for n in SYS_VAR_NAMES)
@@ -2093,6 +2094,9 @@ class PenPyCompiler:
             if chain == ["inp", "shift"]:
                 self.used_vars.add("shift")
                 return "shift"
+            if chain == ["inp", "ctrl"]:
+                self.used_vars.add("ctrl")
+                return "ctrl"
             if chain == ["inp", "mwheel"]:
                 self.used_vars.add("mwheel")
                 return "mwheel"

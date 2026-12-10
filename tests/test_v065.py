@@ -353,7 +353,7 @@ class _MiniScratchVM:
     def broadcast(
         self,
         msg: str,
-        targets_filter: tuple[str, ...] = ("VFS", "Shell", "Pkg", "Session", "Editor", "Runtime"),
+        targets_filter: tuple[str, ...] = ("VFS", "Shell", "Pkg", "Session", "Runtime"),
     ) -> None:
         for tname, start_bid in self.receivers.get(msg, []):
             if tname not in targets_filter or start_bid is None:
@@ -401,7 +401,7 @@ class _MiniScratchVM:
 
 class V065Tests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.7.0")
+        self.assertEqual(OS_VERSION, "0.8.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -662,29 +662,15 @@ class V065Tests(unittest.TestCase):
             vm.run_shell("clip get")
             self.assertTrue(any("from_ps_app" in str(l) for l in vm.stage_lists["TTY_LINES"]))
 
-            # 2) Start desktop and verify Editor Ps pastes SYS_CLIPBOARD and Cp copies current line
+            # 2) Start desktop and verify `edit /home/user/note.txt` launches /bin/editor.ps
+            vm.vfs_write("/home/user/note.txt", "note_line_1")
             vm.stage_vars["os_mode"] = "gui"
             vm.stage_vars["wm_req_op"] = "startx"
             vm.stage_vars["wm_req_arg"] = "desktop"
             vm.broadcast("wm:cmd", targets_filter=("Session",))
-            vm.stage_vars["ed_req_path"] = "/home/user/note.txt"
-            vm.broadcast("ed:open", targets_filter=("Editor",))
-            vm.stage_vars["wm_req_op"] = "open"
-            vm.stage_vars["wm_req_arg"] = "edit"
-            vm.broadcast("wm:cmd", targets_filter=("Session",))
-            e_slot = vm.stage_lists["WIN_APP"].index("edit")
-            vm.stage_vars["wm_ms_target"] = "edit"
-            vm.stage_vars["ms_pressed"] = 1
-            vm.stage_vars["ms_x"] = vm.stage_lists["WIN_CX"][e_slot] + 140  # Ps button
-            vm.stage_vars["ms_y"] = vm.stage_lists["WIN_CY"][e_slot] + 10
-            vm.broadcast("os:tick", targets_filter=("Editor",))
-            self.assertEqual(vm.target_lists["Editor"]["ED_LINES"][0], "from_ps_app")
-
-            vm.target_lists["Editor"]["ED_LINES"][0] = "edited_line_42"
-            vm.stage_vars["ms_x"] = vm.stage_lists["WIN_CX"][e_slot] + 115  # Cp button
-            vm.broadcast("os:tick", targets_filter=("Editor",))
-            vm.stage_vars["ms_pressed"] = 0
-            self.assertEqual(vm.stage_vars["SYS_CLIPBOARD"], "edited_line_42")
+            vm.run_shell("edit /home/user/note.txt")
+            self.assertIn("app1", vm.stage_lists["WIN_APP"])
+            self.assertEqual(int(vm.stage_lists["PROC_ACTIVE"][1]), 1)
 
 
 if __name__ == "__main__":

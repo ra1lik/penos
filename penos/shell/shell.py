@@ -56,6 +56,7 @@ class ShellProcs:
     emit_multiline: ProcHandle
     assoc_lookup: ProcHandle
     apply_snap: ProcHandle
+    upsert_conf: ProcHandle
 
 
 def _emit_vfs_call(
@@ -337,6 +338,63 @@ def build_shell_procs(
 
     b.set_column("shell_cmds", header_note="SHELL BUILTIN COMMAND DISPATCHER")
 
+    with b.def_proc("sh_upsert_conf", ["path", "delim", "key", "new_line", "meta"], warp=True) as (upsert_conf_proc, args):
+        c_path, c_delim, c_key, c_new_line, c_meta = args
+        _emit_vfs_call(b, state, VFS_OP_READ, 1, c_path)
+        b.set_var(sh_s, "")
+        with b.if_(state.vfs_res_err.eq(VFS_OK)):
+            b.set_var(sh_s, state.vfs_res_data)
+        b.set_vars([(as_len, str_length(sh_s)), (as_i, 1), (as_line, ""), (as_lhs, ""), (as_eq, 0), (as_out, ""), (as_found, 0)])
+        with b.repeat_until(as_i > as_len + 1):
+            with b.if_else(as_i <= as_len) as (has_c, at_eof):
+                with has_c:
+                    b.set_var(as_ch, letter_of(as_i, sh_s))
+                with at_eof:
+                    b.set_var(as_ch, "\n")
+            with b.if_else(join("a", as_ch).eq("a\n")) as (eol_y, eol_n):
+                with eol_y:
+                    with b.if_(join("a", as_line).ne("a")):
+                        with b.if_((as_eq.eq(1)).and_(join("a", as_lhs).eq(join("a", c_key)))):
+                            b.set_var(as_line, c_new_line)
+                            b.set_var(as_found, 1)
+                        with b.if_else(join("a", as_out).eq("a")) as (o_f, o_n):
+                            with o_f:
+                                b.set_var(as_out, as_line)
+                            with o_n:
+                                b.set_var(as_out, join(as_out, join("\n", as_line)))
+                    b.set_vars([(as_line, ""), (as_lhs, ""), (as_eq, 0)])
+                with eol_n:
+                    with b.if_(join("a", as_ch).ne("a\r")):
+                        b.set_var(as_line, join(as_line, as_ch))
+                        with b.if_else((as_eq.eq(0)).and_(join("a", as_ch).eq(join("a", c_delim)))) as (hit_eq, body_c):
+                            with hit_eq:
+                                b.set_var(as_eq, 1)
+                            with body_c:
+                                with b.if_(as_eq.eq(0)):
+                                    b.set_var(as_lhs, join(as_lhs, as_ch))
+            b.change_var(as_i, 1)
+        with b.if_(as_found.eq(0)):
+            b.set_var(as_line, c_new_line)
+            with b.if_else(join("a", as_out).eq("a")) as (o_f2, o_n2):
+                with o_f2:
+                    b.set_var(as_out, as_line)
+                with o_n2:
+                    b.set_var(as_out, join(as_out, join("\n", as_line)))
+        _emit_vfs_call(b, state, VFS_OP_WRITE, 1, c_path, as_out, 0, c_meta)
+
+    with b.def_proc("sh_run_with_arg", ["app_path", "file_arg"], warp=True) as (run_arg_proc, args):
+        r_app, r_arg = args
+        _emit_vfs_call(b, state, VFS_OP_RESOLVE, state.sh_cwd_id, r_arg)
+        with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_r, no_r):
+            with ok_r:
+                _emit_vfs_call(b, state, VFS_OP_GET_PATH, state.vfs_res_id)
+                b.set_var(sh_s, state.vfs_res_data)
+            with no_r:
+                b.set_var(sh_s, r_arg)
+        b.delete_all(state.vm_args)
+        b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, r_app), (state.vm_req_arg, sh_s)])
+        b.broadcast_and_wait("vm:cmd")
+
     with b.def_proc(
         "sh_dispatch",
         ["cmd"],
@@ -350,7 +408,7 @@ def build_shell_procs(
         with b.if_(cmd.eq("help")):
             cw.write("Builtins: help clear pwd ls cd mkdir touch rm cat echo", COL_TERM_CYAN)
             cw.write("          uname sysinfo pkg startx files edit import export run", COL_TERM_CYAN)
-            cw.write("          assoc open snap cfg clip install", COL_TERM_CYAN)
+            cw.write("          assoc open snap cfg clip install tty mono", COL_TERM_CYAN)
             cw.write("Tips: Shift+Enter to paste, '>' or '>>' to redirect,", COL_TERM_MUTED)
             cw.write("      Up/Down history, Shift+Up/Down scroll, 'pkg list'.", COL_TERM_MUTED)
             b.stop_this_script()
@@ -636,48 +694,7 @@ def build_shell_procs(
                 b.stop_this_script()
 
             b.set_var(as_app, state.cmd_args[3])
-            _emit_vfs_call(b, state, VFS_OP_READ, 1, "/etc/assoc.conf")
-            b.set_var(sh_s, "")
-            with b.if_(state.vfs_res_err.eq(VFS_OK)):
-                b.set_var(sh_s, state.vfs_res_data)
-            b.set_vars([(as_len, str_length(sh_s)), (as_i, 1), (as_line, ""), (as_lhs, ""), (as_eq, 0), (as_out, ""), (as_found, 0)])
-            with b.repeat_until(as_i > as_len + 1):
-                with b.if_else(as_i <= as_len) as (has_c, at_eof):
-                    with has_c:
-                        b.set_var(as_ch, letter_of(as_i, sh_s))
-                    with at_eof:
-                        b.set_var(as_ch, "\n")
-                with b.if_else(as_ch.eq("\n")) as (eol_y, eol_n):
-                    with eol_y:
-                        with b.if_(as_line.ne("")):
-                            with b.if_else((as_eq.eq(1)).and_(as_lhs.eq(as_ext))) as (rep_y, rep_n):
-                                with rep_y:
-                                    b.set_var(as_line, join(as_ext, join("=", as_app)))
-                                    b.set_var(as_found, 1)
-                            with b.if_else(as_out.eq("")) as (o_f, o_n):
-                                with o_f:
-                                    b.set_var(as_out, as_line)
-                                with o_n:
-                                    b.set_var(as_out, join(as_out, join("\n", as_line)))
-                        b.set_vars([(as_line, ""), (as_lhs, ""), (as_eq, 0)])
-                    with eol_n:
-                        with b.if_(join("a", as_ch).ne("a\r")):
-                            b.set_var(as_line, join(as_line, as_ch))
-                            with b.if_else((as_eq.eq(0)).and_(as_ch.eq("="))) as (hit_eq, body_c):
-                                with hit_eq:
-                                    b.set_var(as_eq, 1)
-                                with body_c:
-                                    with b.if_(as_eq.eq(0)):
-                                        b.set_var(as_lhs, join(as_lhs, as_ch))
-                b.change_var(as_i, 1)
-            with b.if_(as_found.eq(0)):
-                b.set_var(as_line, join(as_ext, join("=", as_app)))
-                with b.if_else(as_out.eq("")) as (o_f2, o_n2):
-                    with o_f2:
-                        b.set_var(as_out, as_line)
-                    with o_n2:
-                        b.set_var(as_out, join(as_out, join("\n", as_line)))
-            _emit_vfs_call(b, state, VFS_OP_WRITE, 1, "/etc/assoc.conf", as_out, 0, "sys")
+            b.call(upsert_conf_proc, "/etc/assoc.conf", "=", as_ext, join(as_ext, join("=", as_app)), "sys")
             cw.write(join("assoc: ", join(as_ext, join("=", as_app))), COL_TERM_GREEN)
             b.stop_this_script()
 
@@ -700,28 +717,12 @@ def build_shell_procs(
                 b.stop_this_script()
             b.call(assoc_lookup_proc, sh_arg)
             with b.if_(state.assoc_res_app.ne("")):
-                _emit_vfs_call(b, state, VFS_OP_RESOLVE, state.sh_cwd_id, sh_arg)
-                with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_r, no_r):
-                    with ok_r:
-                        _emit_vfs_call(b, state, VFS_OP_GET_PATH, state.vfs_res_id)
-                        b.set_var(sh_s, state.vfs_res_data)
-                    with no_r:
-                        b.set_var(sh_s, sh_arg)
-                b.delete_all(state.vm_args)
-                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.assoc_res_app), (state.vm_req_arg, sh_s)])
-                b.broadcast_and_wait("vm:cmd")
+                b.call(run_arg_proc, state.assoc_res_app, sh_arg)
                 b.stop_this_script()
             with b.if_(state.assoc_cfg_app.ne("")):
                 cw.write(join("open: ", join(state.assoc_cfg_app, " not installed in VFS")), COL_TERM_RED)
                 b.stop_this_script()
-            b.set_var(state.ed_req_path, sh_arg)
-            b.broadcast_and_wait("ed:open")
-            with b.if_else(state.os_mode.eq("gui")) as (ed_gui, ed_tty):
-                with ed_gui:
-                    b.set_vars([(state.wm_req_op, "open"), (state.wm_req_arg, "edit")])
-                    b.broadcast_and_wait("wm:cmd")
-                with ed_tty:
-                    b.set_vars([(state.os_mode, "edit"), (state.os_dirty, DIRTY_FULL)])
+            b.call(run_arg_proc, "/bin/editor.ps", sh_arg)
             b.stop_this_script()
 
         # run <path> [args...]
@@ -743,16 +744,7 @@ def build_shell_procs(
             ):
                 b.call(assoc_lookup_proc, sh_arg)
                 with b.if_(state.assoc_res_app.ne("")):
-                    _emit_vfs_call(b, state, VFS_OP_RESOLVE, state.sh_cwd_id, sh_arg)
-                    with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_r2, no_r2):
-                        with ok_r2:
-                            _emit_vfs_call(b, state, VFS_OP_GET_PATH, state.vfs_res_id)
-                            b.set_var(sh_s, state.vfs_res_data)
-                        with no_r2:
-                            b.set_var(sh_s, sh_arg)
-                    b.delete_all(state.vm_args)
-                    b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, state.assoc_res_app), (state.vm_req_arg, sh_s)])
-                    b.broadcast_and_wait("vm:cmd")
+                    b.call(run_arg_proc, state.assoc_res_app, sh_arg)
                     b.stop_this_script()
                 with b.if_(state.assoc_cfg_app.ne("")):
                     cw.write(join("run: ", join(state.assoc_cfg_app, " not installed in VFS")), COL_TERM_RED)
@@ -766,16 +758,9 @@ def build_shell_procs(
         with b.if_(cmd.eq("edit")):
             with b.if_else(ex_argc >= 2) as (has_ep, no_ep):
                 with has_ep:
-                    b.set_var(state.ed_req_path, state.cmd_args[2])
+                    b.call(run_arg_proc, "/bin/editor.ps", state.cmd_args[2])
                 with no_ep:
-                    b.set_var(state.ed_req_path, "/home/user/untitled.txt")
-            b.broadcast_and_wait("ed:open")
-            with b.if_else(state.os_mode.eq("gui")) as (ed_gui, ed_tty):
-                with ed_gui:
-                    b.set_vars([(state.wm_req_op, "open"), (state.wm_req_arg, "edit")])
-                    b.broadcast_and_wait("wm:cmd")
-                with ed_tty:
-                    b.set_vars([(state.os_mode, "edit"), (state.os_dirty, DIRTY_FULL)])
+                    b.call(run_arg_proc, "/bin/editor.ps", "/home/user/untitled.txt")
             b.stop_this_script()
 
         # pkg
@@ -832,6 +817,7 @@ def build_shell_procs(
                     ("dblclick_ms", state.cfg_dblclick_ms),
                     ("cursor_blink", state.cfg_cursor_blink),
                     ("default_wm", state.cfg_default_wm),
+                    ("tty_mono", state.cfg_tty_mono),
                 ):
                     cw.write(join(f"{k_name}=", st_var), COL_TERM_TEXT)
                 b.stop_this_script()
@@ -901,10 +887,33 @@ def build_shell_procs(
                         with cl_n:
                             b.set_var(sh_s, join(sh_s, join(" ", state.cmd_args[sh_i])))
                     b.change_var(sh_i, 1)
-                b.set_var(state.sys_clipboard, sh_s)
+                b.set_vars([(state.sys_clipboard, sh_s), (state.os_clipboard, sh_s)])
                 cw.write(join("clip: set (", join(str_length(sh_s), " B)")), COL_TERM_GREEN)
                 b.stop_this_script()
             cw.write("Usage: clip <get|set <text>>", COL_TERM_CYAN)
+            b.stop_this_script()
+
+        # tty mono <on|off|1|0> / mono <on|off|1|0>
+        with b.if_((cmd.eq("tty")).or_(cmd.eq("mono"))):
+            b.set_var(sh_arg, "")
+            with b.if_else(cmd.eq("tty")) as (is_tty_c, is_mono_c):
+                with is_tty_c:
+                    with b.if_((ex_argc >= 3).and_(state.cmd_args[2].eq("mono"))):
+                        b.set_var(sh_arg, state.cmd_args[3])
+                with is_mono_c:
+                    with b.if_(ex_argc >= 2):
+                        b.set_var(sh_arg, state.cmd_args[2])
+            with b.if_((sh_arg.eq("on")).or_(sh_arg.eq("1")).or_(sh_arg.eq("true"))):
+                b.set_vars([(state.cfg_req_op, "set"), (state.cfg_req_key, "tty_mono"), (state.cfg_req_val, "1")])
+                b.broadcast_and_wait("cfg:call")
+                cw.write("tty: mono on", COL_TERM_GREEN)
+                b.stop_this_script()
+            with b.if_((sh_arg.eq("off")).or_(sh_arg.eq("0")).or_(sh_arg.eq("false"))):
+                b.set_vars([(state.cfg_req_op, "set"), (state.cfg_req_key, "tty_mono"), (state.cfg_req_val, "0")])
+                b.broadcast_and_wait("cfg:call")
+                cw.write("tty: mono off", COL_TERM_GREEN)
+                b.stop_this_script()
+            cw.write("Usage: tty mono <on|off>", COL_TERM_CYAN)
             b.stop_this_script()
 
         # Installed /bin/<cmd> lookup (pkg binary or user script)
@@ -1022,4 +1031,5 @@ def build_shell_procs(
         emit_multiline=emit_ml_proc,
         assoc_lookup=assoc_lookup_proc,
         apply_snap=apply_snap_proc,
+        upsert_conf=upsert_conf_proc,
     )

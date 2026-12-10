@@ -6,6 +6,7 @@ from sb3gen import (
     Project,
     Sprite,
     abs_,
+    join,
     key_pressed,
     letter_of,
     mouse_down,
@@ -20,6 +21,7 @@ from ..config import (
     HALF_W,
     KB_BACKSPACE,
     KB_CHAR,
+    KB_DELETE,
     KB_DOWN,
     KB_ENTER,
     KB_LEFT,
@@ -43,6 +45,7 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
 
     special_entries: list[tuple[str, str, str, int, int]] = [
         ("backspace", "", "", KB_BACKSPACE, 1),
+        ("delete", "", "", KB_DELETE, 1),
         ("enter", "", "", KB_ENTER, 0),
         ("up arrow", "", "", KB_UP, 1),
         ("down arrow", "", "", KB_DOWN, 1),
@@ -123,6 +126,7 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
                 (kb_repeating, 0),
                 (kb_any_prev, 0),
                 (state.kb_shift, 0),
+                (state.kb_ctrl, 0),
             ]
         )
 
@@ -172,9 +176,16 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
             with sh_up:
                 b.set_var(state.kb_shift, 0)
 
+        with b.if_else(key_pressed(join("control", ""))) as (ct_down, ct_up):
+            with ct_down:
+                b.set_var(state.kb_ctrl, 1)
+            with ct_up:
+                b.set_var(state.kb_ctrl, 0)
+
         with b.if_(
             key_pressed("any")
             .or_(key_pressed("backspace"))
+            .or_(key_pressed("delete"))
             .or_(key_pressed("enter"))
         ):
             b.set_var(kb_any_prev, 1)

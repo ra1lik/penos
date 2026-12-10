@@ -72,6 +72,7 @@ class RefPenScriptVM:
             "mshift": 0,
             "key": "",
             "shift": 0,
+            "ctrl": 0,
             "mwheel": 0,
             "argc": 0,
             "arg": "",
@@ -91,6 +92,8 @@ class RefPenScriptVM:
         self.vfs: dict[str, str] = {}
         self.vfs_dirs: set[str] = {"/"}
         self.clipboard: str = ""
+        self.cfg: dict[str, str] = {"cursor_blink": "1", "tty_mono": "0"}
+        self.prompts: list[str] = []
         self.win_titles: list[str] = []
         self.closed: bool = False
         self.exports: list[tuple[str, str]] = []
@@ -570,7 +573,32 @@ class RefPenScriptVM:
             elif op == "WIN_CLOSE":
                 self.closed = True
                 break
-            elif op in ("CLEAR", "RECT", "BOX", "LINE", "CIRCLE", "RING", "TEXT", "REDRAW"):
+            elif op == "UI_COLOR":
+                self.vars[ins[2][1]] = 0xFFFFFF
+            elif op == "UI_HIT":
+                self.vars[ins[5][1]] = 0
+            elif op in ("UI_BUTTON", "UI_TAB"):
+                self.vars[ins[6][1]] = 0
+            elif op == "UI_TOGGLE":
+                self.vars[ins[5][1]] = self._ev(ins[3])
+            elif op == "UI_SLIDER":
+                self.vars[ins[7][1]] = self._ev(ins[4])
+            elif op == "CFG_GET":
+                k = str(self._ev(ins[1]))
+                self.vars[ins[2][1]] = self.cfg.get(k, "")
+                self.vars["err"] = 0 if k in self.cfg else 1
+            elif op == "CFG_SET":
+                k = str(self._ev(ins[1]))
+                self.cfg[k] = str(self._ev(ins[2]))
+                self.vars["err"] = 0
+            elif op == "SYS_PROMPT":
+                self.vars[ins[2][1]] = self.prompts.pop(0) if self.prompts else ""
+                self.vars["err"] = 0
+            elif op == "SYS_OPEN_EDITOR":
+                self.spawns.append("/bin/editor.ps")
+                self.spawn_args.append(str(self._ev(ins[1])))
+                self.vars["err"] = 0
+            elif op in ("CLEAR", "RECT", "BOX", "LINE", "CIRCLE", "RING", "TEXT", "REDRAW", "UI_PANEL", "CFG_RELOAD", "SYS_IMPORT_FILE"):
                 pass
             else:
                 raise ValueError(f"Unhandled op: {op}")

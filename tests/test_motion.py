@@ -417,7 +417,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.7.0")
+        self.assertEqual(OS_VERSION, "0.8.0")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)
@@ -507,12 +507,11 @@ class MotionTests(unittest.TestCase):
             gfx_ops = {blk.get("opcode") for blk in gfx["blocks"].values()}
             self.assertIn("operator_mathop", gfx_ops)
 
-            # Interactive scrollbar state in Editor, Shell
-            for tname, vprefix in (("Editor", "ed_sb_"), ("Shell", "sh_sb_")):
-                tgt = next(t for t in proj_dict["targets"] if t["name"] == tname)
-                tvars = {v[0] for v in tgt["variables"].values()}
-                self.assertIn(f"{vprefix}drag", tvars, f"{tname} missing {vprefix}drag")
-                self.assertIn(f"{vprefix}hover", tvars, f"{tname} missing {vprefix}hover")
+            # Interactive scrollbar state in Shell
+            sh_tgt = next(t for t in proj_dict["targets"] if t["name"] == "Shell")
+            tvars = {v[0] for v in sh_tgt["variables"].values()}
+            self.assertIn("sh_sb_drag", tvars, "Shell missing sh_sb_drag")
+            self.assertIn("sh_sb_hover", tvars, "Shell missing sh_sb_hover")
 
             # Verify icon constants are distinct 1..9
             icons = {ICON_TERM, ICON_FILES, ICON_EDIT, ICON_CUBE, ICON_PAINT, ICON_VECTOR, ICON_PS, ICON_UP, ICON_FILE}

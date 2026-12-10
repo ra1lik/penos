@@ -512,6 +512,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (state.cfg_dblclick_ms, 400),
                 (state.cfg_cursor_blink, 1),
                 (state.cfg_default_wm, "desktop"),
+                (state.cfg_tty_mono, 0),
             ]
         )
 
@@ -598,6 +599,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             ("dock_compact", state.cfg_dock_compact),
             ("show_tty", state.cfg_show_tty),
             ("cursor_blink", state.cfg_cursor_blink),
+            ("tty_mono", state.cfg_tty_mono),
         ):
             with b.if_(k_arg.eq(bk_name)):
                 b.set_var(bk_var, cfg_r)
@@ -688,7 +690,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wm_full_dirty, 1),
                 (state.os_dirty, DIRTY_FULL),
                 (state.app_dirty_term, DIRTY_FULL),
-                (state.app_dirty_edit, DIRTY_FULL),
             ]
         )
 
@@ -707,6 +708,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             ("dblclick_ms", state.cfg_dblclick_ms),
             ("cursor_blink", state.cfg_cursor_blink),
             ("default_wm", state.cfg_default_wm),
+            ("tty_mono", state.cfg_tty_mono),
         )
         cfg_expr = cfg_pairs[-1][1]
         for idx in range(len(cfg_pairs) - 2, -1, -1):
@@ -774,6 +776,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             ("dblclick_ms", state.cfg_dblclick_ms),
             ("cursor_blink", state.cfg_cursor_blink),
             ("default_wm", state.cfg_default_wm),
+            ("tty_mono", state.cfg_tty_mono),
         ):
             with b.if_(k_arg.eq(k_name)):
                 b.set_var(state.cfg_res_val, st_var)
@@ -832,8 +835,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         b.set_var(wm_top_app, state.win_app[slot])
         with b.if_(wm_top_app.eq("term")):
             b.set_var(state.app_dirty_term, DIRTY_FULL)
-        with b.if_(wm_top_app.eq("edit")):
-            b.set_var(state.app_dirty_edit, DIRTY_FULL)
         with b.if_(letter_of(1, wm_top_app).eq("a")):
             b.set_var(wm_pid, letter_of(4, wm_top_app) + 0)
             with b.if_((wm_pid >= 1).and_(wm_pid <= VM_MAX_GUI_PROCS)):
@@ -1176,9 +1177,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(app_name.eq("term")):
             b.add_to_list(state.win_title, "Terminal")
             b.set_vars([(wm_nx, 24), (wm_ny, 18), (wm_nw, 344), (wm_nh, 224)])
-        with b.if_(app_name.eq("edit")):
-            b.add_to_list(state.win_title, "Editor")
-            b.set_vars([(wm_nx, 210), (wm_ny, 36), (wm_nw, 368), (wm_nh, 240)])
         with b.if_(letter_of(1, app_name).eq("a")):
             b.set_var(wm_pid, letter_of(4, app_name) + 0)
             b.add_to_list(state.win_title, state.vm_app_title)
@@ -1448,7 +1446,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
         for lbl, kind, tgt, ic in (
             ("Terminal", "builtin", "term", "term"),
-            ("Editor", "builtin", "edit", "edit"),
         ):
             b.add_to_list(lnch_labels, lbl)
             b.add_to_list(lnch_kinds, kind)
@@ -1509,12 +1506,14 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.def_proc("wm_tick", [], warp=True) as (wm_tick_proc, _):
         with b.if_(state.os_mode.ne("gui")):
-            with b.if_else(state.os_mode.eq("edit")) as (ed_w, tty_w):
-                with ed_w:
-                    b.set_var(state.wm_wheel_target, "edit")
-                with tty_w:
-                    b.set_var(state.wm_wheel_target, "term")
-            b.set_vars([(state.wm_kb_target, "term"), (state.wm_ms_target, ""), (state.wm_ms_busy, 0)])
+            b.set_vars(
+                [
+                    (state.wm_wheel_target, "term"),
+                    (state.wm_kb_target, "term"),
+                    (state.wm_ms_target, ""),
+                    (state.wm_ms_busy, 0),
+                ]
+            )
             b.stop_this_script()
 
         b.set_vars(
@@ -1609,7 +1608,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                 b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, "/bin/files.ps"), (state.vm_req_arg, "")])
                                 b.broadcast_and_wait("vm:cmd")
                             with b.if_((state.ms_x >= 166).and_(state.ms_x < 212)):
-                                b.call(open_app_proc, "edit")
+                                b.delete_all(state.vm_args)
+                                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, "/bin/editor.ps"), (state.vm_req_arg, "")])
+                                b.broadcast_and_wait("vm:cmd")
                             with b.if_((state.ms_x >= 216).and_(state.ms_x < 254)):
                                 b.call(exit_tty_proc)
                             b.stop_this_script()
@@ -1676,7 +1677,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             b.broadcast_and_wait("vm:cmd")
                             b.stop_this_script()
                         with b.if_((wm_ev_t.eq(KB_CHAR)).and_((wm_ev_v.eq("e")).or_(wm_ev_v.eq("E")))):
-                            b.call(open_app_proc, "edit")
+                            b.delete_all(state.vm_args)
+                            b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, "/bin/editor.ps"), (state.vm_req_arg, "")])
+                            b.broadcast_and_wait("vm:cmd")
                             b.stop_this_script()
                         with b.if_(
                             ((wm_ev_t.eq(KB_CHAR)).and_((wm_ev_v.eq("n")).or_(wm_ev_v.eq("N"))))
@@ -2140,7 +2143,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_((app_arg.eq("files")).or_(contains(label_arg, "files"))):
             b.set_var(wm_icon_id, ICON_FILES)
             b.stop_this_script()
-        with b.if_(app_arg.eq("edit")):
+        with b.if_((app_arg.eq("edit")).or_(contains(label_arg, "editor"))):
             b.set_var(wm_icon_id, ICON_EDIT)
             b.stop_this_script()
         with b.if_((app_arg.eq("gear")).or_(contains(label_arg, "settings"))):
@@ -3088,7 +3091,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wm_fps_dirty, 0),
                 (wm_hover_dirty, 0),
                 (state.app_dirty_term, 0),
-                (state.app_dirty_edit, 0),
                 (state.os_fps_changed, 0),
             ]
         )
@@ -3185,7 +3187,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             .or_(wm_bar_dirty.eq(1))
             .or_(an_busy.eq(1))
             .or_(state.app_dirty_term.eq(DIRTY_FULL))
-            .or_(state.app_dirty_edit.eq(DIRTY_FULL))
             .or_(wm_any_full.eq(1))
         ):
             b.call(draw_full_scene_proc)
@@ -3196,7 +3197,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             (wm_fps_dirty.eq(0))
             .and_(wm_hover_dirty.eq(0))
             .and_(state.app_dirty_term.eq(0))
-            .and_(state.app_dirty_edit.eq(0))
             .and_(wm_any_dirty.eq(0))
         ):
             b.stop_this_script()
@@ -3465,7 +3465,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             [
                                 (wm_full_dirty, 1),
                                 (state.app_dirty_term, DIRTY_FULL),
-                                (state.app_dirty_edit, DIRTY_FULL),
                             ]
                         )
                         b.set_var(wm_pid, 1)
@@ -3482,10 +3481,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_var(wm_full_dirty, 1)
         with b.if_(state.wm_req_op.eq("close_app")):
             b.set_var(wm_slot, state.win_app.item_num(join("app", state.vm_req_pid)))
-            with b.if_(wm_slot > 0):
-                b.call(close_slot_proc, wm_slot)
-        with b.if_(state.wm_req_op.eq("close_edit")):
-            b.set_var(wm_slot, state.win_app.item_num("edit"))
             with b.if_(wm_slot > 0):
                 b.call(close_slot_proc, wm_slot)
         with b.if_(state.wm_req_op.eq("exit")):
