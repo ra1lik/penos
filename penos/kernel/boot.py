@@ -161,7 +161,6 @@ def build_stage_boot(project: Project, state: OSState) -> None:
                 (state.cfg_dblclick_ms, 400),
                 (state.cfg_cursor_blink, 1),
                 (state.cfg_default_wm, "desktop"),
-                (state.cfg_tty_mono, 0),
                 (state.cfg_req_op, ""),
                 (state.cfg_req_key, ""),
                 (state.cfg_req_val, ""),

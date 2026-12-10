@@ -1,4 +1,4 @@
-"""Real Scratch-block & RefPenScriptVM tests for PenOS v0.8.0: PenPy Editor, OS clipboard/Ctrl, Mono TTY, and <64% budget."""
+﻿"""Real Scratch-block & RefPenScriptVM tests for PenOS v0.8.0: PenPy Editor, OS clipboard/Ctrl, Mono TTY, and <64% budget."""
 from __future__ import annotations
 
 import os
@@ -38,7 +38,7 @@ class V080ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_no_native_editor_sprite_and_builtin_editor_ps_on_boot(self) -> None:
-        self.assertEqual(OS_VERSION, "0.8.0")
+        self.assertEqual(OS_VERSION, "0.8.1")
         target_names = [t["name"] for t in self.proj_dict["targets"]]
         self.assertNotIn("Editor", target_names)
         self.assertNotIn("Files", target_names)
@@ -170,10 +170,7 @@ class V080ReleaseTests(unittest.TestCase):
         vm = _MiniScratchVM(self.raw_proj_dict)
         vm.boot()
 
-        # Enable monochrome TTY via Shell command
-        vm.run_shell("tty mono on")
-        self.assertEqual(int(vm.stage_vars["cfg_tty_mono"]), 1)
-
+        self.assertNotIn("cfg_tty_mono", vm.stage_vars)
         vm.stage_vars["os_mode"] = "tty"
         vm.stage_vars["os_dirty"] = 2
         for lst in ("DL_OP", "DL_X", "DL_Y", "DL_W", "DL_H", "DL_P1", "DL_P2", "DL_STR"):
@@ -192,20 +189,6 @@ class V080ReleaseTests(unittest.TestCase):
             if int(op) == DL_TEXT
         }
         self.assertEqual(text_cols, {0xFFFFFF})
-
-        # Disable monochrome TTY
-        vm.run_shell("mono off")
-        self.assertEqual(int(vm.stage_vars["cfg_tty_mono"]), 0)
-        vm.stage_vars["os_dirty"] = 2
-        for lst in ("DL_OP", "DL_X", "DL_Y", "DL_W", "DL_H", "DL_P1", "DL_P2", "DL_STR"):
-            vm.stage_lists[lst].clear()
-        vm.broadcast("os:draw", targets_filter=("Shell",))
-        text_cols_color = {
-            int(vm.stage_lists["DL_P1"][i])
-            for i, op in enumerate(vm.stage_lists["DL_OP"])
-            if int(op) == DL_TEXT
-        }
-        self.assertGreater(len(text_cols_color), 1)
 
     def test_5_project_json_budget_under_64_percent(self) -> None:
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0

@@ -1,4 +1,4 @@
-"""Automated tests for PenOS Stage 4: no-Escape controls, Runtime VM, Editor, ask-import."""
+﻿"""Automated tests for PenOS Stage 4: no-Escape controls, Runtime VM, Editor, ask-import."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage4Tests(unittest.TestCase):
     def test_stage4_runtime_editor_import_and_no_escape(self) -> None:
-        self.assertEqual(OS_VERSION, "0.8.0")
+        self.assertEqual(OS_VERSION, "0.8.1")
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")

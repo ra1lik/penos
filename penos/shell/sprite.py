@@ -13,8 +13,11 @@ from ..config import (
     DIRTY_PARTIAL,
     KB_BACKSPACE,
     KB_CHAR,
+    KB_DELETE,
     KB_DOWN,
     KB_ENTER,
+    KB_LEFT,
+    KB_RIGHT,
     KB_SCROLL_DOWN,
     KB_SCROLL_UP,
     KB_UP,
@@ -40,6 +43,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     cw = ConsoleWriter(sp, b, state)
 
     sh_input = sp.add_var("sh_input", "")
+    sh_cursor = sp.add_var("sh_cursor", 0)
     sh_draft = sp.add_var("sh_draft", "")
     sh_hist_pos = sp.add_var("sh_hist_pos", 0)
     sh_hist = sp.add_list("SH_HIST")
@@ -79,6 +83,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         state,
         dl,
         sh_input,
+        sh_cursor,
         cursor_on,
         tty_dirty_input,
         tty_dirty_cursor,
@@ -99,25 +104,31 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
 
     b.set_column("shell_loop", header_note="SHELL TICK, KEYBOARD EVENTS & BOOT MOTD")
 
-    with b.def_proc("sh_backspace", [], warp=True) as (bs_proc, _):
+    with b.def_proc("sh_splice", ["pre_len", "suf_start", "txt", "new_cur"], warp=True) as (splice_proc, args):
+        pre_len, suf_start, txt_arg, new_cur = args
         b.set_var(bs_len, str_length(sh_input))
-        with b.if_(bs_len <= 0):
-            b.stop_this_script()
         b.set_vars([(bs_tmp, ""), (bs_k, 1)])
-        with b.repeat(bs_len - 1):
-            from sb3gen import letter_of
-
+        with b.repeat(pre_len):
             b.set_var(bs_tmp, join(bs_tmp, letter_of(bs_k, sh_input)))
             b.change_var(bs_k, 1)
-        b.set_var(sh_input, bs_tmp)
-        b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0)])
-        with b.if_else(state.tty_scroll > 0) as (bs_scr, bs_nscr):
-            with bs_scr:
+        with b.if_(txt_arg.ne("")):
+            b.set_var(bs_tmp, join(bs_tmp, txt_arg))
+        b.set_var(bs_k, suf_start)
+        with b.repeat_until(bs_k > bs_len):
+            b.set_var(bs_tmp, join(bs_tmp, letter_of(bs_k, sh_input)))
+            b.change_var(bs_k, 1)
+        b.set_vars([(sh_input, bs_tmp), (sh_cursor, new_cur), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
+        with b.if_else(state.tty_scroll > 0) as (sp_scr, sp_nscr):
+            with sp_scr:
                 b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
-            with bs_nscr:
+            with sp_nscr:
                 with b.if_(state.os_dirty.eq(0)):
                     b.set_var(state.os_dirty, DIRTY_PARTIAL)
-        b.set_var(state.app_dirty_term, DIRTY_FULL)
+
+    with b.def_proc("sh_insert_at", ["txt"], warp=True) as (ins_proc, args):
+        (txt_arg,) = args
+        b.clamp_var(sh_cursor, 0, str_length(sh_input))
+        b.call(splice_proc, sh_cursor, sh_cursor + 1, txt_arg, sh_cursor + str_length(txt_arg))
 
     with b.def_proc("sh_tick", [], warp=True) as (tick_proc, _):
         b.set_var(ev_n, state.kb_evt_type.length())
@@ -241,22 +252,36 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                 with b.if_else(state.kb_ctrl.eq(1)) as (ctrl_ch, norm_ch):
                     with ctrl_ch:
                         with b.if_((ev_v.eq("v")).and_(state.sys_clipboard.ne(""))):
-                            b.set_var(sh_input, join(sh_input, state.sys_clipboard))
-                            b.set_vars([(cursor_on, 1), (cur_t, 0), (tty_dirty_input, 1), (state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+                            b.call(ins_proc, state.sys_clipboard)
+                            b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
                         with b.if_((ev_v.eq("c")).and_(sh_input.ne(""))):
                             b.set_vars([(state.sys_clipboard, sh_input), (state.os_clipboard, sh_input)])
                     with norm_ch:
-                        b.set_var(sh_input, join(sh_input, ev_v))
-                        b.set_vars([(cursor_on, 1), (cur_t, 0), (tty_dirty_input, 1), (state.app_dirty_term, DIRTY_FULL)])
-                        with b.if_else(state.tty_scroll > 0) as (was_scr, not_scr):
-                            with was_scr:
-                                b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
-                            with not_scr:
-                                with b.if_(state.os_dirty.eq(0)):
-                                    b.set_var(state.os_dirty, DIRTY_PARTIAL)
+                        b.call(ins_proc, ev_v)
 
             with b.if_(ev_t.eq(KB_BACKSPACE)):
-                b.call(bs_proc)
+                b.clamp_var(sh_cursor, 0, str_length(sh_input))
+                with b.if_(sh_cursor > 0):
+                    b.call(splice_proc, sh_cursor - 1, sh_cursor + 1, "", sh_cursor - 1)
+
+            with b.if_(ev_t.eq(KB_DELETE)):
+                b.clamp_var(sh_cursor, 0, str_length(sh_input))
+                with b.if_(sh_cursor < str_length(sh_input)):
+                    b.call(splice_proc, sh_cursor, sh_cursor + 2, "", sh_cursor)
+
+            with b.if_(ev_t.eq(KB_LEFT)):
+                with b.if_(sh_cursor > 0):
+                    b.change_var(sh_cursor, -1)
+                    b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
+                    with b.if_(state.os_dirty.eq(0)):
+                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+
+            with b.if_(ev_t.eq(KB_RIGHT)):
+                with b.if_(sh_cursor < str_length(sh_input)):
+                    b.change_var(sh_cursor, 1)
+                    b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
+                    with b.if_(state.os_dirty.eq(0)):
+                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
 
             with b.if_(ev_t.eq(KB_UP)):
                 with b.if_(sh_hist.length() > 0):
@@ -266,7 +291,8 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                         with prev_up:
                             with b.if_(sh_hist_pos > 1):
                                 b.change_var(sh_hist_pos, -1)
-                    b.set_vars([(sh_input, sh_hist[sh_hist_pos]), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
+                    b.set_var(sh_input, sh_hist[sh_hist_pos])
+                    b.set_vars([(sh_cursor, str_length(sh_input)), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
                     with b.if_else(state.tty_scroll > 0) as (hu_scr, hu_nscr):
                         with hu_scr:
                             b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
@@ -282,7 +308,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                             b.set_var(sh_input, sh_hist[sh_hist_pos])
                         with end_h:
                             b.set_vars([(sh_hist_pos, 0), (sh_input, sh_draft)])
-                    b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
+                    b.set_vars([(sh_cursor, str_length(sh_input)), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
                     with b.if_else(state.tty_scroll > 0) as (hd_scr, hd_nscr):
                         with hd_scr:
                             b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
@@ -322,6 +348,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_vars(
                             [
                                 (sh_input, ""),
+                                (sh_cursor, 0),
                                 (sh_draft, ""),
                                 (sh_hist_pos, 0),
                                 (state.os_dirty, DIRTY_FULL),
@@ -339,6 +366,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         b.set_vars(
             [
                 (sh_input, ""),
+                (sh_cursor, 0),
                 (sh_draft, ""),
                 (sh_hist_pos, 0),
                 (cursor_on, 1),
@@ -504,12 +532,9 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
             b.ask_and_wait("Paste command or text into Terminal:")
             b.set_var(imp_raw, answer())
             with b.if_(imp_raw.ne("")):
-                b.set_var(sh_input, join(sh_input, imp_raw))
+                b.call(ins_proc, imp_raw)
                 b.set_vars(
                     [
-                        (cursor_on, 1),
-                        (cur_t, 0),
-                        (tty_dirty_input, 1),
                         (state.tty_scroll, 0),
                         (state.os_dirty, DIRTY_FULL),
                         (state.app_dirty_term, DIRTY_FULL),

@@ -1,4 +1,4 @@
-"""Graphical File Manager (Files) for PenOS v0.8.0 built on ui.* and vfs.*."""
+"""Graphical File Manager (Files) for PenOS v0.8.1 built on ui.* and vfs.*."""
 # @pkg name=Files icon=files bin=/bin/files.ps
 from penos import app, gfx, inp, sys, ui, vfs, floor, min, max
 
@@ -15,6 +15,7 @@ cur_dir: str = "/home/user"
 sel_idx: int = 0
 scroll: int = 0
 status_msg: str = ""
+cut_path: str = ""
 need_redraw: int = 1
 pending_act: int = 0
 pending_refresh: int = 0
@@ -181,17 +182,104 @@ def open_item(idx: int) -> None:
     need_redraw = 1
 
 
-def copy_selected_path() -> None:
-    global status_msg, need_redraw
+def base_name(path: str) -> str:
+    n = len(path)
+    i = n - 1
+    while i >= 0 and path[i] != "/":
+        i -= 1
+    return path[i + 1 :]
+
+
+def make_unique_dest(dir_path: str, fname: str) -> str:
+    cand = join_path(dir_path, fname)
+    if vfs.exists(cand) == 0:
+        return cand
+    n = len(fname)
+    dot = -1
+    i = n - 1
+    while i > 0:
+        if fname[i] == ".":
+            dot = i
+            break
+        i -= 1
+    if dot > 0:
+        stem = fname[:dot]
+        ext = fname[dot:]
+    else:
+        stem = fname
+        ext = ""
+    cand = join_path(dir_path, stem + "_copy" + ext)
+    if vfs.exists(cand) == 0:
+        return cand
+    k = 2
+    while k < 100:
+        cand = join_path(dir_path, f"{stem}_copy{k}{ext}")
+        if vfs.exists(cand) == 0:
+            return cand
+        k += 1
+    return join_path(dir_path, stem + "_copy_new" + ext)
+
+
+def copy_selected_file() -> None:
+    global cut_path, status_msg, need_redraw
     if sel_idx < 0 or sel_idx >= len(names):
         return
     if types[sel_idx] == "up":
         fp = cur_dir
     else:
         fp = join_path(cur_dir, names[sel_idx])
+    cut_path = ""
     sys.clip_set(fp)
     status_msg = "Copied: " + fp
     need_redraw = 1
+
+
+def cut_selected_file() -> None:
+    global cut_path, status_msg, need_redraw
+    if sel_idx < 0 or sel_idx >= len(names) or types[sel_idx] != "f":
+        status_msg = "Select a file to cut"
+        need_redraw = 1
+        return
+    fp = join_path(cur_dir, names[sel_idx])
+    cut_path = fp
+    sys.clip_set(fp)
+    status_msg = "Cut: " + fp
+    need_redraw = 1
+
+
+def paste_from_clipboard() -> None:
+    global cut_path, status_msg, need_redraw
+    src = sys.clip_get()
+    if src == "" or vfs.exists(src) == 0 or vfs.isdir(src) == 1:
+        status_msg = "Nothing to paste"
+        need_redraw = 1
+        return
+    nm = base_name(src)
+    if cut_path != "" and cut_path == src:
+        if parent_dir(src) == cur_dir:
+            cut_path = ""
+            status_msg = "Already here"
+            need_redraw = 1
+            return
+        dst = make_unique_dest(cur_dir, nm)
+        vfs.rename(src, dst)
+        if sys.err == 0:
+            cut_path = ""
+            sys.clip_set(dst)
+            status_msg = "Moved: " + base_name(dst)
+            load_dir(cur_dir)
+        else:
+            status_msg = "Move failed"
+            need_redraw = 1
+        return
+    dst = make_unique_dest(cur_dir, nm)
+    vfs.cp(src, dst)
+    if sys.err == 0:
+        status_msg = "Pasted: " + base_name(dst)
+        load_dir(cur_dir)
+    else:
+        status_msg = "Paste failed"
+        need_redraw = 1
 
 
 def clamp_scroll(vis: int) -> None:
@@ -279,28 +367,6 @@ def run_pending_action() -> None:
             need_redraw = 1
         return
 
-    if act == 4:
-        if sel_idx < 0 or sel_idx >= len(names) or types[sel_idx] != "f":
-            status_msg = "Select a file to copy"
-            need_redraw = 1
-            return
-        old_nm = names[sel_idx]
-        old_fp = join_path(cur_dir, old_nm)
-        dst = sys.prompt("Copy '" + old_nm + "' to path:")
-        if dst != "":
-            if dst[0] != "/":
-                dst = join_path(cur_dir, dst)
-            vfs.cp(old_fp, dst)
-            if sys.err == 0:
-                status_msg = "Copied to " + dst
-                load_dir(cur_dir)
-            else:
-                status_msg = "Copy failed"
-                need_redraw = 1
-        else:
-            need_redraw = 1
-        return
-
     if act == 5:
         sys.import_file(cur_dir)
         pending_refresh = 1
@@ -380,7 +446,14 @@ def tick() -> None:
                         need_redraw = 1
 
         k = inp.key
-        if k == "up":
+        if inp.ctrl == 1:
+            if k == "c" or k == "C":
+                copy_selected_file()
+            elif k == "x" or k == "X":
+                cut_selected_file()
+            elif k == "v" or k == "V":
+                paste_from_clipboard()
+        elif k == "up":
             if sel_idx > 0:
                 sel_idx -= 1
                 ensure_sel_visible(vis)
@@ -399,7 +472,7 @@ def tick() -> None:
                 load_dir(parent_dir(cur_dir))
                 status_msg = ""
         elif k == "c" or k == "C":
-            copy_selected_path()
+            copy_selected_file()
 
     if need_redraw == 1 or inp.mclick == 1:
         need_redraw = 0
@@ -445,42 +518,55 @@ def draw() -> None:
     gfx.rect(0.0, 0.0, w, 45.0, col_surf)
     gfx.line(0.0, 45.0, w, 45.0, 1.0, col_brd)
 
-    # Row 1: Up, Path, Ref
+    # Row 1: Up, Path, Import, Refresh
     if ui.button(4.0, 3.0, 28.0, 17.0, "Up", 0) == 1:
         if cur_dir != "/":
             load_dir(parent_dir(cur_dir))
             status_msg = ""
-    path_max = max(6, floor((w - 78.0) / 6.7))
+    path_max = max(6, floor((w - 154.0) / 6.7))
     gfx.text(38.0, 7.0, 10.0, col_acc, trim_str(cur_dir, path_max), 1)
-    if ui.button(w - 36.0, 3.0, 32.0, 17.0, "Ref", 0) == 1:
+    if ui.button(w - 110.0, 3.0, 50.0, 17.0, "Import", 0) == 1:
+        pending_act = 5
+        need_redraw = 1
+    if ui.button(w - 56.0, 3.0, 52.0, 17.0, "Refresh", 0) == 1:
         load_dir(cur_dir)
         status_msg = "Refreshed"
 
-    # Row 2: +Dir, Ren, Del, Cp, Run, Edit, Imp
-    if ui.button(4.0, 24.0, 38.0, 17.0, "+Dir", 0) == 1:
+    # Row 2: New, Copy, Paste, Rename, Delete, Open, Edit
+    s = min(1.0, (w - 32.0) / 330.0)
+    bx = 4.0
+    bw0 = floor(38.0 * s)
+    if ui.button(bx, 24.0, bw0, 17.0, "New", 0) == 1:
         pending_act = 1
         need_redraw = 1
-    if ui.button(46.0, 24.0, 32.0, 17.0, "Ren", 0) == 1:
+    bx += bw0 + 4.0
+    bw1 = floor(44.0 * s)
+    if ui.button(bx, 24.0, bw1, 17.0, "Copy", 0) == 1:
+        copy_selected_file()
+    bx += bw1 + 4.0
+    bw2 = floor(48.0 * s)
+    if ui.button(bx, 24.0, bw2, 17.0, "Paste", 0) == 1:
+        paste_from_clipboard()
+    bx += bw2 + 4.0
+    bw3 = floor(56.0 * s)
+    if ui.button(bx, 24.0, bw3, 17.0, "Rename", 0) == 1:
         pending_act = 2
         need_redraw = 1
-    if ui.button(82.0, 24.0, 32.0, 17.0, "Del", 0) == 1:
+    bx += bw3 + 4.0
+    bw4 = floor(56.0 * s)
+    if ui.button(bx, 24.0, bw4, 17.0, "Delete", 0) == 1:
         pending_act = 3
         need_redraw = 1
-    if ui.button(118.0, 24.0, 28.0, 17.0, "Cp", 0) == 1:
-        copy_selected_path()
-    if ui.button(150.0, 24.0, 32.0, 17.0, "Run", 1) == 1:
+    bx += bw4 + 4.0
+    bw5 = floor(44.0 * s)
+    if ui.button(bx, 24.0, bw5, 17.0, "Open", 1) == 1:
         open_item(sel_idx)
-    if ui.button(186.0, 24.0, 36.0, 17.0, "Edit", 0) == 1:
+    bx += bw5 + 4.0
+    bw6 = max(24.0, w - bx - 4.0)
+    if ui.button(bx, 24.0, bw6, 17.0, "Edit", 0) == 1:
         if 0 <= sel_idx < len(names) and types[sel_idx] == "f":
             sys.open_editor(join_path(cur_dir, names[sel_idx]))
             status_msg = "Edit " + names[sel_idx]
-    if ui.button(226.0, 24.0, 32.0, 17.0, "Imp", 0) == 1:
-        pending_act = 5
-        need_redraw = 1
-    if w >= 296.0:
-        if ui.button(262.0, 24.0, 30.0, 17.0, "CpF", 0) == 1:
-            pending_act = 4
-            need_redraw = 1
 
     # Directory listing
     list_y = 47.0

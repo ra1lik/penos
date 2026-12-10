@@ -1,4 +1,4 @@
-"""System Settings app for PenOS v0.8.0 built natively on ui.* and sys.*."""
+"""System Settings app for PenOS v0.8.1 built natively on ui.* and sys.*."""
 # @pkg name=Settings icon=gear bin=/bin/settings.ps data=/home/user/.config/settings
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max, round
 
@@ -80,10 +80,9 @@ show_tty: int = 1
 dblclick_ms: int = 350
 cursor_blink: int = 1
 default_wm: str = "desktop"
-tty_mono: int = 0
 
 # --- Cached Telemetry ---
-os_ver: str = "0.8.0"
+os_ver: str = "0.8.1"
 cur_wm: str = "desktop"
 info_fps: str = "60"
 info_files: str = "0"
@@ -181,7 +180,7 @@ def draw_rrect(x: float, y: float, w: float, h: float, r: float, col: int) -> No
 
 def load_config() -> None:
     global cur_theme, cur_accent, cur_wall, anim_scale, show_fps, win_radius
-    global win_shadow, bg_grid, dock_compact, show_tty, dblclick_ms, cursor_blink, default_wm, tty_mono
+    global win_shadow, bg_grid, dock_compact, show_tty, dblclick_ms, cursor_blink, default_wm
 
     t = sys.cfg_get("theme")
     cur_theme = t if t != "" else "dark"
@@ -234,9 +233,6 @@ def load_config() -> None:
 
     dwm = sys.cfg_get("default_wm")
     default_wm = "tilewm" if dwm == "tilewm" else "desktop"
-
-    raw_tm = sys.cfg_get("tty_mono")
-    tty_mono = 1 if (raw_tm != "" and int(raw_tm) != 0) else 0
 
 
 def refresh_info() -> None:
@@ -595,7 +591,7 @@ def draw_live_preview(px: float, py: float, pw: float, ph: float) -> None:
 
 
 def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap: float) -> None:
-    global cur_theme, cur_accent, cur_wall, tty_mono, need_redraw, max_scroll
+    global cur_theme, cur_accent, cur_wall, need_redraw, max_scroll
 
     col_txt = ui.color("text")
     col_mut = ui.color("muted")
@@ -768,21 +764,13 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
     if y_prev + h_prev > 0.0 and y_prev < sys.h:
         ui.panel(rx2, y_prev, rw2, h_prev, "Live Preview")
         pv_w = rw2 - 16.0
-        pv_h = min(h_prev - 56.0, max(54.0, floor(pv_w * 0.56)))
+        pv_h = min(h_prev - 38.0, max(54.0, floor(pv_w * 0.56)))
         pv_x = rx2 + 8.0
         pv_y = y_prev + 22.0
         draw_live_preview(pv_x, pv_y, pv_w, pv_h)
         meta_y = pv_y + pv_h + 4.0
         if meta_y + 10.0 <= y_prev + h_prev:
             gfx.text(rx2 + 8.0, meta_y, 8.0, col_mut, trim_clip(f"{cur_theme} / {cur_wall} / R:{win_radius}", 26), 0)
-        tm_y = y_prev + h_prev - 20.0
-        if tm_y >= meta_y + 10.0:
-            new_tm = ui.toggle(rx2 + 8.0, tm_y, tty_mono, "Mono TTY")
-            if new_tm != tty_mono:
-                tty_mono = new_tm
-                sys.cfg_set("tty_mono", new_tm)
-                set_status("Saved")
-                need_redraw = 1
 
     # 5. Quick Presets card (2x2 grid)
     if y_pres + h_pres > 0.0 and y_pres < sys.h:

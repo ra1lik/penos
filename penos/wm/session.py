@@ -512,7 +512,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (state.cfg_dblclick_ms, 400),
                 (state.cfg_cursor_blink, 1),
                 (state.cfg_default_wm, "desktop"),
-                (state.cfg_tty_mono, 0),
             ]
         )
 
@@ -599,7 +598,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             ("dock_compact", state.cfg_dock_compact),
             ("show_tty", state.cfg_show_tty),
             ("cursor_blink", state.cfg_cursor_blink),
-            ("tty_mono", state.cfg_tty_mono),
         ):
             with b.if_(k_arg.eq(bk_name)):
                 b.set_var(bk_var, cfg_r)
@@ -708,7 +706,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             ("dblclick_ms", state.cfg_dblclick_ms),
             ("cursor_blink", state.cfg_cursor_blink),
             ("default_wm", state.cfg_default_wm),
-            ("tty_mono", state.cfg_tty_mono),
         )
         cfg_expr = cfg_pairs[-1][1]
         for idx in range(len(cfg_pairs) - 2, -1, -1):
@@ -776,7 +773,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             ("dblclick_ms", state.cfg_dblclick_ms),
             ("cursor_blink", state.cfg_cursor_blink),
             ("default_wm", state.cfg_default_wm),
-            ("tty_mono", state.cfg_tty_mono),
         ):
             with b.if_(k_arg.eq(k_name)):
                 b.set_var(state.cfg_res_val, st_var)

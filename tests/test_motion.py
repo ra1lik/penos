@@ -1,4 +1,4 @@
-"""Unit tests for PenOS v0.6.4 Z-order painter, Occlusion Culling, idle/drag skipping, motion & SB3 build."""
+﻿"""Unit tests for PenOS v0.6.4 Z-order painter, Occlusion Culling, idle/drag skipping, motion & SB3 build."""
 from __future__ import annotations
 
 import os
@@ -417,7 +417,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.8.0")
+        self.assertEqual(OS_VERSION, "0.8.1")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)

@@ -92,7 +92,7 @@ class RefPenScriptVM:
         self.vfs: dict[str, str] = {}
         self.vfs_dirs: set[str] = {"/"}
         self.clipboard: str = ""
-        self.cfg: dict[str, str] = {"cursor_blink": "1", "tty_mono": "0"}
+        self.cfg: dict[str, str] = {"cursor_blink": "1"}
         self.prompts: list[str] = []
         self.win_titles: list[str] = []
         self.closed: bool = False

@@ -241,7 +241,6 @@ class OSState:
     cfg_dblclick_ms: VarRef
     cfg_cursor_blink: VarRef
     cfg_default_wm: VarRef
-    cfg_tty_mono: VarRef
     cfg_req_op: VarRef
     cfg_req_key: VarRef
     cfg_req_val: VarRef
@@ -443,7 +442,6 @@ class OSState:
             cfg_dblclick_ms=stage.add_var("cfg_dblclick_ms", 400),
             cfg_cursor_blink=stage.add_var("cfg_cursor_blink", 1),
             cfg_default_wm=stage.add_var("cfg_default_wm", "desktop"),
-            cfg_tty_mono=stage.add_var("cfg_tty_mono", 0),
             cfg_req_op=stage.add_var("cfg_req_op", ""),
             cfg_req_key=stage.add_var("cfg_req_key", ""),
             cfg_req_val=stage.add_var("cfg_req_val", ""),

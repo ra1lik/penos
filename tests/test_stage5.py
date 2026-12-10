@@ -1,4 +1,4 @@
-"""Automated tests for PenOS Stage 5 (v0.5.3): multitasking Runtime v2, resize/max, assoc, arg."""
+﻿"""Automated tests for PenOS Stage 5 (v0.5.3): multitasking Runtime v2, resize/max, assoc, arg."""
 from __future__ import annotations
 
 import os
@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.8.0")
+        self.assertEqual(OS_VERSION, "0.8.1")
         self.assertEqual(VM_MAX_STEPS_GUI, 1000000)
         self.assertEqual(VM_MAX_STEPS_CLI, 2000000)
         self.assertEqual(VM_CODE_STRIDE, 65536)

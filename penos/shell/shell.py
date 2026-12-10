@@ -408,7 +408,7 @@ def build_shell_procs(
         with b.if_(cmd.eq("help")):
             cw.write("Builtins: help clear pwd ls cd mkdir touch rm cat echo", COL_TERM_CYAN)
             cw.write("          uname sysinfo pkg startx files edit import export run", COL_TERM_CYAN)
-            cw.write("          assoc open snap cfg clip install tty mono", COL_TERM_CYAN)
+            cw.write("          assoc open snap cfg clip install", COL_TERM_CYAN)
             cw.write("Tips: Shift+Enter to paste, '>' or '>>' to redirect,", COL_TERM_MUTED)
             cw.write("      Up/Down history, Shift+Up/Down scroll, 'pkg list'.", COL_TERM_MUTED)
             b.stop_this_script()
@@ -817,7 +817,6 @@ def build_shell_procs(
                     ("dblclick_ms", state.cfg_dblclick_ms),
                     ("cursor_blink", state.cfg_cursor_blink),
                     ("default_wm", state.cfg_default_wm),
-                    ("tty_mono", state.cfg_tty_mono),
                 ):
                     cw.write(join(f"{k_name}=", st_var), COL_TERM_TEXT)
                 b.stop_this_script()
@@ -891,29 +890,6 @@ def build_shell_procs(
                 cw.write(join("clip: set (", join(str_length(sh_s), " B)")), COL_TERM_GREEN)
                 b.stop_this_script()
             cw.write("Usage: clip <get|set <text>>", COL_TERM_CYAN)
-            b.stop_this_script()
-
-        # tty mono <on|off|1|0> / mono <on|off|1|0>
-        with b.if_((cmd.eq("tty")).or_(cmd.eq("mono"))):
-            b.set_var(sh_arg, "")
-            with b.if_else(cmd.eq("tty")) as (is_tty_c, is_mono_c):
-                with is_tty_c:
-                    with b.if_((ex_argc >= 3).and_(state.cmd_args[2].eq("mono"))):
-                        b.set_var(sh_arg, state.cmd_args[3])
-                with is_mono_c:
-                    with b.if_(ex_argc >= 2):
-                        b.set_var(sh_arg, state.cmd_args[2])
-            with b.if_((sh_arg.eq("on")).or_(sh_arg.eq("1")).or_(sh_arg.eq("true"))):
-                b.set_vars([(state.cfg_req_op, "set"), (state.cfg_req_key, "tty_mono"), (state.cfg_req_val, "1")])
-                b.broadcast_and_wait("cfg:call")
-                cw.write("tty: mono on", COL_TERM_GREEN)
-                b.stop_this_script()
-            with b.if_((sh_arg.eq("off")).or_(sh_arg.eq("0")).or_(sh_arg.eq("false"))):
-                b.set_vars([(state.cfg_req_op, "set"), (state.cfg_req_key, "tty_mono"), (state.cfg_req_val, "0")])
-                b.broadcast_and_wait("cfg:call")
-                cw.write("tty: mono off", COL_TERM_GREEN)
-                b.stop_this_script()
-            cw.write("Usage: tty mono <on|off>", COL_TERM_CYAN)
             b.stop_this_script()
 
         # Installed /bin/<cmd> lookup (pkg binary or user script)

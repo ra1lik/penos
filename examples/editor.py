@@ -1,6 +1,6 @@
-"""PenOS v0.8.0 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
+"""PenOS v0.8.1 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
 # @pkg name=Editor icon=edit bin=/bin/editor.ps
-from penos import app, gfx, inp, sys, ui, vfs, floor, min, max
+from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
 app.window("Editor", 400, 250)
 
@@ -26,11 +26,17 @@ ord_ec: int = 0
 
 scroll_y: int = 0
 need_redraw: int = 1
-pending_act: int = 0  # 1=open, 2=save_as, 3=insert_prompt
+pending_act: int = 0  # 3=insert_prompt
 
-cursor_blink: int = 1
-blink_t: float = 0.0
-blink_vis: int = 1
+WORD_CHARS: str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+last_click_t: float = -10.0
+last_click_l: int = -1
+last_click_c: int = -1
+dbl_s: float = 0.35
+
+prompt_mode: int = 0  # 0=off, 1=open, 2=save_as
+prompt_buf: str = ""
+prompt_cur: int = 0
 
 prev_w: float = 0.0
 prev_h: float = 0.0
@@ -324,18 +330,81 @@ def do_paste() -> None:
         set_status("Pasted")
 
 
+def start_prompt(mode: int) -> None:
+    global prompt_mode, prompt_buf, prompt_cur, need_redraw
+    prompt_mode = mode
+    prompt_buf = file_path if file_path != "" else "/home/user/"
+    prompt_cur = len(prompt_buf)
+    need_redraw = 1
+
+
+def confirm_prompt() -> None:
+    global prompt_mode, need_redraw
+    m = prompt_mode
+    p = prompt_buf
+    prompt_mode = 0
+    if p != "":
+        if m == 1:
+            open_file(p)
+        elif m == 2:
+            save_file(p)
+    need_redraw = 1
+
+
+def cancel_prompt() -> None:
+    global prompt_mode, need_redraw
+    prompt_mode = 0
+    need_redraw = 1
+
+
+def is_word_char(ch: str) -> int:
+    if ch == "":
+        return 0
+    return 1 if WORD_CHARS.find(ch, 0) >= 0 else 0
+
+
+def select_word_at(row: int, col: int) -> None:
+    global cur_l, cur_c, sel_active, sel_al, sel_ac, need_redraw
+    ln = lines[row]
+    ln_len = len(ln)
+    if ln_len <= 0:
+        cur_l = row
+        cur_c = 0
+        sel_active = 0
+        need_redraw = 1
+        return
+    idx = col
+    if idx >= ln_len:
+        idx = ln_len - 1
+    if is_word_char(ln[idx]) == 0 and idx > 0 and is_word_char(ln[idx - 1]) == 1:
+        idx -= 1
+    if is_word_char(ln[idx]) == 1:
+        s = idx
+        while s > 0 and is_word_char(ln[s - 1]) == 1:
+            s -= 1
+        e = idx + 1
+        while e < ln_len and is_word_char(ln[e]) == 1:
+            e += 1
+    else:
+        s = idx
+        e = idx + 1
+    sel_al = row
+    sel_ac = s
+    cur_l = row
+    cur_c = e
+    sel_active = 1 if e > s else 0
+    need_redraw = 1
+
+
 def do_save() -> None:
-    global pending_act
     if file_path == "":
-        pending_act = 2
+        start_prompt(2)
     else:
         save_file(file_path)
 
 
 def init() -> None:
-    global cursor_blink, need_redraw
-    raw_cb = sys.cfg_get("cursor_blink")
-    cursor_blink = 1 if (raw_cb == "" or int(raw_cb) != 0) else 0
+    global need_redraw
     if sys.arg != "":
         open_file(sys.arg)
     else:
@@ -344,24 +413,20 @@ def init() -> None:
     need_redraw = 1
 
 
-def tick(dt: float) -> None:
-    global status_t, status_msg, blink_t, blink_vis, need_redraw, pending_act
+def tick() -> None:
+    global status_t, status_msg, need_redraw, pending_act
     global cur_l, cur_c, sel_active, sel_al, sel_ac, dragging_sel, scroll_y, modified
+    global last_click_t, last_click_l, last_click_c
+    global prompt_mode, prompt_buf, prompt_cur
     global prev_w, prev_h, prev_foc, prev_mx, prev_my
 
-    if pending_act == 1:
-        pending_act = 0
-        p = sys.prompt("Open file path:")
-        if p != "":
-            open_file(p)
-        return
-    elif pending_act == 2:
-        pending_act = 0
-        p = sys.prompt("Save file path:")
-        if p != "":
-            save_file(p)
-        return
-    elif pending_act == 3:
+    dt = sys.dt
+    if dt < 0.0:
+        dt = 0.0
+    if dt > 0.1:
+        dt = 0.1
+
+    if pending_act == 3:
         pending_act = 0
         ins_s = sys.prompt("Insert text:")
         if ins_s != "":
@@ -374,17 +439,6 @@ def tick(dt: float) -> None:
         if status_t <= 0.0:
             status_t = 0.0
             status_msg = ""
-            need_redraw = 1
-
-    if sys.focused == 1:
-        if cursor_blink == 1:
-            blink_t += dt
-            if blink_t >= 0.5:
-                blink_t = 0.0
-                blink_vis = 0 if blink_vis == 1 else 1
-                need_redraw = 1
-        elif blink_vis == 0:
-            blink_vis = 1
             need_redraw = 1
 
     # Mouse wheel scrolling
@@ -400,15 +454,23 @@ def tick(dt: float) -> None:
         row = max(0, min(len(lines) - 1, row))
         col = floor((inp.mx - 32.0 + 4.0) / 8.0)
         col = max(0, min(len(lines[row]), col))
-        cur_l = row
-        cur_c = col
-        sel_al = row
-        sel_ac = col
-        sel_active = 0
-        dragging_sel = 1
-        blink_vis = 1
-        blink_t = 0.0
-        need_redraw = 1
+        now = sys.time
+        if row == last_click_l and abs(col - last_click_c) <= 1 and (now - last_click_t) <= dbl_s:
+            select_word_at(row, col)
+            dragging_sel = 0
+            last_click_l = -1
+            last_click_t = -10.0
+        else:
+            cur_l = row
+            cur_c = col
+            sel_al = row
+            sel_ac = col
+            sel_active = 0
+            dragging_sel = 1
+            last_click_t = now
+            last_click_l = row
+            last_click_c = col
+            need_redraw = 1
     elif dragging_sel == 1 and inp.mdown == 1:
         row = floor((inp.my - 40.0) / 15.0) + scroll_y
         row = max(0, min(len(lines) - 1, row))
@@ -426,9 +488,37 @@ def tick(dt: float) -> None:
     # Keyboard handling (focused only)
     k = inp.key
     if sys.focused == 1 and k != "":
-        blink_vis = 1
-        blink_t = 0.0
-        if inp.ctrl == 1:
+        if prompt_mode != 0:
+            if inp.ctrl == 1 and (k == "v" or k == "V"):
+                clip_s = sys.clip_get()
+                if clip_s != "":
+                    prompt_buf = prompt_buf[:prompt_cur] + clip_s + prompt_buf[prompt_cur:]
+                    prompt_cur += len(clip_s)
+                    need_redraw = 1
+            elif k == "left":
+                if prompt_cur > 0:
+                    prompt_cur -= 1
+                    need_redraw = 1
+            elif k == "right":
+                if prompt_cur < len(prompt_buf):
+                    prompt_cur += 1
+                    need_redraw = 1
+            elif k == "backspace":
+                if prompt_cur > 0:
+                    prompt_buf = prompt_buf[: prompt_cur - 1] + prompt_buf[prompt_cur:]
+                    prompt_cur -= 1
+                    need_redraw = 1
+            elif k == "delete":
+                if prompt_cur < len(prompt_buf):
+                    prompt_buf = prompt_buf[:prompt_cur] + prompt_buf[prompt_cur + 1 :]
+                    need_redraw = 1
+            elif k == "enter":
+                confirm_prompt()
+            elif len(k) == 1 and inp.ctrl == 0:
+                prompt_buf = prompt_buf[:prompt_cur] + k + prompt_buf[prompt_cur:]
+                prompt_cur += 1
+                need_redraw = 1
+        elif inp.ctrl == 1:
             if k == "a" or k == "A":
                 select_all()
             elif k == "c" or k == "C":
@@ -564,7 +654,7 @@ def draw() -> None:
         do_save()
     bx += bw + 3.0
     if ui.button(bx, 3, bw, 18, "Open", 0) == 1:
-        pending_act = 1
+        start_prompt(1)
     bx += bw + 3.0
     if ui.button(bx, 3, bw, 18, "All", 0) == 1:
         select_all()
@@ -583,20 +673,44 @@ def draw() -> None:
     if ui.button(bx, 3, bw, 18, "Ins", 0) == 1:
         pending_act = 3
 
-    # 2. Path & status bar
+    # 2. Path & status bar (or inline Open/Save input bar)
     gfx.rect(0, 25, w, 14, c_card)
     gfx.line(0, 39, w, 39, 1, c_brd)
-    path_lbl = file_path if file_path != "" else "Untitled"
-    if modified == 1:
-        path_lbl = "*" + path_lbl
-    max_pch = max(8, floor((w - 140.0) / 6.5))
-    if len(path_lbl) > max_pch:
-        path_lbl = ".." + path_lbl[len(path_lbl) - max_pch + 2 :]
-    gfx.text(6, 28, 9, c_txt, path_lbl, 1)
-    if status_msg != "":
-        gfx.text(w - 64, 28, 9, c_acc, status_msg, 1)
+    if prompt_mode != 0:
+        plbl = "Open:" if prompt_mode == 1 else "Save:"
+        gfx.text(6, 28, 9, c_acc, plbl, 1)
+        box_x = 40.0
+        box_w = max(40.0, w - 92.0)
+        gfx.rect(box_x, 26, box_w, 12, c_bg)
+        gfx.box(box_x, 26, box_w, 12, 1, c_acc)
+        max_ch = max(4, floor((box_w - 6.0) / 6.0))
+        plen = len(prompt_buf)
+        start_c = 0
+        if plen > max_ch:
+            start_c = plen - max_ch
+            if prompt_cur < start_c:
+                start_c = prompt_cur
+        pdisp = prompt_buf[start_c : min(plen, start_c + max_ch)]
+        gfx.text(box_x + 3.0, 28, 9, c_txt, pdisp, 1)
+        pcx = box_x + 3.0 + (prompt_cur - start_c) * 6.0
+        if sys.focused == 1:
+            gfx.rect(pcx, 27, 2, 10, c_acc)
+        if ui.button(w - 48.0, 26, 24.0, 12, "OK", 1) == 1:
+            confirm_prompt()
+        if ui.button(w - 22.0, 26, 18.0, 12, "X", 0) == 1:
+            cancel_prompt()
     else:
-        gfx.text(w - 70, 28, 9, c_mut, f"Ln {cur_l + 1}:{cur_c + 1}", 1)
+        path_lbl = file_path if file_path != "" else "Untitled"
+        if modified == 1:
+            path_lbl = "*" + path_lbl
+        max_pch = max(8, floor((w - 140.0) / 6.5))
+        if len(path_lbl) > max_pch:
+            path_lbl = ".." + path_lbl[len(path_lbl) - max_pch + 2 :]
+        gfx.text(6, 28, 9, c_txt, path_lbl, 1)
+        if status_msg != "":
+            gfx.text(w - 64, 28, 9, c_acc, status_msg, 1)
+        else:
+            gfx.text(w - 70, 28, 9, c_mut, f"Ln {cur_l + 1}:{cur_c + 1}", 1)
 
     # 3. Text area & gutter
     gfx.rect(0, 40, 28, h - 40, c_card)
@@ -647,12 +761,11 @@ def draw() -> None:
         else:
             gfx.text(32, ry + 2, 12, c_txt, disp, 1)
 
-        # Cursor
+        # Cursor (static, non-blinking when focused)
         if li == cur_l and cur_c <= max_cols:
             cx = 32.0 + cur_c * 8.0
-            if sys.focused == 1:
-                if blink_vis == 1 or cursor_blink == 0:
-                    gfx.rect(cx, ry + 1, 2, 12, c_acc)
+            if sys.focused == 1 and prompt_mode == 0:
+                gfx.rect(cx, ry + 1, 2, 12, c_acc)
             else:
                 gfx.box(cx, ry + 1, 2, 12, 1, c_mut)
 

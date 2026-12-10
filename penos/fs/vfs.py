@@ -212,7 +212,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             "f",
             3,
             "settings.cfg",
-            "theme=dark\naccent=\nwallpaper=default\nanim_scale=1\nshow_fps=1\nwin_radius=8\nwin_shadow=1\nbg_grid=0\ndock_compact=0\nshow_tty=1\ndblclick_ms=400\ncursor_blink=1\ndefault_wm=desktop\ntty_mono=0",
+            "theme=dark\naccent=\nwallpaper=default\nanim_scale=1\nshow_fps=1\nwin_radius=8\nwin_shadow=1\nbg_grid=0\ndock_compact=0\nshow_tty=1\ndblclick_ms=400\ncursor_blink=1\ndefault_wm=desktop",
             "boot",
         )
         b.call(
