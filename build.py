@@ -8,7 +8,6 @@ import sys
 from sb3gen import ListMonitor, Project, TurboWarpConfig
 
 from penos.config import OS_VERSION, SCREEN_H, SCREEN_W, TARGET_FPS
-from penos.demo import build_stage1_demo
 from penos.editor import build_editor_sprite
 from penos.files import build_files_sprite
 from penos.fs import build_vfs_sprite
@@ -25,7 +24,7 @@ from penos.wm import build_session_sprite
 def build_penos(
     output_path: str = f"dist/penos-v{OS_VERSION}.sb3",
     optimize: bool = True,
-    strip_comments: bool = False,
+    strip_comments: bool = True,
 ):
     project = Project()
     project.set_tw_config(
@@ -60,7 +59,6 @@ def build_penos(
     build_files_sprite(project, state)
     build_editor_sprite(project, state)
     build_runtime_sprite(project, state)
-    build_stage1_demo(project, state)
 
     project_dict, report = project.save_sb3(
         output_path,
@@ -81,7 +79,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--strip-comments",
         action="store_true",
-        help="Strip non-_twconfig_ workspace comments for smaller release builds",
+        help="Strip non-_twconfig_ workspace comments (enabled by default)",
+    )
+    parser.add_argument(
+        "--keep-comments",
+        action="store_true",
+        help="Keep non-_twconfig_ workspace comments for debugging",
     )
     parser.add_argument(
         "--no-optimize",
@@ -93,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     _, report = build_penos(
         output_path=args.output,
         optimize=not args.no_optimize,
-        strip_comments=args.strip_comments,
+        strip_comments=not args.keep_comments,
     )
     sb3_size = os.path.getsize(args.output)
     print(f"Built {args.output} ({sb3_size:,} bytes compressed)")

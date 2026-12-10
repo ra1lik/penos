@@ -426,7 +426,7 @@ class Project:
         output_path: str,
         max_list_len: int | None = SCRATCH_MAX_LIST_LEN,
         optimize: bool = True,
-        strip_comments: bool = False,
+        strip_comments: bool = True,
         max_json_bytes: int | None = SCRATCH_MAX_PROJECT_JSON_BYTES,
         allowed_extensions: set[str] | None = None,
     ) -> tuple[dict[str, Any], ValidationReport]:

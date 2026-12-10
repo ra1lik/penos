@@ -6,17 +6,17 @@
 - Разрешение: `640×360`
 - Частота: `60 FPS` (адаптивный `dt`-цикл работает и на `240 FPS`)
 - High Quality Pen (`hq: true`), без fencing (`fencing: false`)
-- **100% совместимость со Scratch 3.0**: `project.json` = `3.63 МБ` (`72.52%` от лимита 5 МБ), списки ≤ `200 000`, только стандартные блоки + расширение Pen.
+- **100% совместимость со Scratch 3.0**: `project.json` = `3.36 МБ` (`67.18%` от лимита 5 МБ), списки ≤ `200 000`, только стандартные блоки + расширение Pen.
 
 ## Быстрый запуск в TurboWarp
-1. Скачайте `penos-v0.6.71.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.6.71.sb3`).
-2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.6.71.sb3` и нажмите зелёный флаг.
+1. Скачайте `penos-v0.6.8.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.6.8.sb3`).
+2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.6.8.sb3` и нажмите зелёный флаг.
 3. Попробуйте в терминале:
    ```text
    pkg install desktop
    startx desktop
    ```
-   Откройте меню **Apps** в левом углу плавающего дока и запустите `cube3d` и `paint` кликом мыши — оба Python-приложения будут работать одновременно, а колёсико мыши (`mwheel`) прокручивает списки, вывод терминала и код.
+   Примеры `.ps`-приложений из `apps/` и `examples/` (`cube3d.py`, `paint.py`, `campfire.py`, `settings.py`) можно скомпилировать через `py2ps --oneliner` и импортировать командой `import /bin/<app>.ps`, после чего они появятся в меню **Apps** в левом углу плавающего дока. Колёсико мыши (`mwheel`) прокручивает списки, вывод терминала и код.
 
 ## Компилятор Python → PenScript (`tools/py2ps.py`) и SDK
 Транспилятор `py2ps` компилирует подмножество Python (**PenPy**: классы с `__init__`/полями/методами, множественные списки поверх сегментированного `VM_ARR`, функции с параметрами по умолчанию и изоляцией локальных переменных, `if/elif/else`, `while`, `for`, `break`/`continue`, f-строки, кортежную распаковку, `and`/`or`/`not`) в байткод-исходник `.ps`.
@@ -40,7 +40,7 @@ python tools/py2ps.py apps/cube3d.py --oneliner
 - `penos/input/`, `penos/fs/`, `penos/shell/`, `penos/pkg/` — клавиатура (2-key rollover, `Shift`), мышь и колёсико (`mwheel` без расширений), inode-VFS (вложенный `mkdir`, `mv`, `cp`, `append`, `rm -r`, `/etc/assoc.conf`, `/etc/settings.cfg`, однострочный снимок `PENOS_SNAP1|`), Shell с автопоиском `/bin/<cmd>.ps`, командами `assoc`/`open`/`export <path>`/`snap save|load`/`cfg`/`clip`, интерактивным скроллбаром и пакетным менеджером.
 - `penos/wm/`, `penos/files/`, `penos/editor/` — `Session` (`tilewm` / `desktop` в стиле **Material 3 Expressive** с живыми пресетами тем `dark`/`light`/`ocean`/`sunset`, кастомным `accent`/`wallpaper`, `anim_scale`, `show_fps`, `win_radius`, `win_shadow`, `bg_grid`, `dock_compact`, `show_tty`, `dblclick_ms`, `cursor_blink`, `default_wm`, чистым Z-рендером алгоритмом художника при движении/ресайзе/анимациях, Occlusion Culling, пропуск пустых кадров драга/ресайза и в простое, overlap-безопасный `DIRTY_PARTIAL`, лёгкий hover, тональные обои, скруглённые окна с тенями, векторными микроиконками, кнопками сворачивания/разворачивания/закрытия, плавающий pill-док со стабильным порядком вкладок `DOCK_IDS`, компактный **App Launcher**, нелинейная система анимаций **M3 Expressive Motion** по `timer` с разделением **Open/Close** от/до центра и **Minimize/Unminimize** в док, изоляция мыши, Maximize/Restore, ресайз окон, маршрутизация `mwheel`), файловый менеджер `Files` и редактор `Editor` с интеграцией `SYS_CLIPBOARD` (`Cp`/`Ps`) и интерактивными скроллбарами.
 - `penos/runtime/` — **Runtime v2**: 4 одновременных GUI-слота (`pid = 1..4`) + выделенный CLI-слот (`pid = 0`), сегментированные байткод (`65 536` инстр.) / переменные (`8 192`) / стек (`512`) / куча `VM_ARR` (`131 072` ячеек на процесс), лимиты `1 000 000` (GUI) / `2 000 000` (CLI и `init`) шагов, аргумент запуска `arg`, `mwheel`, syscalls `kdown`, `tri`, `atan2`, `randf`, `arr_*`, `vfs_ls`/`mv`/`cp`/`append`/`stat`, `str_len`/`str_sub`/`str_find`, `rgb`, `clip_set`/`clip_get`, `cfg_get`/`cfg_set`/`cfg_reload`, `sys.info`/`sys.snap_save`/`sys.set_wm`, `win_title`/`win_close`, `sys_export`, `sys_spawn` и нативный immediate-mode UI-кит (`ui.color`, `ui.hit`, `ui.panel`, `ui.button`, `ui.toggle`, `ui.slider`, `ui.tab`).
-- `apps/` — встроенные PenPy-приложения (`cube3d.py`, `paint.py`), автоматически компилируемые в `/bin/*.ps` при сборке.
+- `apps/`, `examples/` — внешние примеры PenPy-приложений (`cube3d.py`, `paint.py`, `campfire.py`, `settings.py`), компилируемые через `tools/py2ps.py`.
 - `tests/` — автотесты пайплайна, валидатора, `py2ps` (включая референсную VM) и подсистем Этапов 1–6.
 
 ## Сборка и проверка
@@ -48,7 +48,7 @@ python tools/py2ps.py apps/cube3d.py --oneliner
 python build.py
 python -m unittest discover -s tests -v
 ```
-Минимальная релизная сборка без комментариев (с сохранением `_twconfig_`):
+Отладочная сборка с сохранением комментариев:
 ```bash
-python build.py --strip-comments
+python build.py --keep-comments
 ```

@@ -185,7 +185,7 @@ class Stage1Tests(unittest.TestCase):
                 names = set(zf.namelist())
                 self.assertIn("project.json", names)
                 parsed = json.loads(zf.read("project.json"))
-                self.assertEqual(len(parsed["targets"]), 11)
+                self.assertEqual(len(parsed["targets"]), 10)
 
     def test_liang_barsky_inset_never_bleeds(self) -> None:
         cx0, cy0, cx1, cy1 = 26.0, 234.0, 210.0, 336.0
@@ -216,18 +216,21 @@ class Stage1Tests(unittest.TestCase):
                 proj_dict, _ = build_penos(out_path, optimize=opt)
                 validate_project(proj_dict)
 
-                seen_ids: set[str] = set()
-                for target in proj_dict["targets"]:
+                stage = proj_dict["targets"][0]
+                stage_global_ids = (
+                    set(stage["variables"].keys())
+                    | set(stage["lists"].keys())
+                    | set(stage["broadcasts"].keys())
+                )
+                for idx, target in enumerate(proj_dict["targets"]):
                     blocks = target["blocks"]
-                    t_ids = (
-                        set(blocks.keys())
-                        | set(target["comments"].keys())
-                        | set(target["variables"].keys())
-                        | set(target["lists"].keys())
-                    )
+                    comments = target["comments"]
                     if opt:
-                        self.assertTrue(seen_ids.isdisjoint(set(blocks.keys()) | set(target["comments"].keys())))
-                    seen_ids |= t_ids
+                        # Block and comment IDs are disjoint within each target
+                        self.assertTrue(set(blocks.keys()).isdisjoint(set(comments.keys())))
+                        if idx > 0:
+                            local_data_ids = set(target["variables"].keys()) | set(target["lists"].keys())
+                            self.assertTrue(local_data_ids.isdisjoint(stage_global_ids))
 
                     for bid, blk in blocks.items():
                         if blk.get("opcode") == "procedures_prototype":
@@ -327,12 +330,12 @@ class Stage1Tests(unittest.TestCase):
             validate_project(base)
 
         with tempfile.TemporaryDirectory() as tmp:
-            out_path = os.path.join(tmp, "penos_prefixed.sb3")
+            out_path = os.path.join(tmp, "penos_short_ids.sb3")
             proj_dict, _ = build_penos(out_path, optimize=True)
             for target in proj_dict["targets"]:
                 for bid in target["blocks"]:
                     self.assertNotIn(bid, RESERVED_BLOCK_IDS)
-                    self.assertTrue(bid.startswith("~"))
+                    self.assertFalse(bid.startswith("~"))
 
 
 if __name__ == "__main__":

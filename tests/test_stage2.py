@@ -64,7 +64,6 @@ class Stage2Tests(unittest.TestCase):
                     "Files",
                     "Editor",
                     "Runtime",
-                    "Demo",
                 ],
             )
 

@@ -121,22 +121,6 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     with b.def_proc("sh_tick", [], warp=True) as (tick_proc, _):
         b.set_var(ev_n, state.kb_evt_type.length())
 
-        # In gfxtest mode, listen for q or mouse click to return to TTY
-        with b.if_(state.os_mode.eq("gfxtest")):
-            with b.if_(state.ms_pressed.eq(1)):
-                b.set_vars([(state.os_mode, "tty"), (state.os_dirty, DIRTY_FULL)])
-                cw.write("[gfxtest] returned to tty1", COL_TERM_MUTED)
-                b.stop_this_script()
-            b.set_var(ev_i, 1)
-            with b.repeat_until(ev_i > ev_n):
-                b.set_vars([(ev_t, state.kb_evt_type[ev_i]), (ev_v, state.kb_evt_val[ev_i])])
-                with b.if_((ev_t.eq(KB_CHAR)).and_((ev_v.eq("q")).or_(ev_v.eq("Q")))):
-                    b.set_vars([(state.os_mode, "tty"), (state.os_dirty, DIRTY_FULL)])
-                    cw.write("[gfxtest] returned to tty1", COL_TERM_MUTED)
-                    b.stop_this_script()
-                b.change_var(ev_i, 1)
-            b.stop_this_script()
-
         # In edit mode, Shell does not consume keyboard/wheel events
         with b.if_(state.os_mode.eq("edit")):
             b.set_vars([(sh_sb_drag, 0), (sh_sb_hover, 0)])

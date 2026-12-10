@@ -1,16 +1,18 @@
-"""Scratch 3.0 project.json size optimizer (disjoint base-62 IDs, number trimming)."""
+"""Scratch 3.0 project.json size optimizer (frequency-sorted base-62 IDs, comment stripping)."""
 from __future__ import annotations
 
 import copy
 import json
 from typing import Any
 
+from .validator import RESERVED_BLOCK_IDS
+
 
 _ALNUM = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
 def _encode_id(idx: int) -> str:
-    """Generate compact disjoint ID prefixed with '~' (never collides with Scratch flyout IDs)."""
+    """Generate compact bijective base-62 ID without '~' prefix."""
     base = len(_ALNUM)
     chars: list[str] = []
     n = idx
@@ -20,7 +22,22 @@ def _encode_id(idx: int) -> str:
         if n == 0:
             break
         n -= 1
-    return "~" + "".join(chars)
+    return "".join(chars)
+
+
+class _IdGenerator:
+    """Sequential compact ID allocator skipping reserved or already-used IDs."""
+
+    def __init__(self, forbidden: set[str] | frozenset[str] = RESERVED_BLOCK_IDS) -> None:
+        self._idx = 0
+        self._forbidden = forbidden
+
+    def next_id(self) -> str:
+        while True:
+            cand = _encode_id(self._idx)
+            self._idx += 1
+            if cand not in self._forbidden:
+                return cand
 
 
 def _trim_num_str(val: str) -> str:
@@ -32,57 +49,124 @@ def _trim_num_str(val: str) -> str:
     return val
 
 
-def optimize_project(project_dict: dict[str, Any], strip_comments: bool = False) -> dict[str, Any]:
-    """Minify internal IDs & literals while keeping readable names, disjoint IDs, and _twconfig_ intact."""
+def optimize_project(project_dict: dict[str, Any], strip_comments: bool = True) -> dict[str, Any]:
+    """Minify internal IDs & literals per target by frequency while keeping _twconfig_ intact."""
     out = copy.deepcopy(project_dict)
     targets: list[dict[str, Any]] = out.get("targets", [])
     if not targets:
         return out
 
     stage = targets[0]
-    id_counter = 0
 
-    def next_id() -> str:
-        nonlocal id_counter
-        res = _encode_id(id_counter)
-        id_counter += 1
-        return res
+    # 1. Global ID mapping (Stage variables, Stage lists, Stage broadcasts) sorted by total references
+    global_counts: dict[str, int] = {}
+    global_order: dict[str, int] = {}
 
-    # 1. Global ID mapping (Stage variables, Stage lists, Stage broadcasts)
+    def _reg_global(gid: str) -> None:
+        if gid not in global_counts:
+            global_counts[gid] = 0
+            global_order[gid] = len(global_order)
+
+    for vid in stage.get("variables", {}).keys():
+        _reg_global(vid)
+    for lid in stage.get("lists", {}).keys():
+        _reg_global(lid)
+    for bid in stage.get("broadcasts", {}).keys():
+        _reg_global(bid)
+
+    for target in targets:
+        for blk in target.get("blocks", {}).values():
+            if not isinstance(blk, dict):
+                continue
+            flds = blk.get("fields", {})
+            for fkey in ("VARIABLE", "LIST", "BROADCAST_OPTION"):
+                if fkey in flds and isinstance(flds[fkey], list) and len(flds[fkey]) >= 2:
+                    ref = flds[fkey][1]
+                    if ref in global_counts:
+                        global_counts[ref] += 1
+            for in_val in blk.get("inputs", {}).values():
+                if not isinstance(in_val, list):
+                    continue
+                for elem in in_val[1:]:
+                    if (
+                        isinstance(elem, list)
+                        and elem
+                        and elem[0] in (11, 12, 13)
+                        and len(elem) >= 3
+                        and elem[2] in global_counts
+                    ):
+                        global_counts[elem[2]] += 1
+
+    for mon in out.get("monitors", []):
+        mid = mon.get("id")
+        if mid in global_counts:
+            global_counts[mid] += 1
+
+    global_gen = _IdGenerator(RESERVED_BLOCK_IDS)
     global_id_map: dict[str, str] = {}
-
-    def alloc_global(old_id: str) -> str:
-        if old_id not in global_id_map:
-            global_id_map[old_id] = next_id()
-        return global_id_map[old_id]
-
-    for vid in list(stage.get("variables", {}).keys()):
-        alloc_global(vid)
-    for lid in list(stage.get("lists", {}).keys()):
-        alloc_global(lid)
-    for bid in list(stage.get("broadcasts", {}).keys()):
-        alloc_global(bid)
+    for old_gid in sorted(global_counts.keys(), key=lambda k: (-global_counts[k], global_order[k])):
+        global_id_map[old_gid] = global_gen.next_id()
+    used_global_ids = set(global_id_map.values())
 
     stage["variables"] = {global_id_map[k]: v for k, v in stage.get("variables", {}).items()}
     stage["lists"] = {global_id_map[k]: v for k, v in stage.get("lists", {}).items()}
     stage["broadcasts"] = {global_id_map[k]: v for k, v in stage.get("broadcasts", {}).items()}
 
-    # 2. Per-target variable/list remapping
+    # 2. Per-target variable/list remapping (sorted by local frequency, disjoint from Stage globals)
     local_maps: list[dict[str, str]] = []
+    local_forbidden = set(RESERVED_BLOCK_IDS) | used_global_ids
     for t_idx, target in enumerate(targets):
         t_map: dict[str, str] = dict(global_id_map)
-
-        def alloc_local(old_id: str) -> str:
-            if old_id not in t_map:
-                t_map[old_id] = next_id()
-            return t_map[old_id]
-
         if t_idx > 0:
+            tname = target.get("name")
+            local_counts: dict[str, int] = {}
+            local_order: dict[str, int] = {}
+            for vid in target.get("variables", {}).keys():
+                if vid not in t_map and vid not in local_counts:
+                    local_counts[vid] = 0
+                    local_order[vid] = len(local_order)
+            for lid in target.get("lists", {}).keys():
+                if lid not in t_map and lid not in local_counts:
+                    local_counts[lid] = 0
+                    local_order[lid] = len(local_order)
+
+            for blk in target.get("blocks", {}).values():
+                if not isinstance(blk, dict):
+                    continue
+                flds = blk.get("fields", {})
+                for fkey in ("VARIABLE", "LIST"):
+                    if fkey in flds and isinstance(flds[fkey], list) and len(flds[fkey]) >= 2:
+                        ref = flds[fkey][1]
+                        if ref in local_counts:
+                            local_counts[ref] += 1
+                for in_val in blk.get("inputs", {}).values():
+                    if not isinstance(in_val, list):
+                        continue
+                    for elem in in_val[1:]:
+                        if (
+                            isinstance(elem, list)
+                            and elem
+                            and elem[0] in (12, 13)
+                            and len(elem) >= 3
+                            and elem[2] in local_counts
+                        ):
+                            local_counts[elem[2]] += 1
+
+            for mon in out.get("monitors", []):
+                if mon.get("spriteName") == tname:
+                    mid = mon.get("id")
+                    if mid in local_counts:
+                        local_counts[mid] += 1
+
+            local_gen = _IdGenerator(local_forbidden)
+            for old_lid in sorted(local_counts.keys(), key=lambda k: (-local_counts[k], local_order[k])):
+                t_map[old_lid] = local_gen.next_id()
+
             target["variables"] = {
-                alloc_local(k): v for k, v in target.get("variables", {}).items()
+                t_map[k]: v for k, v in target.get("variables", {}).items()
             }
             target["lists"] = {
-                alloc_local(k): v for k, v in target.get("lists", {}).items()
+                t_map[k]: v for k, v in target.get("lists", {}).items()
             }
         local_maps.append(t_map)
 
@@ -98,7 +182,7 @@ def optimize_project(project_dict: dict[str, Any], strip_comments: bool = False)
                     mon["id"] = local_maps[idx][old_vid]
                     break
 
-    # 3. Remap blocks, comments, and procedure argument IDs per target
+    # 3. Remap blocks, comments, and procedure argument IDs independently per target
     for t_idx, target in enumerate(targets):
         tname = target.get("name", f"target_{t_idx}")
         t_map = local_maps[t_idx]
@@ -111,10 +195,36 @@ def optimize_project(project_dict: dict[str, Any], strip_comments: bool = False)
             if not strip_comments or is_tw:
                 kept_comments[cid] = cobj
 
-        blk_map: dict[str, str] = {bid: next_id() for bid in blocks.keys()}
-        cmt_map: dict[str, str] = {cid: next_id() for cid in kept_comments.keys()}
+        # Count references to each block within this target to assign shortest IDs to hot blocks
+        blk_counts: dict[str, int] = {bid: 1 for bid in blocks.keys()}
+        blk_order: dict[str, int] = {bid: idx for idx, bid in enumerate(blocks.keys())}
+        for blk in blocks.values():
+            if not isinstance(blk, dict):
+                continue
+            par = blk.get("parent")
+            if par is not None and par in blk_counts:
+                blk_counts[par] += 1
+            nxt = blk.get("next")
+            if nxt is not None and nxt in blk_counts:
+                blk_counts[nxt] += 1
+            for in_val in blk.get("inputs", {}).values():
+                if not isinstance(in_val, list):
+                    continue
+                for elem in in_val[1:]:
+                    if isinstance(elem, str) and elem in blk_counts:
+                        blk_counts[elem] += 1
+        for cobj in kept_comments.values():
+            c_bid = cobj.get("blockId")
+            if c_bid is not None and c_bid in blk_counts:
+                blk_counts[c_bid] += 1
 
-        # Build procedure argumentid map per proccode
+        target_gen = _IdGenerator(RESERVED_BLOCK_IDS)
+        blk_map: dict[str, str] = {}
+        for old_bid in sorted(blocks.keys(), key=lambda k: (-blk_counts[k], blk_order[k])):
+            blk_map[old_bid] = target_gen.next_id()
+        cmt_map: dict[str, str] = {cid: target_gen.next_id() for cid in kept_comments.keys()}
+
+        # Build procedure argumentid map per proccode (using safe short IDs)
         proc_arg_maps: dict[str, dict[str, str]] = {}
         for blk in blocks.values():
             if not isinstance(blk, dict):
@@ -124,7 +234,8 @@ def optimize_project(project_dict: dict[str, Any], strip_comments: bool = False)
                 proccode = mut.get("proccode")
                 if proccode:
                     old_args = json.loads(mut.get("argumentids", "[]"))
-                    arg_map = {old_a: _encode_id(i) for i, old_a in enumerate(old_args)}
+                    arg_gen = _IdGenerator(RESERVED_BLOCK_IDS)
+                    arg_map = {old_a: arg_gen.next_id() for old_a in old_args}
                     proc_arg_maps[proccode] = arg_map
                     mut["argumentids"] = json.dumps(
                         [arg_map[a] for a in old_args], separators=(",", ":")
@@ -215,6 +326,11 @@ def optimize_project(project_dict: dict[str, Any], strip_comments: bool = False)
                     )
                 cobj["blockId"] = blk_map[c_bid]
             new_comments[new_cid] = cobj
+
+        # Sanity-check no dangling block -> comment links remain
+        for bid, blk in new_blocks.items():
+            if isinstance(blk, dict) and "comment" in blk and blk["comment"] not in new_comments:
+                raise ValueError(f"{tname}: dangling comment {blk['comment']} on block {bid}")
 
         target["blocks"] = new_blocks
         target["comments"] = new_comments

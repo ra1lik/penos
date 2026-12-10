@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.71")
+        self.assertEqual(OS_VERSION, "0.6.8")
         self.assertEqual(VM_MAX_STEPS_GUI, 1000000)
         self.assertEqual(VM_MAX_STEPS_CLI, 2000000)
         self.assertEqual(VM_CODE_STRIDE, 65536)
@@ -87,11 +87,13 @@ class Stage5Tests(unittest.TestCase):
                             cur = rt["blocks"][cur]["parent"]
                         self.assertIn(cur, init_roots)
 
-            # Compiled PenPy apps cube3d.ps and paint.ps + /etc/assoc.conf are embedded in VFS
+            # External apps cube3d.ps and paint.ps are no longer embedded in vfs_init; /etc/assoc.conf & examples remain
             vfs = next(t for t in proj_dict["targets"] if t["name"] == "VFS")
             vfs_text = str(vfs["blocks"])
-            self.assertIn("cube3d.ps", vfs_text)
-            self.assertIn("paint.ps", vfs_text)
+            self.assertNotIn("cube3d.ps", vfs_text)
+            self.assertNotIn("paint.ps", vfs_text)
+            self.assertIn("bounce.ps", vfs_text)
+            self.assertIn("sysreport.ps", vfs_text)
             self.assertIn("assoc.conf", vfs_text)
             self.assertIn(".vec=/bin/vector.ps", vfs_text)
 

@@ -1,11 +1,7 @@
 """Inode-based Virtual File System (VFS) sprite with syscall dispatcher."""
 from __future__ import annotations
 
-import glob
-import os
-
 from sb3gen import BlockBuilder, Project, Sprite, contains, join, letter_of, not_, str_length
-from tools.py2ps import compile_file
 
 from ..config import (
     OS_NAME,
@@ -33,22 +29,6 @@ from ..config import (
     VFS_OP_WRITE,
 )
 from ..state import OSState
-
-
-def _compile_apps_dir() -> list[tuple[str, str]]:
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    apps_dir = os.path.join(root, "apps")
-    if not os.path.isdir(apps_dir):
-        return []
-    compiled: list[tuple[str, str]] = []
-    for path in sorted(glob.glob(os.path.join(apps_dir, "*.py"))):
-        base = os.path.basename(path)
-        if base.startswith("_"):
-            continue
-        stem = os.path.splitext(base)[0]
-        ps_text, _ = compile_file(path)
-        compiled.append((f"{stem}.ps", ps_text))
-    return compiled
 
 
 def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
@@ -224,7 +204,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             "f",
             6,
             "readme.txt",
-            "Welcome to PenOS!\nCommands: ls, cat, edit <file>, import <file>, run <file.ps>\nGUI Apps in /bin (run inside desktop/tilewm): cube3d, paint\nExamples in /home/user/examples/: bounce.ps, sysreport.ps",
+            "Welcome to PenOS!\nCommands: ls, cat, edit <file>, import <file>, run <file.ps>\nExamples in /home/user/examples/: bounce.ps, sysreport.ps",
             "boot",
         )
 
@@ -408,8 +388,6 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
 
         b.call(alloc_proc, "f", 7, "bounce.ps", bounce_src, "boot")
         b.call(alloc_proc, "f", 7, "sysreport.ps", sysreport_src, "boot")
-        for app_ps_name, app_ps_src in _compile_apps_dir():
-            b.call(alloc_proc, "f", 2, app_ps_name, app_ps_src, "boot")
         b.set_var(state.vfs_res_err, VFS_OK)
 
     # 4. Path resolver (supports absolute, relative, ., .., //)
