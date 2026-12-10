@@ -1,7 +1,7 @@
 """Shell sprite assembly: TTY state, input event loop, history, and viewport draw."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite, answer, floor, join, letter_of, round_, str_length
+from sb3gen import BlockBuilder, Project, Sprite, answer, contains, floor, join, letter_of, not_, round_, str_length
 
 from ..config import (
     COL_TERM_CYAN,
@@ -514,20 +514,27 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     with b.when_broadcast_received("assoc:resolve"):
         b.call(sh_procs.assoc_lookup, state.assoc_req_path)
 
-    with b.when_broadcast_received("os:export"):
+    with b.def_proc("sh_export_fill", [], warp=True) as (export_fill_proc, _):
         b.delete_all(state.export_buf)
         b.set_vars([(exp_len, str_length(state.exp_data)), (exp_i, 1), (exp_line, "")])
         with b.if_(exp_len > 0):
-            with b.repeat_until(exp_i > exp_len):
-                b.set_var(exp_ch, letter_of(exp_i, state.exp_data))
-                with b.if_else(exp_ch.eq("\n")) as (is_enl, not_enl):
-                    with is_enl:
-                        b.add_to_list(state.export_buf, exp_line)
-                        b.set_var(exp_line, "")
-                    with not_enl:
-                        b.set_var(exp_line, join(exp_line, exp_ch))
-                b.change_var(exp_i, 1)
-            b.add_to_list(state.export_buf, exp_line)
+            with b.if_else(not_(contains(state.exp_data, "\n"))) as (single_line, multi_line):
+                with single_line:
+                    b.add_to_list(state.export_buf, state.exp_data)
+                with multi_line:
+                    with b.repeat_until(exp_i > exp_len):
+                        b.set_var(exp_ch, letter_of(exp_i, state.exp_data))
+                        with b.if_else(join("a", exp_ch).eq("a\n")) as (is_enl, not_enl):
+                            with is_enl:
+                                b.add_to_list(state.export_buf, exp_line)
+                                b.set_var(exp_line, "")
+                            with not_enl:
+                                b.set_var(exp_line, join(exp_line, exp_ch))
+                        b.change_var(exp_i, 1)
+                    b.add_to_list(state.export_buf, exp_line)
+
+    with b.when_broadcast_received("os:export"):
+        b.call(export_fill_proc)
         b.show_list(state.export_buf)
         b.set_var(state.exp_active, 1)
         cw.write(

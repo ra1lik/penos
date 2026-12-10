@@ -417,7 +417,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.7")
+        self.assertEqual(OS_VERSION, "0.6.71")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)

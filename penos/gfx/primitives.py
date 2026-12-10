@@ -93,6 +93,25 @@ def build_primitive_procs(
     pr_sy1 = sp.add_var("pr_sy1", 0)
     pr_sr = sp.add_var("pr_sr", 0)
     pr_ht = sp.add_var("pr_ht", 0)
+    pr_ps = sp.add_var("pr_ps", 1.0001)
+    pr_mh = sp.add_var("pr_mh", 0)
+    pr_dy_max = sp.add_var("pr_dymax", 0)
+    pr_ty = sp.add_var("pr_ty", 0)
+    pr_by = sp.add_var("pr_by", 0)
+
+    with b.def_proc(
+        "gfx_pen_safe",
+        ["sz"],
+        warp=True,
+        comment="Clamp pen size >= 1.0001 and avoid Scratch/TurboWarp PenSkin 1 & 3 +0.5px offset.",
+    ) as (pen_safe_proc, args):
+        (sz,) = args
+        b.set_var(pr_ps, sz)
+        with b.if_(pr_ps <= 1):
+            b.set_var(pr_ps, 1.0001)
+        with b.if_(pr_ps.eq(3)):
+            b.set_var(pr_ps, 2.9999)
+        b.pen_size(pr_ps)
 
     with b.def_proc("gfx_clear", ["bg_color"], warp=True) as (clear_proc, args):
         (bg_color,) = args
@@ -110,7 +129,7 @@ def build_primitive_procs(
         "gfx_fill_rect",
         ["x", "y", "w", "h", "color"],
         warp=True,
-        comment="Clipped sharp-corner filled rectangle via 4x growing concentric frames.",
+        comment="Clipped sharp-corner filled rectangle via 2x growing concentric frames.",
     ) as (fill_rect, args):
         x, y, w, h, color = args
         with b.if_((state.clip_empty.eq(1)).or_(w <= 0).or_(h <= 0)):
@@ -121,16 +140,16 @@ def build_primitive_procs(
         b.min_to(rx1, state.clip_x1, x + w)
         b.min_to(ry1, state.clip_y1, y + h)
         b.set_vars([(rw, rx1 - rx0), (rh, ry1 - ry0)])
-        with b.if_((rw <= 0).or_(rh <= 0)):
+        with b.if_((rw < 0.99).or_(rh < 0.99)):
             b.stop_this_script()
 
         b.pen_color(color)
         b.min_to(min_d, rw, rh)
-        b.set_var(step_d, 1)
+        b.set_var(step_d, 1.0001)
 
         with b.repeat_until(step_d >= min_d):
-            b.set_var(pr_r, step_d * 0.5)
-            b.pen_size(step_d)
+            b.call(pen_safe_proc, step_d)
+            b.set_var(pr_r, pr_ps * 0.5)
             b.set_vars(
                 [
                     (ix0, rx0 + pr_r - HALF_W),
@@ -149,32 +168,41 @@ def build_primitive_procs(
 
             b.set_vars(
                 [
-                    (rx0, rx0 + step_d * 0.5),
-                    (ry0, ry0 + step_d * 0.5),
-                    (rx1, rx1 - step_d * 0.5),
-                    (ry1, ry1 - step_d * 0.5),
+                    (rx0, rx0 + pr_r),
+                    (ry0, ry0 + pr_r),
+                    (rx1, rx1 - pr_r),
+                    (ry1, ry1 - pr_r),
                 ]
             )
             b.set_vars([(rw, rx1 - rx0), (rh, ry1 - ry0)])
             b.min_to(min_d, rw, rh)
             b.set_var(step_d, step_d * 2)
 
-        with b.if_(min_d > 0):
-            b.set_var(pr_r, min_d * 0.5)
-            b.pen_size(min_d)
-            with b.if_else(rw >= rh) as (wide, tall):
-                with wide:
-                    b.set_var(iy0, HALF_H - (ry0 + rh * 0.5))
-                    b.goto(rx0 + pr_r - HALF_W, iy0)
-                    b.pen_down()
-                    b.goto(rx1 - pr_r - HALF_W, iy0)
-                    b.pen_up()
-                with tall:
-                    b.set_var(ix0, rx0 + rw * 0.5 - HALF_W)
-                    b.goto(ix0, HALF_H - (ry0 + pr_r))
-                    b.pen_down()
-                    b.goto(ix0, HALF_H - (ry1 - pr_r))
-                    b.pen_up()
+        with b.if_((step_d <= 1.0002).or_(min_d > step_d * 0.5)):
+            with b.if_(min_d > 0):
+                b.call(pen_safe_proc, min_d)
+                b.set_var(pr_r, pr_ps * 0.5)
+                with b.if_else(rw >= rh) as (wide, tall):
+                    with wide:
+                        b.set_vars([(ix0, rx0 + pr_r), (ix1, rx1 - pr_r)])
+                        with b.if_(ix0 > ix1):
+                            b.set_var(ix0, rx0 + rw * 0.5)
+                            b.set_var(ix1, ix0)
+                        b.set_var(iy0, HALF_H - (ry0 + rh * 0.5))
+                        b.goto(ix0 - HALF_W, iy0)
+                        b.pen_down()
+                        b.goto(ix1 - HALF_W, iy0)
+                        b.pen_up()
+                    with tall:
+                        b.set_vars([(iy0, ry0 + pr_r), (iy1, ry1 - pr_r)])
+                        with b.if_(iy0 > iy1):
+                            b.set_var(iy0, ry0 + rh * 0.5)
+                            b.set_var(iy1, iy0)
+                        b.set_var(ix0, rx0 + rw * 0.5 - HALF_W)
+                        b.goto(ix0, HALF_H - iy0)
+                        b.pen_down()
+                        b.goto(ix0, HALF_H - iy1)
+                        b.pen_up()
 
     with b.def_proc(
         "gfx_stroke_rect",
@@ -184,26 +212,29 @@ def build_primitive_procs(
         x, y, w, h, thickness, color = args
         with b.if_((state.clip_empty.eq(1)).or_(w <= 0).or_(h <= 0).or_(thickness <= 0)):
             b.stop_this_script()
-        with b.if_else((thickness * 2 >= w).or_(thickness * 2 >= h)) as (solid, hollow):
+        b.set_var(pr_ht, thickness)
+        with b.if_(pr_ht < 1):
+            b.set_var(pr_ht, 1)
+        with b.if_else((pr_ht * 2 >= w).or_(pr_ht * 2 >= h)) as (solid, hollow):
             with solid:
                 b.call(fill_rect, x, y, w, h, color)
             with hollow:
-                b.call(fill_rect, x, y, w, thickness, color)
-                b.call(fill_rect, x, y + h - thickness, w, thickness, color)
+                b.call(fill_rect, x, y, w, pr_ht, color)
+                b.call(fill_rect, x, y + h - pr_ht, w, pr_ht, color)
                 b.call(
                     fill_rect,
                     x,
-                    y + thickness,
-                    thickness,
-                    h - thickness * 2,
+                    y + pr_ht,
+                    pr_ht,
+                    h - pr_ht * 2,
                     color,
                 )
                 b.call(
                     fill_rect,
-                    x + w - thickness,
-                    y + thickness,
-                    thickness,
-                    h - thickness * 2,
+                    x + w - pr_ht,
+                    y + pr_ht,
+                    pr_ht,
+                    h - pr_ht * 2,
                     color,
                 )
 
@@ -216,8 +247,8 @@ def build_primitive_procs(
         with b.if_((state.clip_empty.eq(1)).or_(thickness <= 0)):
             b.stop_this_script()
         b.pen_color(color)
-        b.pen_size(thickness)
-        b.call(clip.clip_line_raw, x0, y0, x1, y1, thickness * 0.5)
+        b.call(pen_safe_proc, thickness)
+        b.call(clip.clip_line_raw, x0, y0, x1, y1, pr_ps * 0.5)
 
     with b.def_proc(
         "gfx_fill_circle",
@@ -235,28 +266,32 @@ def build_primitive_procs(
             .and_(cy + radius <= state.clip_y1)
         ):
             b.pen_color(color)
-            b.pen_size(radius * 2)
+            b.call(pen_safe_proc, radius * 2)
             b.goto(cx - HALF_W, HALF_H - cy)
             b.pen_down()
             b.pen_up()
             b.stop_this_script()
 
-        # Clipped fallback: 1px horizontal chords inset by 0.5px on all 4 clip edges
-        b.max_to(c_y, state.clip_y0 + 0.5, cy - radius + 0.5)
-        b.min_to(c_end, state.clip_y1 - 0.5, cy + radius - 0.5)
+        # Clipped fallback: pen_safe(1) horizontal chords inset by pr_r on all edges
+        b.pen_color(color)
+        b.call(pen_safe_proc, 1)
+        b.set_var(pr_r, pr_ps * 0.5)
+        b.max_to(c_y, state.clip_y0 + pr_r, cy - radius + pr_r)
+        b.min_to(c_end, state.clip_y1 - pr_r, cy + radius - pr_r)
         with b.if_(c_y > c_end):
             b.stop_this_script()
 
-        b.pen_color(color)
-        b.pen_size(1)
-        b.set_var(c_rad, radius * radius)
+        b.set_var(pr_in, radius - pr_r)
+        with b.if_(pr_in < 0):
+            b.set_var(pr_in, 0)
+        b.set_var(c_rad, pr_in * pr_in)
         with b.repeat_until(c_y > c_end):
             b.set_var(c_dy, c_y - cy)
             b.set_var(c_hw, c_rad - c_dy * c_dy)
-            with b.if_(c_hw > 0):
+            with b.if_(c_hw >= 0):
                 b.set_var(c_hw, sqrt(c_hw))
-                b.max_to(c_lx, state.clip_x0 + 0.5, cx - c_hw + 0.5)
-                b.min_to(c_rx, state.clip_x1 - 0.5, cx + c_hw - 0.5)
+                b.max_to(c_lx, state.clip_x0 + pr_r, cx - c_hw)
+                b.min_to(c_rx, state.clip_x1 - pr_r, cx + c_hw)
                 with b.if_(c_lx <= c_rx):
                     b.goto(c_lx - HALF_W, HALF_H - c_y)
                     b.pen_down()
@@ -281,9 +316,9 @@ def build_primitive_procs(
         b.set_var(c_n, round_(radius * 1.2))
         b.clamp_var(c_n, 16, 36)
         b.set_var(c_da, 360 / c_n)
-        b.set_var(pr_r, thickness * 0.5)
         b.pen_color(color)
-        b.pen_size(thickness)
+        b.call(pen_safe_proc, thickness)
+        b.set_var(pr_r, pr_ps * 0.5)
 
         with b.if_else(
             (cx - radius - pr_r >= state.clip_x0)
@@ -380,13 +415,14 @@ def build_primitive_procs(
             with no_21:
                 b.set_var(tr_inv12, 0)
 
-        b.max_to(tr_cy, state.clip_y0 + 0.5, ty0 + 0.5)
-        b.min_to(tr_cy_end, state.clip_y1 - 0.5, ty2 - 0.5)
+        b.pen_color(color)
+        b.call(pen_safe_proc, 1)
+        b.set_var(pr_r, pr_ps * 0.5)
+        b.max_to(tr_cy, state.clip_y0 + pr_r, ty0 + pr_r)
+        b.min_to(tr_cy_end, state.clip_y1 - pr_r, ty2 - pr_r)
         with b.if_(tr_cy > tr_cy_end):
             b.stop_this_script()
 
-        b.pen_color(color)
-        b.pen_size(1)
         with b.repeat_until(tr_cy > tr_cy_end):
             b.set_var(tr_xa, tx0 + (tr_cy - ty0) * tr_inv02)
             with b.if_else((tr_cy < ty1).and_(tr_dy10 > 0.001)) as (top_half, bot_half):
@@ -400,8 +436,8 @@ def build_primitive_procs(
                             b.set_var(tr_xb, tx1)
             b.min_to(tr_lx, tr_xa, tr_xb)
             b.max_to(tr_rx, tr_xa, tr_xb)
-            b.max_to(tr_lx, state.clip_x0 + 0.5, tr_lx)
-            b.min_to(tr_rx, state.clip_x1 - 0.5, tr_rx)
+            b.max_to(tr_lx, state.clip_x0 + pr_r, tr_lx + pr_r)
+            b.min_to(tr_rx, state.clip_x1 - pr_r, tr_rx - pr_r)
             with b.if_(tr_lx <= tr_rx):
                 b.goto(tr_lx - HALF_W, HALF_H - tr_cy)
                 b.pen_down()
@@ -419,7 +455,7 @@ def build_primitive_procs(
         "gfx_fill_rrect",
         ["x", "y", "w", "h", "r", "color"],
         warp=True,
-        comment="Clip-safe rounded rect: O(1) pill strokes unclipped, scanline caps when clipped.",
+        comment="Clip-safe rounded rect: symmetric pill strokes unclipped, exact inset scanlines when clipped.",
     ) as (fill_rrect, args):
         x, y, w, h, r, color = args
         with b.if_(
@@ -447,83 +483,140 @@ def build_primitive_procs(
             .and_(y + h <= state.clip_y1)
         ):
             b.pen_color(color)
-            b.pen_size(pr_rr * 2)
-            b.goto(x + pr_rr - HALF_W, HALF_H - (y + pr_rr))
-            b.pen_down()
-            b.goto(x + w - pr_rr - HALF_W, HALF_H - (y + pr_rr))
-            b.pen_up()
-            with b.if_(h > pr_rr * 2 + 0.25):
-                b.goto(x + pr_rr - HALF_W, HALF_H - (y + h - pr_rr))
-                b.pen_down()
-                b.goto(x + w - pr_rr - HALF_W, HALF_H - (y + h - pr_rr))
-                b.pen_up()
-                with b.if_(h > pr_rr * 2 + 0.5):
-                    b.call(fill_rect, x, y + pr_rr, w, h - pr_rr * 2, color)
+            b.call(pen_safe_proc, pr_rr * 2)
+            b.set_var(pr_r, pr_ps * 0.5)
+            with b.if_else(h <= pr_ps + 0.01) as (h_cap, h_tall):
+                with h_cap:
+                    b.set_vars([(ix0, x + pr_r), (ix1, x + w - pr_r), (iy0, HALF_H - (y + h * 0.5))])
+                    with b.if_(ix0 > ix1):
+                        b.set_var(ix0, x + w * 0.5)
+                        b.set_var(ix1, ix0)
+                    b.goto(ix0 - HALF_W, iy0)
+                    b.pen_down()
+                    b.goto(ix1 - HALF_W, iy0)
+                    b.pen_up()
+                with h_tall:
+                    with b.if_else(w <= pr_ps + 0.01) as (v_cap, gen_rr):
+                        with v_cap:
+                            b.set_vars([(ix0, x + w * 0.5 - HALF_W), (iy0, y + pr_r), (iy1, y + h - pr_r)])
+                            with b.if_(iy0 > iy1):
+                                b.set_var(iy0, y + h * 0.5)
+                                b.set_var(iy1, iy0)
+                            b.goto(ix0, HALF_H - iy0)
+                            b.pen_down()
+                            b.goto(ix0, HALF_H - iy1)
+                            b.pen_up()
+                        with gen_rr:
+                            b.set_vars([(ix0, x + pr_r - HALF_W), (ix1, x + w - pr_r - HALF_W)])
+                            b.goto(ix0, HALF_H - (y + pr_r))
+                            b.pen_down()
+                            b.goto(ix1, HALF_H - (y + pr_r))
+                            b.pen_up()
+                            b.goto(ix0, HALF_H - (y + h - pr_r))
+                            b.pen_down()
+                            b.goto(ix1, HALF_H - (y + h - pr_r))
+                            b.pen_up()
+                            b.set_var(pr_mh, h - pr_ps)
+                            with b.if_else(pr_mh >= 1) as (mh_rect, mh_thin):
+                                with mh_rect:
+                                    b.call(fill_rect, x, y + pr_r, w, pr_mh, color)
+                                with mh_thin:
+                                    with b.if_(pr_mh > 0):
+                                        b.call(pen_safe_proc, 1)
+                                        b.set_var(pr_r, pr_ps * 0.5)
+                                        b.set_var(iy0, HALF_H - (y + h * 0.5))
+                                        b.goto(x + pr_r - HALF_W, iy0)
+                                        b.pen_down()
+                                        b.goto(x + w - pr_r - HALF_W, iy0)
+                                        b.pen_up()
             b.stop_this_script()
 
-        with b.if_(h > pr_rr * 2):
-            b.call(fill_rect, x, y + pr_rr, w, h - pr_rr * 2, color)
+        b.set_var(pr_mh, h - pr_rr * 2)
+        with b.if_(pr_mh >= 1):
+            b.call(fill_rect, x, y + pr_rr, w, pr_mh, color)
 
+        b.pen_color(color)
+        b.call(pen_safe_proc, 1)
+        b.set_var(pr_r, pr_ps * 0.5)
         b.set_vars(
             [
-                (pr_alx, state.clip_x0 + 0.5),
-                (pr_aty, state.clip_y0 + 0.5),
-                (pr_arx, state.clip_x1 - 0.5),
-                (pr_aby, state.clip_y1 - 0.5),
+                (pr_alx, state.clip_x0 + pr_r),
+                (pr_aty, state.clip_y0 + pr_r),
+                (pr_arx, state.clip_x1 - pr_r),
+                (pr_aby, state.clip_y1 - pr_r),
             ]
         )
 
-        b.pen_color(color)
-        b.pen_size(1)
-        b.set_var(c_rad, pr_rr * pr_rr)
+        with b.if_((pr_mh > 0).and_(pr_mh < 1)):
+            b.set_var(pr_ty, y + h * 0.5)
+            with b.if_((pr_ty >= pr_aty).and_(pr_ty <= pr_aby)):
+                b.max_to(c_lx, pr_alx, x + pr_r)
+                b.min_to(c_rx, pr_arx, x + w - pr_r)
+                with b.if_(c_lx <= c_rx):
+                    b.goto(c_lx - HALF_W, HALF_H - pr_ty)
+                    b.pen_down()
+                    b.goto(c_rx - HALF_W, HALF_H - pr_ty)
+                    b.pen_up()
 
-        # Top rounded cap
-        b.max_to(c_y, pr_aty, y + 0.5)
-        b.min_to(c_end, pr_aby, y + pr_rr)
-        with b.repeat_until(c_y > c_end):
-            b.set_var(c_dy, (y + pr_rr) - c_y)
+        b.set_var(pr_dy_max, pr_rr - pr_r)
+        with b.if_(pr_dy_max < 0):
+            b.set_var(pr_dy_max, 0)
+        b.set_vars([(c_rad, pr_dy_max * pr_dy_max), (c_dy, 0)])
+
+        with b.repeat_until(c_dy > pr_dy_max):
             b.set_var(c_hw, c_rad - c_dy * c_dy)
             with b.if_(c_hw < 0):
                 b.set_var(c_hw, 0)
             b.set_var(pr_in, pr_rr - sqrt(c_hw))
-            b.max_to(c_lx, pr_alx, x + pr_in + 0.5)
-            b.min_to(c_rx, pr_arx, x + w - pr_in - 0.5)
+            b.max_to(c_lx, pr_alx, x + pr_in)
+            b.min_to(c_rx, pr_arx, x + w - pr_in)
             with b.if_(c_lx <= c_rx):
-                b.goto(c_lx - HALF_W, HALF_H - c_y)
-                b.pen_down()
-                b.goto(c_rx - HALF_W, HALF_H - c_y)
-                b.pen_up()
-            with b.if_else(c_y < c_end) as (more_y1, done_y1):
-                with more_y1:
-                    b.change_var(c_y, 0.85)
-                    with b.if_(c_y > c_end):
-                        b.set_var(c_y, c_end)
-                with done_y1:
-                    b.set_var(c_y, c_end + 1)
+                b.set_vars([(pr_ty, y + pr_rr - c_dy), (pr_by, y + h - pr_rr + c_dy)])
+                with b.if_((pr_ty >= pr_aty).and_(pr_ty <= pr_aby)):
+                    b.goto(c_lx - HALF_W, HALF_H - pr_ty)
+                    b.pen_down()
+                    b.goto(c_rx - HALF_W, HALF_H - pr_ty)
+                    b.pen_up()
+                with b.if_((pr_by > pr_ty + 0.01).and_(pr_by >= pr_aty).and_(pr_by <= pr_aby)):
+                    b.goto(c_lx - HALF_W, HALF_H - pr_by)
+                    b.pen_down()
+                    b.goto(c_rx - HALF_W, HALF_H - pr_by)
+                    b.pen_up()
+            with b.if_else(c_dy < pr_dy_max) as (more_dy, done_dy):
+                with more_dy:
+                    b.change_var(c_dy, 0.8)
+                    with b.if_(c_dy > pr_dy_max):
+                        b.set_var(c_dy, pr_dy_max)
+                with done_dy:
+                    b.set_var(c_dy, pr_dy_max + 1)
 
-        # Bottom rounded cap
-        b.max_to(c_y, pr_aty, y + h - pr_rr)
-        b.min_to(c_end, pr_aby, y + h - 0.5)
-        with b.repeat_until(c_y > c_end):
-            b.set_var(c_dy, c_y - (y + h - pr_rr))
+        with b.if_((pr_aty >= y + pr_r).and_(pr_aty <= y + pr_rr)):
+            b.set_var(c_dy, (y + pr_rr) - pr_aty)
             b.set_var(c_hw, c_rad - c_dy * c_dy)
             with b.if_(c_hw < 0):
                 b.set_var(c_hw, 0)
             b.set_var(pr_in, pr_rr - sqrt(c_hw))
-            b.max_to(c_lx, pr_alx, x + pr_in + 0.5)
-            b.min_to(c_rx, pr_arx, x + w - pr_in - 0.5)
+            b.max_to(c_lx, pr_alx, x + pr_in)
+            b.min_to(c_rx, pr_arx, x + w - pr_in)
             with b.if_(c_lx <= c_rx):
-                b.goto(c_lx - HALF_W, HALF_H - c_y)
+                b.goto(c_lx - HALF_W, HALF_H - pr_aty)
                 b.pen_down()
-                b.goto(c_rx - HALF_W, HALF_H - c_y)
+                b.goto(c_rx - HALF_W, HALF_H - pr_aty)
                 b.pen_up()
-            with b.if_else(c_y < c_end) as (more_y2, done_y2):
-                with more_y2:
-                    b.change_var(c_y, 0.85)
-                    with b.if_(c_y > c_end):
-                        b.set_var(c_y, c_end)
-                with done_y2:
-                    b.set_var(c_y, c_end + 1)
+
+        with b.if_((pr_aby >= y + h - pr_rr).and_(pr_aby <= y + h - pr_r).and_(pr_aby > pr_aty + 0.01)):
+            b.set_var(c_dy, pr_aby - (y + h - pr_rr))
+            b.set_var(c_hw, c_rad - c_dy * c_dy)
+            with b.if_(c_hw < 0):
+                b.set_var(c_hw, 0)
+            b.set_var(pr_in, pr_rr - sqrt(c_hw))
+            b.max_to(c_lx, pr_alx, x + pr_in)
+            b.min_to(c_rx, pr_arx, x + w - pr_in)
+            with b.if_(c_lx <= c_rx):
+                b.goto(c_lx - HALF_W, HALF_H - pr_aby)
+                b.pen_down()
+                b.goto(c_rx - HALF_W, HALF_H - pr_aby)
+                b.pen_up()
 
     with b.def_proc(
         "gfx_rrect_arc",
@@ -536,13 +629,13 @@ def build_primitive_procs(
         b.set_var(c_a, a0)
         with b.if_else(unclipped.eq(1)) as (arc_u, arc_c):
             with arc_u:
-                with b.repeat(4):
-                    b.change_var(c_a, 22.5)
+                with b.repeat(6):
+                    b.change_var(c_a, 15)
                     b.goto(cx + sr * cos(c_a) - HALF_W, HALF_H - (cy + sr * sin(c_a)))
             with arc_c:
                 b.set_vars([(c_px0, cx + sr * cos(c_a)), (c_py0, cy + sr * sin(c_a))])
-                with b.repeat(4):
-                    b.change_var(c_a, 22.5)
+                with b.repeat(6):
+                    b.change_var(c_a, 15)
                     b.set_vars([(c_px1, cx + sr * cos(c_a)), (c_py1, cy + sr * sin(c_a))])
                     b.call(clip.clip_line_raw, c_px0, c_py0, c_px1, c_py1, half_t)
                     b.set_vars([(c_px0, c_px1), (c_py0, c_py1)])
@@ -551,7 +644,7 @@ def build_primitive_procs(
         "gfx_stroke_rrect",
         ["x", "y", "w", "h", "r", "thickness", "color"],
         warp=True,
-        comment="Clip-safe rounded rect outline using 4 straight edges + 4x 4-seg arcs.",
+        comment="Clip-safe rounded rect outline using 4 straight edges + 4x 6-seg arcs.",
     ) as (stroke_rrect, args):
         x, y, w, h, r, thickness, color = args
         with b.if_(
@@ -573,7 +666,13 @@ def build_primitive_procs(
             b.call(stroke_rect, x, y, w, h, thickness, color)
             b.stop_this_script()
 
-        b.set_var(pr_ht, thickness * 0.5)
+        b.pen_color(color)
+        b.call(pen_safe_proc, thickness)
+        with b.if_((pr_ps * 2 >= w).or_(pr_ps * 2 >= h)):
+            b.call(fill_rrect, x, y, w, h, pr_rr, color)
+            b.stop_this_script()
+
+        b.set_var(pr_ht, pr_ps * 0.5)
         b.set_vars(
             [
                 (pr_sx0, x + pr_ht),
@@ -586,8 +685,6 @@ def build_primitive_procs(
         with b.if_(pr_sr < 0):
             b.set_var(pr_sr, 0)
 
-        b.pen_color(color)
-        b.pen_size(thickness)
         with b.if_else(
             (x >= state.clip_x0)
             .and_(x + w <= state.clip_x1)
