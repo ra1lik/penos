@@ -1,12 +1,18 @@
 """Runtime sprite assembly: multitasking PenScript VM (4 GUI slots + 1 CLI slot)."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite, join, letter_of, str_length
+from sb3gen import BlockBuilder, Project, Sprite, answer, days_since_2000, join, letter_of, str_length
 
 from ..config import (
     COL_TERM_RED,
     DIRTY_FULL,
+    KB_BACKSPACE,
     KB_CHAR,
+    KB_DOWN,
+    KB_ENTER,
+    KB_LEFT,
+    KB_RIGHT,
+    KB_UP,
     VFS_OK,
     VFS_OP_READ,
     VM_CSTK_STRIDE,
@@ -208,9 +214,21 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                         with b.if_(
                             (state.wm_kb_target.eq(join("app", rt_pid)))
                             .and_(state.kb_evt_type.length() > 0)
-                            .and_(state.kb_evt_type[1].eq(KB_CHAR))
                         ):
-                            b.set_var(rt_key, state.kb_evt_val[1])
+                            with b.if_(state.kb_evt_type[1].eq(KB_CHAR)):
+                                b.set_var(rt_key, state.kb_evt_val[1])
+                            with b.if_(state.kb_evt_type[1].eq(KB_ENTER)):
+                                b.set_var(rt_key, "enter")
+                            with b.if_(state.kb_evt_type[1].eq(KB_BACKSPACE)):
+                                b.set_var(rt_key, "backspace")
+                            with b.if_(state.kb_evt_type[1].eq(KB_UP)):
+                                b.set_var(rt_key, "up")
+                            with b.if_(state.kb_evt_type[1].eq(KB_DOWN)):
+                                b.set_var(rt_key, "down")
+                            with b.if_(state.kb_evt_type[1].eq(KB_LEFT)):
+                                b.set_var(rt_key, "left")
+                            with b.if_(state.kb_evt_type[1].eq(KB_RIGHT)):
+                                b.set_var(rt_key, "right")
 
                         b.call(
                             vm_exec.sync_sys,
@@ -292,6 +310,13 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
             b.add_to_list(vm.proc_arg, "")
         with b.repeat(VM_NUM_SLOTS * VM_CSTK_STRIDE):
             b.add_to_list(vm.cstk, 0)
+
+    with b.when_broadcast_received("os:prompt"):
+        b.ask_and_wait(state.prompt_msg)
+        b.set_var(state.prompt_res, answer())
+        b.broadcast_and_wait("kb:sync")
+        b.set_var(state.os_now, (days_since_2000() * 86400) - state.os_boot_t)
+        b.set_var(state.os_last_t, state.os_now)
 
     with b.when_broadcast_received("vm:cmd"):
         b.call(cmd_proc)

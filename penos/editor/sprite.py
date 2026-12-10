@@ -219,7 +219,6 @@ def build_editor_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_else(state.vfs_res_err.eq(VFS_OK)) as (ok_w, err_w):
             with ok_w:
                 b.set_vars([(ed_mod, 0), (ed_status, "Saved")])
-                b.broadcast_and_wait("fm:refresh")
             with err_w:
                 b.set_var(ed_status, "Err!")
         b.call(dirty_proc)

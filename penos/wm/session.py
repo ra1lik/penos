@@ -688,7 +688,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wm_full_dirty, 1),
                 (state.os_dirty, DIRTY_FULL),
                 (state.app_dirty_term, DIRTY_FULL),
-                (state.app_dirty_files, DIRTY_FULL),
                 (state.app_dirty_edit, DIRTY_FULL),
             ]
         )
@@ -833,8 +832,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         b.set_var(wm_top_app, state.win_app[slot])
         with b.if_(wm_top_app.eq("term")):
             b.set_var(state.app_dirty_term, DIRTY_FULL)
-        with b.if_(wm_top_app.eq("files")):
-            b.set_var(state.app_dirty_files, DIRTY_FULL)
         with b.if_(wm_top_app.eq("edit")):
             b.set_var(state.app_dirty_edit, DIRTY_FULL)
         with b.if_(letter_of(1, wm_top_app).eq("a")):
@@ -1170,8 +1167,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     with t_focus:
                         b.set_var(state.wm_focus_id, an_tmp)
                         b.set_var(wm_full_dirty, 1)
-                with b.if_(app_name.eq("files")):
-                    b.broadcast_and_wait("fm:refresh")
                 b.stop_this_script()
 
         b.call(finish_wa_proc)
@@ -1181,9 +1176,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(app_name.eq("term")):
             b.add_to_list(state.win_title, "Terminal")
             b.set_vars([(wm_nx, 24), (wm_ny, 18), (wm_nw, 344), (wm_nh, 224)])
-        with b.if_(app_name.eq("files")):
-            b.add_to_list(state.win_title, "Files")
-            b.set_vars([(wm_nx, 256), (wm_ny, 62), (wm_nw, 348), (wm_nh, 228)])
         with b.if_(app_name.eq("edit")):
             b.add_to_list(state.win_title, "Editor")
             b.set_vars([(wm_nx, 210), (wm_ny, 36), (wm_nw, 368), (wm_nh, 240)])
@@ -1223,8 +1215,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         b.change_var(wm_next_id, 1)
         with b.if_(state.wm_env.eq("tilewm")):
             b.call(layout_tile_proc)
-        with b.if_(app_name.eq("files")):
-            b.broadcast_and_wait("fm:refresh")
         with b.if_else(state.wm_env.eq("desktop")) as (do_pop, no_pop):
             with do_pop:
                 b.call(sync_dock_proc, 1)
@@ -1458,7 +1448,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
         for lbl, kind, tgt, ic in (
             ("Terminal", "builtin", "term", "term"),
-            ("Files", "builtin", "files", "files"),
             ("Editor", "builtin", "edit", "edit"),
         ):
             b.add_to_list(lnch_labels, lbl)
@@ -1616,7 +1605,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             with b.if_((state.ms_x >= 58).and_(state.ms_x < 106)):
                                 b.call(open_app_proc, "term")
                             with b.if_((state.ms_x >= 110).and_(state.ms_x < 162)):
-                                b.call(open_app_proc, "files")
+                                b.delete_all(state.vm_args)
+                                b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, "/bin/files.ps"), (state.vm_req_arg, "")])
+                                b.broadcast_and_wait("vm:cmd")
                             with b.if_((state.ms_x >= 166).and_(state.ms_x < 212)):
                                 b.call(open_app_proc, "edit")
                             with b.if_((state.ms_x >= 216).and_(state.ms_x < 254)):
@@ -1680,7 +1671,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             b.call(open_app_proc, "term")
                             b.stop_this_script()
                         with b.if_((wm_ev_t.eq(KB_CHAR)).and_((wm_ev_v.eq("f")).or_(wm_ev_v.eq("F")))):
-                            b.call(open_app_proc, "files")
+                            b.delete_all(state.vm_args)
+                            b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, "/bin/files.ps"), (state.vm_req_arg, "")])
+                            b.broadcast_and_wait("vm:cmd")
                             b.stop_this_script()
                         with b.if_((wm_ev_t.eq(KB_CHAR)).and_((wm_ev_v.eq("e")).or_(wm_ev_v.eq("E")))):
                             b.call(open_app_proc, "edit")
@@ -2144,7 +2137,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(app_arg.eq("term")):
             b.set_var(wm_icon_id, ICON_TERM)
             b.stop_this_script()
-        with b.if_(app_arg.eq("files")):
+        with b.if_((app_arg.eq("files")).or_(contains(label_arg, "files"))):
             b.set_var(wm_icon_id, ICON_FILES)
             b.stop_this_script()
         with b.if_(app_arg.eq("edit")):
@@ -2371,30 +2364,22 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     with lh_n:
                         b.set_var(wm_tcol, state.th_on_surface)
                 b.call(icon_for_proc, lnch_icons[wm_i], lnch_labels[wm_i])
+                with b.if_else(wm_hover_id.eq(100 + wm_i)) as (li_h, li_n):
+                    with li_h:
+                        b.set_var(wm_btn_c, state.th_on_prim_cont)
+                    with li_n:
+                        b.set_var(wm_btn_c, state.th_primary)
                 with b.if_else(lnch_kinds[wm_i].eq("builtin")) as (lk_b, lk_o):
                     with lk_b:
-                        with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lbi_h, lbi_n):
-                            with lbi_h:
-                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_on_prim_cont)
-                            with lbi_n:
-                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_primary)
+                        dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, wm_btn_c)
                         dl.text("sys", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
                     with lk_o:
                         with b.if_else(lnch_kinds[wm_i].eq("install")) as (lk_inst, lk_p):
                             with lk_inst:
-                                with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lii_h, lii_n):
-                                    with lii_h:
-                                        b.set_var(wm_btn_c, state.th_on_prim_cont)
-                                    with lii_n:
-                                        b.set_var(wm_btn_c, state.th_primary)
                                 dl.icon(ICON_PLUS, lnch_x + 11, wm_ry + 5, 10, wm_btn_c)
                                 dl.text("pkg", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
                             with lk_p:
-                                with b.if_else(wm_hover_id.eq(100 + wm_i)) as (lpi_h, lpi_n):
-                                    with lpi_h:
-                                        dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, state.th_on_prim_cont)
-                                    with lpi_n:
-                                        dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, M3_SECONDARY)
+                                dl.icon(wm_icon_id, lnch_x + 11, wm_ry + 5, 10, wm_btn_c)
                                 dl.text("bin", lnch_x + lnch_w - 30, wm_ry + 6, 9, state.th_muted, 1)
                 dl.text(lnch_labels[wm_i], lnch_x + 26, wm_ry + 5, 10, wm_tcol, 1)
                 b.change_var(wm_i, 1)
@@ -3103,7 +3088,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wm_fps_dirty, 0),
                 (wm_hover_dirty, 0),
                 (state.app_dirty_term, 0),
-                (state.app_dirty_files, 0),
                 (state.app_dirty_edit, 0),
                 (state.os_fps_changed, 0),
             ]
@@ -3201,7 +3185,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             .or_(wm_bar_dirty.eq(1))
             .or_(an_busy.eq(1))
             .or_(state.app_dirty_term.eq(DIRTY_FULL))
-            .or_(state.app_dirty_files.eq(DIRTY_FULL))
             .or_(state.app_dirty_edit.eq(DIRTY_FULL))
             .or_(wm_any_full.eq(1))
         ):
@@ -3213,7 +3196,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             (wm_fps_dirty.eq(0))
             .and_(wm_hover_dirty.eq(0))
             .and_(state.app_dirty_term.eq(0))
-            .and_(state.app_dirty_files.eq(0))
             .and_(state.app_dirty_edit.eq(0))
             .and_(wm_any_dirty.eq(0))
         ):
@@ -3483,7 +3465,6 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             [
                                 (wm_full_dirty, 1),
                                 (state.app_dirty_term, DIRTY_FULL),
-                                (state.app_dirty_files, DIRTY_FULL),
                                 (state.app_dirty_edit, DIRTY_FULL),
                             ]
                         )

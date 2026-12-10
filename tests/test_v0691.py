@@ -76,7 +76,7 @@ def _point_sym_seg(seg: tuple[float, float, float, float, float], cx: float, cy:
 
 class V0691VisualTests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -221,7 +221,7 @@ class V0691VisualTests(unittest.TestCase):
 
                     cx, cy = ix + sz * 0.5, iy + sz * 0.5
                     actual = _geom_set(vm.strokes)
-                    if icon_id in (ICON_GEAR, ICON_PLUS):
+                    if icon_id == ICON_PLUS:
                         mx = _geom_set([_mirror_x_seg(s, cx) for s in vm.strokes])
                         my = _geom_set([_mirror_y_seg(s, cy) for s in vm.strokes])
                         r90 = _geom_set([_rot90_seg(s, cx, cy) for s in vm.strokes])
@@ -231,7 +231,7 @@ class V0691VisualTests(unittest.TestCase):
                     elif icon_id in (ICON_CUBE, ICON_PAINT, ICON_VECTOR, ICON_UP):
                         mx = _geom_set([_mirror_x_seg(s, cx) for s in vm.strokes])
                         self.assertEqual(actual, mx, f"icon {icon_id} size {sz} X asymmetry")
-                    elif icon_id == ICON_PS:
+                    elif icon_id in (ICON_PS, ICON_GEAR):
                         psym = _geom_set([_point_sym_seg(s, cx, cy) for s in vm.strokes])
                         self.assertEqual(actual, psym, f"icon {icon_id} size {sz} point asymmetry")
 

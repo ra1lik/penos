@@ -25,7 +25,7 @@ class V068OptimizationTests(unittest.TestCase):
         cls.report = validate_project(cls.proj_dict)
 
     def test_twconfig_preserved_comments_stripped_and_no_dangling_refs(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         targets = self.proj_dict["targets"]
         stage = targets[0]
 
@@ -118,7 +118,8 @@ class V068OptimizationTests(unittest.TestCase):
 
         target_names = [t["name"] for t in self.proj_dict["targets"]]
         self.assertNotIn("Demo", target_names)
-        self.assertEqual(len(target_names), 10)
+        self.assertNotIn("Files", target_names)
+        self.assertEqual(len(target_names), 9)
 
         shell = next(t for t in self.proj_dict["targets"] if t["name"] == "Shell")
         self.assertNotIn("gfxtest", str(shell["blocks"]))

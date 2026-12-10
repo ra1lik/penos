@@ -66,7 +66,7 @@ Each running PenOS process has an isolated segment in the VM:
   - `gfx.rgb(r, g, b)` / `rgb(r, g, b)` — clamps `0..255` and returns `"#rrggbb"` hex string
 - **Input & Clipboard**:
   - `inp.kdown(key)` — `1` while key is held (focus-gated in GUI); supports `"w"`, `"space"`, `"up"`/`"down"`/`"left"`/`"right"`, etc.
-  - `inp.mx`, `inp.my`, `inp.mdown`, `inp.mclick`, `inp.mrelease`, `inp.mshift`, `inp.mwheel` (`+1` up / `-1` down per notch), `inp.key`, `inp.shift`
+  - `inp.mx`, `inp.my`, `inp.mdown`, `inp.mclick`, `inp.mrelease`, `inp.mshift`, `inp.mwheel` (`+1` up / `-1` down per notch), `inp.key` (ASCII char or `"enter"`, `"backspace"`, `"up"`, `"down"`, `"left"`, `"right"`), `inp.shift`
   - `clip.set(text)`, `clip.get()` (also `sys.clip_set(text)`, `sys.clip_get()`) — shared system clipboard (`SYS_CLIPBOARD`) across Shell, Files, Editor, and `.ps` apps
 - **System, Settings & VFS**:
   - `sys.dt`, `sys.time`, `sys.fps`, `sys.w`, `sys.h`, `sys.focused`, `sys.env`, `sys.cwd`, `sys.err`, `sys.res`, `sys.arg`, `sys.argc`, `sys.arg1..4`
@@ -77,6 +77,9 @@ Each running PenOS process has an isolated segment in the VM:
   - `sys.snap_save()` — runs `vfs_snap_save` into `EXPORT_BUF` (`PENOS_SNAP1|...`) and shows the export banner
   - `sys.app_install()` — opens the `PENOS_PKG1` one-click package installer dialog (`os:app_install`)
   - `sys.set_wm(env)` -> `int` — switches active environment between `"desktop"` and `"tilewm"` if installed (returns `1` on success, `0` otherwise)
+  - `sys.prompt(msg)` -> `str` — shows a native single-line Scratch `ask` prompt and returns the entered string
+  - `sys.open_editor(path)` — opens `path` in the built-in PenOS Editor
+  - `sys.import_file(dir_path="/")` — triggers the native import dialog (`os:import`) into `dir_path`
   - **Local App Configs (`cfg.*`)** — key=value helpers for `/home/user/.config/<app>.cfg` (zero bytes added to `project.json`, emitted only when used):
     - `cfg.path(app)` -> `"/home/user/.config/<app>.cfg"`
     - `cfg.get(app, key, default="")` -> `str`
@@ -84,7 +87,7 @@ Each running PenOS process has an isolated segment in the VM:
     - `cfg.set(app, key, val)` (creates `/home/user/.config` if missing)
     - `cfg.remove(app, key)`
   - `vfs.read(path)`, `vfs.write(path, data, append=0)`, `vfs.append(path, data)`, `vfs.ls(path=".")` (`\n`-separated, dirs end with `/`)
-  - `vfs.mkdir(path)` (nested paths supported), `vfs.rm(path)` (recursive), `vfs.mv(src, dst)`, `vfs.cp(src, dst)`
+  - `vfs.mkdir(path)` (nested paths supported), `vfs.rm(path)` (recursive), `vfs.mv(src, dst)` / `vfs.rename(src, dst)`, `vfs.cp(src, dst)`
   - `vfs.stat(path)` -> `"file"` / `"dir"` / `"none"` (size in `sys.res`), `vfs.exists(path)`, `vfs.isdir(path)`, `vfs.size(path)`, `vfs.stat()` (global stats)
 - **UI Kit (`ui.*`) — immediate-mode M3 widgets & live theme palette**:
   - `ui.color(role)` -> `int`: returns active M3 theme 24-bit RGB color for `role`: `"bg"`, `"surface"`, `"card"`, `"text"`, `"muted"`, `"accent"`, `"accent_text"`, `"border"` (unknown role defaults to `"text"`).

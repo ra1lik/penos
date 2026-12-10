@@ -51,7 +51,10 @@ from ..config import (
     VM_OP_STR_FIND,
     VM_OP_STR_SUB,
     VM_OP_SYS_EXPORT,
+    VM_OP_SYS_IMPORT_FILE,
     VM_OP_SYS_INFO,
+    VM_OP_SYS_OPEN_EDITOR,
+    VM_OP_SYS_PROMPT,
     VM_OP_SYS_SET_WM,
     VM_OP_SYS_APP_INSTALL,
     VM_OP_SYS_SNAP_SAVE,
@@ -718,6 +721,20 @@ def build_compiler_procs(
             b.stop_this_script()
         with b.if_(vc_kw.eq("sys_app_install")):
             b.call(emit_proc, VM_OP_SYS_APP_INSTALL)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("sys_prompt")).and_(vc_ntok >= 3)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(res_var_proc, vc_toks[3])
+            b.set_vars([(ob_m, "v"), (ob_v, vc_res_slot)])
+            b.call(emit_proc, VM_OP_SYS_PROMPT)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("sys_open_editor")).and_(vc_ntok >= 2)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(emit_proc, VM_OP_SYS_OPEN_EDITOR)
+            b.stop_this_script()
+        with b.if_((vc_kw.eq("sys_import_file")).and_(vc_ntok >= 2)):
+            _compile_arg(2, oa_m, oa_v)
+            b.call(emit_proc, VM_OP_SYS_IMPORT_FILE)
             b.stop_this_script()
         with b.if_((vc_kw.eq("sys_set_wm")).and_(vc_ntok >= 2)):
             _compile_arg(2, oa_m, oa_v)

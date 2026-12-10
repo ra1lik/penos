@@ -201,7 +201,6 @@ class OSState:
     vp_dirty: VarRef
     vp_anim: VarRef
     app_dirty_term: VarRef
-    app_dirty_files: VarRef
     app_dirty_edit: VarRef
 
     # Stage 4/5 Editor, Runtime VM v2, Import & External Exec IPC
@@ -229,6 +228,8 @@ class OSState:
     sys_clipboard: VarRef
     snap_pending: VarRef
     app_install_pending: VarRef
+    prompt_msg: VarRef
+    prompt_res: VarRef
     cfg_theme: VarRef
     cfg_accent: VarRef
     cfg_wallpaper: VarRef
@@ -405,7 +406,6 @@ class OSState:
             vp_dirty=stage.add_var("vp_dirty", 0),
             vp_anim=stage.add_var("vp_anim", 0),
             app_dirty_term=stage.add_var("app_dirty_term", 0),
-            app_dirty_files=stage.add_var("app_dirty_files", 0),
             app_dirty_edit=stage.add_var("app_dirty_edit", 0),
             ed_req_path=stage.add_var("ed_req_path", ""),
             ed_title=stage.add_var("ed_title", "Editor"),
@@ -431,6 +431,8 @@ class OSState:
             sys_clipboard=stage.add_var("SYS_CLIPBOARD", ""),
             snap_pending=stage.add_var("snap_pending", 0),
             app_install_pending=stage.add_var("app_install_pending", 0),
+            prompt_msg=stage.add_var("prompt_msg", ""),
+            prompt_res=stage.add_var("prompt_res", ""),
             cfg_theme=stage.add_var("cfg_theme", "dark"),
             cfg_accent=stage.add_var("cfg_accent", ""),
             cfg_wallpaper=stage.add_var("cfg_wallpaper", "default"),

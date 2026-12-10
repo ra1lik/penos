@@ -61,7 +61,6 @@ class Stage2Tests(unittest.TestCase):
                     "Shell",
                     "Pkg",
                     "Session",
-                    "Files",
                     "Editor",
                     "Runtime",
                 ],

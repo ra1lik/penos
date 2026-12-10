@@ -254,6 +254,8 @@ class _MiniScratchVM:
             return 0
         if op == "data_lengthoflist":
             return len(self._get_list(tname, flds["LIST"][0]))
+        if op == "sensing_dayssince2000":
+            return self.timer_val / 86400.0
         raise RuntimeError(f"Unsupported reporter {op} in {tname}")
 
     def _eval_cond(self, tname: str, inp: list | None, params: dict[str, object]) -> bool:
@@ -351,7 +353,7 @@ class _MiniScratchVM:
     def broadcast(
         self,
         msg: str,
-        targets_filter: tuple[str, ...] = ("VFS", "Shell", "Pkg", "Session", "Files", "Editor", "Runtime"),
+        targets_filter: tuple[str, ...] = ("VFS", "Shell", "Pkg", "Session", "Editor", "Runtime"),
     ) -> None:
         for tname, start_bid in self.receivers.get(msg, []):
             if tname not in targets_filter or start_bid is None:
@@ -399,7 +401,7 @@ class _MiniScratchVM:
 
 class V065Tests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -660,33 +662,11 @@ class V065Tests(unittest.TestCase):
             vm.run_shell("clip get")
             self.assertTrue(any("from_ps_app" in str(l) for l in vm.stage_lists["TTY_LINES"]))
 
-            # 2) Files Cp button copies selected full path
+            # 2) Start desktop and verify Editor Ps pastes SYS_CLIPBOARD and Cp copies current line
             vm.stage_vars["os_mode"] = "gui"
             vm.stage_vars["wm_req_op"] = "startx"
             vm.stage_vars["wm_req_arg"] = "desktop"
             vm.broadcast("wm:cmd", targets_filter=("Session",))
-            vm.stage_vars["wm_req_op"] = "open"
-            vm.stage_vars["wm_req_arg"] = "files"
-            vm.broadcast("wm:cmd", targets_filter=("Session",))
-            vm.broadcast("fm:refresh", targets_filter=("Files",))
-
-            fm_names = vm.target_lists["Files"]["FM_NAMES"]
-            readme_idx = fm_names.index("readme.txt") + 1
-            vm.target_vars["Files"]["fm_sel"] = readme_idx
-            f_slot = vm.stage_lists["WIN_APP"].index("files")
-            vm.stage_vars["vp_x"] = vm.stage_lists["WIN_CX"][f_slot]
-            vm.stage_vars["vp_y"] = vm.stage_lists["WIN_CY"][f_slot]
-            vm.stage_vars["vp_w"] = vm.stage_lists["WIN_CW"][f_slot]
-            vm.stage_vars["vp_h"] = vm.stage_lists["WIN_CH"][f_slot]
-            vm.stage_vars["wm_ms_target"] = "files"
-            vm.stage_vars["ms_pressed"] = 1
-            vm.stage_vars["ms_x"] = vm.stage_vars["vp_x"] + vm.stage_vars["vp_w"] - 166
-            vm.stage_vars["ms_y"] = vm.stage_vars["vp_y"] + 10
-            vm.broadcast("os:tick", targets_filter=("Files",))
-            vm.stage_vars["ms_pressed"] = 0
-            self.assertEqual(vm.stage_vars["SYS_CLIPBOARD"], "/home/user/readme.txt")
-
-            # 3) Editor Ps pastes SYS_CLIPBOARD and Cp copies current line
             vm.stage_vars["ed_req_path"] = "/home/user/note.txt"
             vm.broadcast("ed:open", targets_filter=("Editor",))
             vm.stage_vars["wm_req_op"] = "open"
@@ -698,7 +678,7 @@ class V065Tests(unittest.TestCase):
             vm.stage_vars["ms_x"] = vm.stage_lists["WIN_CX"][e_slot] + 140  # Ps button
             vm.stage_vars["ms_y"] = vm.stage_lists["WIN_CY"][e_slot] + 10
             vm.broadcast("os:tick", targets_filter=("Editor",))
-            self.assertEqual(vm.target_lists["Editor"]["ED_LINES"][0], "/home/user/readme.txt")
+            self.assertEqual(vm.target_lists["Editor"]["ED_LINES"][0], "from_ps_app")
 
             vm.target_lists["Editor"]["ED_LINES"][0] = "edited_line_42"
             vm.stage_vars["ms_x"] = vm.stage_lists["WIN_CX"][e_slot] + 115  # Cp button

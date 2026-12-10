@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         self.assertEqual(VM_MAX_STEPS_GUI, 1000000)
         self.assertEqual(VM_MAX_STEPS_CLI, 2000000)
         self.assertEqual(VM_CODE_STRIDE, 65536)
@@ -110,8 +110,8 @@ class Stage5Tests(unittest.TestCase):
             self.assertTrue(any(p.startswith("wm_toggle_max") for p in sess_procs))
             self.assertTrue(any(p.startswith("wm_mark_slot_dirty") for p in sess_procs))
 
-            # Shell, Files, Editor wire assoc:resolve
-            for tname in ("Shell", "Files", "Editor"):
+            # Shell and Editor wire assoc:resolve
+            for tname in ("Shell", "Editor"):
                 tgt = next(t for t in proj_dict["targets"] if t["name"] == tname)
                 self.assertIn("assoc:resolve", str(tgt["blocks"]))
 
@@ -127,10 +127,6 @@ class Stage5Tests(unittest.TestCase):
             )
             with open(cube_path, "r", encoding="utf-8") as fh:
                 self.assertIn("if cross > 0:", fh.read())
-
-            files = next(t for t in proj_dict["targets"] if t["name"] == "Files")
-            files_vars = {v[0] for v in files["variables"].values()}
-            self.assertIn("fm_status", files_vars)
 
     def test_files_open_vec_assoc_and_arg_propagation(self) -> None:
         import math
@@ -443,7 +439,7 @@ class Stage5Tests(unittest.TestCase):
                         raise RuntimeError(f"Unsupported block {op} in {tname}")
                     bid = blk.get("next")
 
-            def broadcast(self, msg: str, targets_filter: tuple[str, ...] = ("VFS", "Shell", "Session", "Files", "Editor", "Runtime")) -> None:
+            def broadcast(self, msg: str, targets_filter: tuple[str, ...] = ("VFS", "Shell", "Session", "Editor", "Runtime")) -> None:
                 for tname, start_bid in self.receivers.get(msg, []):
                     if tname not in targets_filter or start_bid is None:
                         continue
@@ -475,35 +471,18 @@ class Stage5Tests(unittest.TestCase):
             vm.broadcast("vfs:call")
             self.assertEqual(int(vm.stage_vars["vfs_res_err"]), 0)
 
-            # Start desktop and open Files
+            # Start desktop
             vm.stage_vars["os_mode"] = "gui"
             vm.stage_vars["wm_req_op"] = "startx"
             vm.stage_vars["wm_req_arg"] = "desktop"
             vm.broadcast("wm:cmd")
-            vm.stage_vars["wm_req_op"] = "open"
-            vm.stage_vars["wm_req_arg"] = "files"
-            vm.broadcast("wm:cmd")
-            vm.broadcast("fm:refresh")
 
-            fm_names = vm.target_lists["Files"]["FM_NAMES"]
-            self.assertIn("art.vec", fm_names)
-            art_idx = fm_names.index("art.vec") + 1
-
-            # 1) When /bin/vector.ps is NOT installed yet: Files shows clear status + logs to Terminal, does NOT open Editor
-            vm.target_vars["Files"]["fm_sel"] = art_idx
-            vm.stage_vars["wm_kb_target"] = "files"
-            vm.stage_lists["KB_EVT_TYPE"] = [2]  # KB_ENTER
-            vm.stage_lists["KB_EVT_VAL"] = [""]
-            f_slot = vm.stage_lists["WIN_APP"].index("files")
-            vm.stage_vars["vp_x"] = vm.stage_lists["WIN_CX"][f_slot]
-            vm.stage_vars["vp_y"] = vm.stage_lists["WIN_CY"][f_slot]
-            vm.stage_vars["vp_w"] = vm.stage_lists["WIN_CW"][f_slot]
-            vm.stage_vars["vp_h"] = vm.stage_lists["WIN_CH"][f_slot]
-            vm.broadcast("os:tick", targets_filter=("Files",))
+            # 1) When /bin/vector.ps is NOT installed yet: Shell open logs missing app, does NOT open Editor
+            vm.stage_vars["sh_ext_cmd"] = "open /home/user/art.vec"
+            vm.broadcast("sh:exec_ext")
 
             self.assertEqual(vm.stage_vars["assoc_cfg_app"], "/bin/vector.ps")
             self.assertEqual(vm.stage_vars["assoc_res_app"], "")
-            self.assertEqual(vm.target_vars["Files"]["fm_status"], "Missing: /bin/vector.ps")
             self.assertTrue(any("/bin/vector.ps not installed" in str(l) for l in vm.stage_lists["TTY_LINES"]))
             self.assertNotIn("edit", vm.stage_lists["WIN_APP"])
 
@@ -537,86 +516,11 @@ class Stage5Tests(unittest.TestCase):
                 dp_idx = vm_vname.index("doc_path") + 1
                 self.assertEqual(int(vm_vval[vbase + sc_idx - 1]), 1)
                 self.assertEqual(vm_vval[vbase + dp_idx - 1], "/home/user/art.vec")
-                self.assertEqual(vm.target_vars["Files"]["fm_status"], "")
 
-            def _close_app1() -> None:
-                vm.stage_vars["vm_req_pid"] = 1
-                vm.stage_vars["wm_req_op"] = "close_app"
-                vm.broadcast("wm:cmd")
-                vm.stage_vars["vm_req_op"] = "kill_pid"
-                vm.broadcast("vm:cmd")
-                vm.stage_lists["PROC_ACTIVE"][1] = 0
-
-            # 2a) Trigger via Run button click in Files (with full PenVector test 2/vector.ps)
-            vm.target_vars["Files"]["fm_sel"] = art_idx
-            vm.stage_vars["wm_ms_target"] = "files"
-            vm.stage_vars["ms_pressed"] = 1
-            vm.stage_vars["ms_x"] = vm.stage_vars["vp_x"] + vm.stage_vars["vp_w"] - 100
-            vm.stage_vars["ms_y"] = vm.stage_vars["vp_y"] + 10
-            vm.broadcast("os:tick", targets_filter=("Files",))
-            vm.stage_vars["ms_pressed"] = 0
+            # 2a) Trigger via Shell `open /home/user/art.vec` (with full PenVector test 2/vector.ps)
+            vm.stage_vars["sh_ext_cmd"] = "open /home/user/art.vec"
+            vm.broadcast("sh:exec_ext")
             _assert_penvector_opened_art()
-            _close_app1()
-
-            # Swap /bin/vector.ps to compact PenVector probe for fast Enter & double-click checks
-            probe_ps = "\n".join(
-                [
-                    'app "PenVector" 320 200',
-                    "sub init",
-                    "  set opened_arg arg",
-                    "  set opened_arg1 arg1",
-                    '  set ttl "VecProbe - " .. arg',
-                    "  win_title ttl",
-                    "end",
-                ]
-            )
-            vm.stage_vars["vfs_req_op"] = 8
-            vm.stage_vars["vfs_req_id"] = 1
-            vm.stage_vars["vfs_req_path"] = "/bin/vector.ps"
-            vm.stage_vars["vfs_req_data"] = probe_ps
-            vm.stage_vars["vfs_req_mode"] = 0
-            vm.stage_vars["vfs_req_meta"] = "sys"
-            vm.broadcast("vfs:call")
-
-            def _assert_probe_opened_art() -> None:
-                self.assertIn("app1", vm.stage_lists["WIN_APP"])
-                app_slot = vm.stage_lists["WIN_APP"].index("app1") + 1
-                self.assertEqual(vm.stage_lists["WIN_TITLE"][app_slot - 1], "VecProbe - /home/user/art.vec")
-                self.assertEqual(vm.target_lists["Runtime"]["PROC_ARG"][1], "/home/user/art.vec")
-                vm_vname = vm.target_lists["Runtime"]["VM_VNAME"]
-                vm_vval = vm.target_lists["Runtime"]["VM_VVAL"]
-                vbase = 8192
-                self.assertEqual(vm_vval[vbase + 27 - 1], "/home/user/art.vec")
-                self.assertEqual(int(vm_vval[vbase + 17 - 1]), 1)
-                self.assertEqual(vm_vval[vbase + 18 - 1], "/home/user/art.vec")
-                self.assertEqual(vm_vval[vbase + vm_vname.index("opened_arg")], "/home/user/art.vec")
-                self.assertEqual(vm_vval[vbase + vm_vname.index("opened_arg1")], "/home/user/art.vec")
-
-            # 2b) Trigger via Enter key in Files
-            vm.target_vars["Files"]["fm_sel"] = art_idx
-            vm.stage_vars["wm_kb_target"] = "files"
-            vm.stage_lists["KB_EVT_TYPE"] = [2]
-            vm.stage_lists["KB_EVT_VAL"] = [""]
-            vm.broadcast("os:tick", targets_filter=("Files",))
-            vm.stage_lists["KB_EVT_TYPE"] = []
-            _assert_probe_opened_art()
-            _close_app1()
-
-            # 2c) Trigger via double-click on art.vec row in Files
-            vm.target_vars["Files"]["fm_sel"] = 1
-            vm.stage_vars["wm_ms_target"] = "files"
-            vm.stage_vars["kb_shift"] = 0
-            row_y = vm.stage_vars["vp_y"] + 28 + (art_idx - 1) * 18 + 5
-            vm.stage_vars["ms_x"] = vm.stage_vars["vp_x"] + 40
-            vm.stage_vars["ms_y"] = row_y
-            # First click selects row
-            vm.stage_vars["ms_pressed"] = 1
-            vm.broadcast("os:tick", targets_filter=("Files",))
-            self.assertEqual(vm.target_vars["Files"]["fm_sel"], art_idx)
-            # Second click activates row
-            vm.broadcast("os:tick", targets_filter=("Files",))
-            vm.stage_vars["ms_pressed"] = 0
-            _assert_probe_opened_art()
 
 
 if __name__ == "__main__":

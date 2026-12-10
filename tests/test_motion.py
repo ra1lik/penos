@@ -417,7 +417,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)
@@ -507,8 +507,8 @@ class MotionTests(unittest.TestCase):
             gfx_ops = {blk.get("opcode") for blk in gfx["blocks"].values()}
             self.assertIn("operator_mathop", gfx_ops)
 
-            # Interactive scrollbar state in Files, Editor, Shell
-            for tname, vprefix in (("Files", "fm_sb_"), ("Editor", "ed_sb_"), ("Shell", "sh_sb_")):
+            # Interactive scrollbar state in Editor, Shell
+            for tname, vprefix in (("Editor", "ed_sb_"), ("Shell", "sh_sb_")):
                 tgt = next(t for t in proj_dict["targets"] if t["name"] == tname)
                 tvars = {v[0] for v in tgt["variables"].values()}
                 self.assertIn(f"{vprefix}drag", tvars, f"{tname} missing {vprefix}drag")

@@ -12,7 +12,7 @@ from .primitives import PrimProcs
 from .text import TextProcs
 
 # Icons 1..11 on a 0..14 (hex 0..e) grid centered at (7, 7):
-# 1: Terminal  2: Files  3: Editor  4: Cube3D  5: Paint  6: Vector  7: .ps  8: Up  9: File  10: Gear  11: Plus
+# 1: Terminal  2: Files  3: Editor  4: Cube3D  5: Paint  6: Vector  7: .ps  8: Up  9: File  10: Settings/Sliders  11: Plus
 PACKED_ICONS = "|".join(
     [
         "01e1ed0d01,355739,89b9",
@@ -24,7 +24,7 @@ PACKED_ICONS = "|".join(
         "34073a,b4e7ba,826c",
         "7d71,2671c6",
         "2090c3ce2e20,9093c3,5898",
-        "5393b5b99b5b393553,77,7173,7b7d,1737,b7d7,3344,b3a4,3b4a,bbaa",
+        "0333,3171753531,73e3,0b7b,79b9bd7d79,bbeb",
         "27c7,727c",
     ]
 )

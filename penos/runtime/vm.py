@@ -79,7 +79,10 @@ from ..config import (
     VM_OP_STR_FIND,
     VM_OP_STR_SUB,
     VM_OP_SYS_EXPORT,
+    VM_OP_SYS_IMPORT_FILE,
     VM_OP_SYS_INFO,
+    VM_OP_SYS_OPEN_EDITOR,
+    VM_OP_SYS_PROMPT,
     VM_OP_SYS_SET_WM,
     VM_OP_SYS_APP_INSTALL,
     VM_OP_SYS_SNAP_SAVE,
@@ -1064,6 +1067,30 @@ def build_vm_procs(
 
         with b.if_(vm_op_cur.eq(VM_OP_SYS_APP_INSTALL)):
             b.set_var(state.app_install_pending, 1)
+            b.replace_item(vm.vval, cur_var_base + 23, 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_PROMPT)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_vars([(state.prompt_msg, vm_ev), (state.prompt_res, "")])
+            b.broadcast_and_wait("os:prompt")
+            b.replace_item(vm.vval, vm.b[vm_pc], state.prompt_res)
+            b.replace_item(vm.vval, cur_var_base + 23, 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_OPEN_EDITOR)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_var(state.ed_req_path, vm_ev)
+            b.broadcast_and_wait("ed:open")
+            with b.if_(state.os_mode.eq("gui")):
+                b.set_vars([(state.wm_req_op, "open"), (state.wm_req_arg, "edit")])
+                b.broadcast_and_wait("wm:cmd")
+            b.replace_item(vm.vval, cur_var_base + 23, 0)
+            b.stop_this_script()
+
+        with b.if_(vm_op_cur.eq(VM_OP_SYS_IMPORT_FILE)):
+            b.call(eval_proc, vm.a[vm_pc], letter_of(1, vm_m))
+            b.set_vars([(state.imp_dir, vm_ev), (state.imp_path, ""), (state.imp_pending, 1)])
             b.replace_item(vm.vval, cur_var_base + 23, 0)
             b.stop_this_script()
 

@@ -173,6 +173,16 @@ class _SysAPI:
     def clip_set(self, text: str) -> None:
         """Store text in the shared system clipboard (SYS_CLIPBOARD)."""
 
+    def prompt(self, msg: str) -> str:
+        """Show a native Scratch ask-and-wait single-line prompt and return the entered string."""
+        return ""
+
+    def open_editor(self, path: str) -> None:
+        """Open a file in the PenOS Editor."""
+
+    def import_file(self, dir_path: str = "/") -> None:
+        """Trigger the native import dialog into dir_path."""
+
 
 class _VfsAPI:
     def read(self, path: str) -> str:
@@ -201,6 +211,9 @@ class _VfsAPI:
 
     def mv(self, src: str, dst: str) -> None:
         """Move or rename a file or directory. Check sys.err."""
+
+    def rename(self, src: str, dst: str) -> None:
+        """Alias for vfs.mv(src, dst): rename or move a file or directory. Check sys.err."""
 
     def cp(self, src: str, dst: str) -> None:
         """Copy a file to dst or into directory dst. Check sys.err."""

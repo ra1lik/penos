@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage6Tests(unittest.TestCase):
     def test_stage6_m3_expressive_rrect_launcher_and_mwheel(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         self.assertEqual(DL_FILL_RRECT, 18)
         self.assertEqual(DL_STROKE_RRECT, 19)
         self.assertGreater(DESK_BAR_H, DESK_DOCK_H)
@@ -82,8 +82,8 @@ class Stage6Tests(unittest.TestCase):
             ):
                 self.assertTrue(any(p.startswith(prefix) for p in sess_procs), f"Missing {prefix}")
 
-            # Shell, Files, Editor, Runtime wire ms_wheel / wm_wheel_target
-            for tname in ("Shell", "Files", "Editor"):
+            # Shell, Editor, Runtime wire ms_wheel / wm_wheel_target
+            for tname in ("Shell", "Editor"):
                 tgt = next(t for t in proj_dict["targets"] if t["name"] == tname)
                 txt = str(tgt["blocks"])
                 self.assertIn("ms_wheel", txt, f"{tname} missing ms_wheel")

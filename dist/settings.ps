@@ -1,0 +1,4122 @@
+app "Settings" 512 284
+sub b
+set b3 a
+set bl 2.5
+set ad 1
+end
+sub l
+if f < e
+set aa e
+ret
+end
+if f > a
+set aa a
+ret
+end
+set aa f
+ret
+end
+sub k
+if d < f
+set aa f
+ret
+end
+if d > a
+set aa a
+ret
+end
+set aa d
+ret
+end
+sub v
+str_len a d
+set f d != 7
+if f == 0
+set b 0
+if b < 0
+str_len a g
+set b g + b
+end
+str_sub a b 1 b
+set f b != "#"
+end
+if f != 0
+set aa c
+ret
+end
+set g 0
+set b 1
+set e 7
+set i 1
+if i >= 0
+set f b < e
+else
+set f b > e
+end
+while f != 0
+set f b
+if f < 0
+str_len a d
+set f d + f
+end
+str_sub a f 1 f
+str_find cl f 0 d
+if d < 0
+set aa c
+ret
+end
+set f g * 16
+set g f + d
+set b b + i
+if i >= 0
+set f b < e
+else
+set f b > e
+end
+end
+set aa g
+ret
+end
+sub j
+if e <= 3
+str_len c g
+if g > e
+str_len c g
+set i 0
+set e e
+if e < 0
+set e g + e
+end
+set e e - i
+str_sub c i e i
+else
+set i c
+end
+set aa i
+ret
+end
+str_len c i
+if i <= e
+set aa c
+ret
+end
+str_len c i
+set g 0
+set e e - 2
+if e < 0
+set e i + e
+end
+set e e - g
+str_sub c g e c
+set aa c .. ".."
+ret
+end
+sub c
+set j b <= 0.0
+if j == 0
+set j g <= 0.0
+end
+if j != 0
+set aa 0
+ret
+end
+if d <= 0.5
+rect a c b g i
+set aa 0
+ret
+end
+set j b * 0.5
+set e g * 0.5
+set f j
+if e < f
+set f e
+end
+set j d
+if f < j
+set j f
+end
+set d j
+set j a + d
+set e 2.0 * d
+set f b - e
+rect j c f g i
+set j c + d
+set e 2.0 * d
+set f g - e
+rect a j b f i
+set j a + d
+set e c + d
+circle j e d i
+set j a + b
+set e j - d
+set f c + d
+circle e f d i
+set j a + d
+set e c + g
+set f e - d
+circle j f d i
+set j a + b
+set e j - d
+set f c + g
+set j f - d
+circle e j d i
+end
+sub g
+cfg_get "theme" a
+if a != ""
+set f a
+else
+set f "dark"
+end
+set bi f
+cfg_get "accent" e
+set f e == "none"
+if f == 0
+set f e == "default"
+end
+if f != 0
+set e ""
+else
+str_len e a
+set f a == 8
+if f != 0
+str_len e f
+set a 0
+set d 2
+if d < 0
+set d f + d
+end
+set f d - a
+str_sub e a f a
+set f a == "0x"
+end
+if f != 0
+str_len e f
+set a 2
+if a < 0
+set a f + a
+end
+if a < 0
+set a 0
+end
+set f f - a
+str_sub e a f f
+set e "#" .. f
+end
+end
+set a5 e
+cfg_get "wallpaper" a
+if a != ""
+set f a
+else
+set f "default"
+end
+set aj f
+cfg_get "anim_scale" a
+if a == ""
+set ap 1.0
+else
+set f a + 0
+set a f * 10.0
+set f round a
+set d f / 10.0
+set f 0.0
+set a 3.0
+call k
+set ap aa
+end
+cfg_get "show_fps" e
+set a e == ""
+if a == 0
+set f int e
+set a f != 0
+end
+if a != 0
+set f 1
+else
+set f 0
+end
+set bf f
+cfg_get "win_radius" a
+if a == ""
+set av 8
+else
+set f a + 0
+set a round f
+set f int a
+set e 0
+set a 12
+call l
+set av aa
+end
+cfg_get "win_shadow" e
+set a e == ""
+if a == 0
+set f int e
+set a f != 0
+end
+if a != 0
+set f 1
+else
+set f 0
+end
+set aw f
+cfg_get "bg_grid" e
+set a e != ""
+if a != 0
+set f int e
+set a f != 0
+end
+if a != 0
+set f 1
+else
+set f 0
+end
+set a0 f
+cfg_get "dock_compact" e
+set a e != ""
+if a != 0
+set f int e
+set a f != 0
+end
+if a != 0
+set f 1
+else
+set f 0
+end
+set a6 f
+cfg_get "show_tty" e
+set a e == ""
+if a == 0
+set f int e
+set a f != 0
+end
+if a != 0
+set f 1
+else
+set f 0
+end
+set bk f
+cfg_get "dblclick_ms" a
+if a == ""
+set a1 350
+else
+set f a + 0
+set a round f
+set f int a
+set e 200
+set a 650
+call l
+set a1 aa
+end
+cfg_get "cursor_blink" e
+set a e == ""
+if a == 0
+set f int e
+set a f != 0
+end
+if a != 0
+set f 1
+else
+set f 0
+end
+set bj f
+cfg_get "default_wm" a
+if a == "tilewm"
+set f "tilewm"
+else
+set f "desktop"
+end
+set be f
+end
+sub i
+sys_info "ver" a
+if a != ""
+set b6 a
+end
+sys_info "wm" a
+if a != ""
+set bb a
+end
+sys_info "fps" a
+if a != ""
+set a a
+else
+set a round fps
+end
+set b2 a
+sys_info "vfs_files" a
+if a != ""
+set a a
+else
+set a "0"
+end
+set ce a
+sys_info "vfs_bytes" a
+if a != ""
+set a a
+else
+set a "0"
+end
+set cd a
+sys_info "uptime" a
+if a != ""
+set a a
+else
+set a "0"
+end
+set b5 a
+end
+sub h
+arr_set br 0
+arr_set cc 0
+arr_set bx 0
+set bh neg 1
+set bc 0.0
+vfs_ls "/bin" b
+set f err == 0
+if f != 0
+set f b != ""
+end
+if f != 0
+set c 0
+str_len b a
+set g c < a
+while g != 0
+str_find b "\n" c e
+if e < 0
+str_len b f
+set d c
+if d < 0
+set d f + d
+end
+if d < 0
+set d 0
+end
+set i a
+if i < 0
+set i f + i
+end
+set i i - d
+str_sub b d i g
+set c a
+else
+str_len b f
+set d c
+if d < 0
+set d f + d
+end
+if d < 0
+set d 0
+end
+set i e
+if i < 0
+set i f + i
+end
+set i i - d
+str_sub b d i g
+set c e + 1
+end
+str_len g d
+set f d > 3
+if f != 0
+str_len g i
+set e d - 3
+if e < 0
+set e i + e
+end
+if e < 0
+set e 0
+end
+set f d
+if f < 0
+set f i + f
+end
+set i f - e
+str_sub g e i i
+set f i == ".ps"
+end
+if f != 0
+set q br
+set z g
+call a
+set f "/bin/" .. g
+vfs_stat f d
+set i 0
+if d == "file"
+set i res
+end
+set g i
+if err == 0
+set f g
+else
+set f 0
+end
+set q cc
+set z f
+call a
+end
+set g c < a
+end
+end
+set d az * 7
+arr_get br i
+set f d >= i
+if f != 0
+set f az > 0
+end
+if f != 0
+set az 0
+end
+vfs_read "/etc/assoc.conf" f
+set b f
+if err == 0
+set by b
+set c 0
+str_len b a
+set g c < a
+while g != 0
+str_find b "\n" c e
+if e < 0
+str_len b f
+set d c
+if d < 0
+set d f + d
+end
+if d < 0
+set d 0
+end
+set i a
+if i < 0
+set i f + i
+end
+set i i - d
+str_sub b d i g
+set c a
+else
+str_len b f
+set d c
+if d < 0
+set d f + d
+end
+if d < 0
+set d 0
+end
+set i e
+if i < 0
+set i f + i
+end
+set i i - d
+str_sub b d i g
+set c e + 1
+end
+str_len g d
+set f d > 0
+if f != 0
+set i 0
+if i < 0
+str_len g e
+set i e + i
+end
+str_sub g i 1 f
+set f f != "#"
+end
+if f != 0
+set q bx
+set z g
+call a
+end
+set g c < a
+end
+else
+set by ""
+end
+end
+sub m
+if a == 0
+set bi "dark"
+set a5 ""
+set aj "default"
+set ap 1.0
+set av 8
+set aw 1
+cfg_set "theme" "dark"
+cfg_set "accent" ""
+cfg_set "wallpaper" "default"
+cfg_set "anim_scale" "1.0"
+cfg_set "win_radius" 8
+cfg_set "win_shadow" 1
+set a "M3 Dark"
+call b
+else
+if a == 1
+set bi "light"
+set aj "minimal"
+set av 10
+cfg_set "theme" "light"
+cfg_set "wallpaper" "minimal"
+cfg_set "win_radius" 10
+set a "Light Clean"
+call b
+else
+if a == 2
+set ap 0.0
+set aw 0
+set a0 0
+set aj "solid"
+cfg_set "anim_scale" "0.0"
+cfg_set "win_shadow" 0
+cfg_set "bg_grid" 0
+cfg_set "wallpaper" "solid"
+set a "Max FPS"
+call b
+else
+set av 0
+set aw 0
+set a0 1
+set a6 1
+cfg_set "win_radius" 0
+cfg_set "win_shadow" 0
+cfg_set "bg_grid" 1
+cfg_set "dock_compact" 1
+set a "Sharp Retro"
+call b
+end
+end
+end
+set ad 1
+end
+sub w
+cfg_set "theme" "dark"
+cfg_set "accent" ""
+cfg_set "wallpaper" "default"
+cfg_set "anim_scale" "1.0"
+cfg_set "show_fps" 1
+cfg_set "win_radius" 8
+cfg_set "win_shadow" 1
+cfg_set "bg_grid" 0
+cfg_set "dock_compact" 0
+cfg_set "show_tty" 1
+cfg_set "dblclick_ms" 350
+cfg_set "cursor_blink" 1
+cfg_set "default_wm" "desktop"
+call g
+set a "Saved"
+call b
+set ad 1
+end
+sub f
+if a3 == _
+set aa 0
+ret
+end
+set a3 _
+set a_ 0.0
+set bh neg 1
+set bc 0.0
+set bt 0
+set bd 0.0
+set bu 0.0
+set n _ == 1
+if n == 0
+set n _ == 2
+if n == 0
+set n _ == 5
+end
+end
+if n != 0
+call i
+end
+if _ == 4
+call h
+end
+if _ == 5
+call g
+end
+set ad 1
+end
+sub s
+ui_color "bg" b
+ui_color "surface" a2
+ui_color "card" ax
+ui_color "text" ab
+ui_color "muted" ac
+ui_color "accent" t
+ui_color "border" u
+set e b
+str_len aj c
+set a c == 7
+if a != 0
+set g 0
+if g < 0
+str_len aj i
+set g i + g
+end
+str_sub aj g 1 c
+set a c == "#"
+end
+if a != 0
+set a aj
+set c b
+call v
+set e aa
+end
+rect m l ag af e
+if aj == "default"
+set a af * 0.56
+set c floor a
+set b l + c
+set g af * 0.56
+set i floor g
+set c af - i
+rect m b ag c a2
+set a af * 0.56
+set c floor a
+set b l + c
+set g m + ag
+set i af * 0.56
+set c floor i
+set i l + c
+line m b g i 1.0 u
+else
+if aj == "minimal"
+set a ag * 0.5
+set c floor a
+set b m + c
+set a af * 0.5
+set c floor a
+set g l + c
+set a ag
+if af < a
+set a af
+end
+set c a * 0.22
+ring b g c 1.0 u
+end
+end
+if a0 == 1
+set a ag / 6.0
+set c floor a
+set b 14.0
+if c > b
+set b c
+end
+set g b
+set a af / 4.0
+set c floor a
+set b 12.0
+if c > b
+set b c
+end
+set b b
+set i m + g
+set a m + ag
+set c a - 2.0
+set a i < c
+while a != 0
+set a l + af
+line i l i a 1.0 u
+set i i + g
+set a m + ag
+set c a - 2.0
+set a i < c
+end
+set g l + b
+set a l + af
+set c a - 2.0
+set a g < c
+while a != 0
+set a m + ag
+line m g a g 1.0 u
+set g g + b
+set a l + af
+set c a - 2.0
+set a g < c
+end
+end
+set a ag * 0.66
+set c floor a
+set b 56.0
+if c > b
+set b c
+end
+set al b
+set a af * 0.58
+set c floor a
+set b 36.0
+if c > b
+set b c
+end
+set as b
+set a ag - al
+set c a * 0.5
+set b floor c
+set a8 m + b
+set a af - as
+set c a - 16.0
+set b c * 0.45
+set g floor b
+set i 6.0
+if g > i
+set i g
+end
+set a9 l + i
+set a av * 0.5
+set c 6.0
+if a < c
+set c a
+end
+set au c
+if aw == 1
+set a a8 + 2.0
+set c a9 + 2.0
+set a a
+set c c
+set b al
+set g as
+set d au
+set i u
+call c
+end
+set a a8
+set c a9
+set b al
+set g as
+set d au
+set i ax
+call c
+if au <= 0.5
+box a8 a9 al as 1.0 u
+end
+set e 10.0
+set a a8 + 1.0
+set c a9 + 1.0
+set b al - 2.0
+set g au - 1.0
+set i 0.0
+if g > i
+set i g
+end
+set a a
+set c c
+set b b
+set g e
+set d i
+set i a2
+call c
+set a a8 + al
+set c a - 6.0
+set b a9 + 5.5
+circle c b 1.8 t
+set a a8 + al
+set c a - 12.0
+set b a9 + 5.5
+circle c b 1.8 ac
+set a a8 + 6.0
+set c a9 + 4.0
+set b al * 0.32
+set g floor b
+rect a c g 2.5 ab
+set a a8 + 7.0
+set c a9 + 16.0
+set b al * 0.52
+set g floor b
+rect a c g 2.5 ac
+set a a8 + 7.0
+set c a9 + 22.0
+set b al * 0.38
+set g floor b
+rect a c g 2.5 ac
+set a al * 0.34
+set c floor a
+set b 28.0
+if c < b
+set b c
+end
+set f b
+set e 8.0
+set a a8 + al
+set c a - f
+set b c - 6.0
+set g a9 + as
+set i g - e
+set c i - 5.0
+set i 3.0
+if au < i
+set i au
+end
+set a b
+set c c
+set b f
+set g e
+set d i
+set i t
+call c
+if a6 == 1
+set a 9.0
+else
+set a 11.0
+end
+set ax a
+if a6 == 1
+set c ag * 0.58
+set a floor c
+else
+set c ag * 0.84
+set a floor c
+end
+set au a
+set a ag - au
+set c a * 0.5
+set b floor c
+set as m + b
+set a l + af
+set c a - ax
+set al c - 3.0
+set a as
+set c al
+set b au
+set g ax
+set d 3.5
+set i a2
+call c
+box as al au ax 1.0 u
+set g as + 4.0
+if bk == 1
+set a al + 2.5
+set c ax - 5.0
+rect g a 6.0 c ac
+set g g + 9.0
+end
+set a g + 2.5
+set c ax * 0.5
+set b al + c
+circle a b 2.5 t
+set g g + 8.0
+set a al + 2.5
+set c ax - 5.0
+rect g a 14.0 c t
+if bf == 1
+set a as + au
+set c a - 14.0
+set b al + 2.5
+set g ax - 5.0
+rect c b 10.0 g ab
+end
+box m l ag af 1.0 u
+end
+sub n
+ui_color "text" c
+ui_color "muted" n
+ui_color "accent_text" v
+if x == 1
+set a y - u
+set d a * 0.54
+set f floor d
+set a y - u
+set x a - f
+set i s
+set a s + f
+set _ a + u
+set a 2.0 * u
+set d t - a
+set j d * 0.32
+set b floor j
+set a 2.0 * u
+set d t - a
+set j d * 0.29
+set m floor j
+set a 2.0 * u
+set d t - a
+set j d - b
+set g j - m
+set a t - u
+set d a * 0.6
+set s floor d
+set a t - u
+set y a - s
+set ac r
+set a ac + b
+set l a + u
+set a l + m
+set e a + u
+set p r
+set a p + s
+set r a + u
+set aq 0.0
+else
+set f y
+set x y
+set i s
+set _ s
+set b 80.0
+set m 72.0
+set g 92.0
+set s 136.0
+set y 84.0
+set ac r - a_
+set a ac + b
+set l a + u
+set a l + m
+set e a + u
+set a e + g
+set p a + u
+set a p + s
+set r a + u
+set a b + m
+set d a + g
+set j d + s
+set k j + y
+set d 4.0 * u
+set d k + d
+set d d - t
+set j 0.0
+if d > j
+set j d
+end
+set aq j
+end
+set d ac + b
+set a d > 0.0
+if a != 0
+set a ac < h
+end
+if a != 0
+ui_panel i ac f b "Theme"
+set a f - 16.0
+set d a - 6.0
+set u d * 0.5
+set a b - 28.0
+set d a * 0.48
+set j floor d
+set k 16.0
+if j > k
+set k j
+end
+set d 24.0
+if k < d
+set d k
+end
+set t d
+set a ac + 20.0
+set d b - 24.0
+set j 2.0 * t
+set k d - j
+set d k - 4.0
+set d d * 0.5
+set d floor d
+set j 0.0
+if d > j
+set j d
+end
+set k a + j
+set b 0
+set ab 4
+set ac 1
+if ac >= 0
+set a b < ab
+else
+set a b > ab
+end
+while a != 0
+set j b % 2
+set af b // 2
+set a i + 8.0
+set d u + 6.0
+set j j * d
+set j a + j
+set a t + 4.0
+set d af * a
+set ag k + d
+set q cn
+set ai b
+call d
+set af aa
+if bi == af
+set a 1
+else
+set a 0
+end
+set d a
+set q co
+set ai b
+call d
+set a aa
+ui_button j ag u t a d d
+if d == 1
+if bi != af
+set bi af
+cfg_set "theme" af
+set a "Saved"
+call b
+set ad 1
+end
+end
+set b b + ac
+if ac >= 0
+set a b < ab
+else
+set a b > ab
+end
+end
+end
+set d l + m
+set a d > 0.0
+if a != 0
+set a l < h
+end
+if a != 0
+ui_panel i l f m "Accent Color"
+set t 58.0
+if a5 == ""
+set a 1
+else
+set a 0
+end
+set b a
+set a i + f
+set d a - t
+set j d - 10.0
+set k l + 3.0
+ui_button j k t 16.0 "Default" b d
+if d == 1
+if a5 != ""
+set a5 ""
+cfg_set "accent" ""
+set a "Saved"
+call b
+set ad 1
+end
+end
+if f < 176.0
+set a 1
+else
+set a 0
+end
+set a a
+if a == 0
+set a f - 16.0
+set u a / 8.0
+set a u * 0.34
+set d 5.0
+if a > d
+set d a
+end
+set j 7.5
+if d < j
+set j d
+end
+set t j
+set a i + 8.0
+set d u * 0.5
+set ac a + d
+set a l + 22.0
+set d m - 24.0
+set j d * 0.5
+set k floor j
+set m a + k
+set b 0
+set ag 8
+set af 1
+if af >= 0
+set a b < ag
+else
+set a b > ag
+end
+while a != 0
+set a b * u
+set ab ac + a
+set q cb
+set ai b
+call d
+set l aa
+set k t + 3.0
+set a ab - k
+set d m - k
+set j k * 2.0
+set k k * 2.0
+ui_hit a d j k d
+if a5 == l
+set a 1
+else
+set a 0
+end
+set j a
+if j == 1
+set a t + 2.2
+ring ab m a 1.8 c
+else
+if d == 1
+set a t + 2.0
+ring ab m a 1.3 n
+end
+end
+set q ca
+set ai b
+call d
+set a aa
+circle ab m t a
+if j == 1
+circle ab m 2.2 v
+end
+set a d == 1
+if a != 0
+set a mclick == 1
+end
+if a != 0
+if a5 != l
+set a5 l
+cfg_set "accent" l
+set a "Saved"
+call b
+set ad 1
+end
+end
+set b b + af
+if af >= 0
+set a b < ag
+else
+set a b > ag
+end
+end
+else
+set a f - 16.0
+set u a / 4.0
+set a u * 0.28
+set d 4.5
+if a > d
+set d a
+end
+set j 6.5
+if d < j
+set j d
+end
+set t j
+set a i + 8.0
+set d u * 0.5
+set ac a + d
+set af l + 32.0
+set b 0
+set a2 8
+set ag 1
+if ag >= 0
+set a b < a2
+else
+set a b > a2
+end
+while a != 0
+set a b % 4
+set d a * u
+set ab ac + d
+set a b // 4
+set d a * 20.0
+set m af + d
+set q cb
+set ai b
+call d
+set l aa
+set k t + 2.5
+set a ab - k
+set d m - k
+set j k * 2.0
+set k k * 2.0
+ui_hit a d j k d
+if a5 == l
+set a 1
+else
+set a 0
+end
+set j a
+if j == 1
+set a t + 2.0
+ring ab m a 1.6 c
+else
+if d == 1
+set a t + 1.8
+ring ab m a 1.2 n
+end
+end
+set q ca
+set ai b
+call d
+set a aa
+circle ab m t a
+if j == 1
+circle ab m 2.0 v
+end
+set a d == 1
+if a != 0
+set a mclick == 1
+end
+if a != 0
+if a5 != l
+set a5 l
+cfg_set "accent" l
+set a "Saved"
+call b
+set ad 1
+end
+end
+set b b + ag
+if ag >= 0
+set a b < a2
+else
+set a b > a2
+end
+end
+end
+end
+set d e + g
+set a d > 0.0
+if a != 0
+set a e < h
+end
+if a != 0
+ui_panel i e f g "Wallpaper"
+set a f - 16.0
+set d a - 8.0
+set v d / 3.0
+set a g * 0.25
+set d floor a
+set j 16.0
+if d > j
+set j d
+end
+set k 22.0
+if j < k
+set k j
+end
+set m k
+set l e + 22.0
+if v < 48.0
+set a 1
+else
+set a 0
+end
+set k a
+set b 0
+set u 3
+set t 1
+if t >= 0
+set a b < u
+else
+set a b > u
+end
+while a != 0
+set a i + 8.0
+set d v + 4.0
+set j b * d
+set j a + j
+set q cp
+set ai b
+call d
+set ac aa
+if aj == ac
+set a 1
+else
+set a 0
+end
+set d a
+if k == 1
+set q cr
+set ai b
+call d
+set a aa
+else
+set q cq
+set ai b
+call d
+set a aa
+end
+set a a
+ui_button j l v m a d a
+if a == 1
+if aj != ac
+set aj ac
+cfg_set "wallpaper" ac
+set a "Saved"
+call b
+set ad 1
+end
+end
+set b b + t
+if t >= 0
+set a b < u
+else
+set a b > u
+end
+end
+set a l + m
+set b a + 6.0
+set a i + 8.0
+text a b 8.0 n "Hex Background" 0
+str_len aj d
+set a d == 7
+if a != 0
+set k 0
+if k < 0
+str_len aj d
+set k d + k
+end
+str_sub aj k 1 d
+set a d == "#"
+end
+if a != 0
+set a i + f
+set d a - 50.0
+ui_color "accent" j
+text d b 8.0 j aj 0
+end
+set a f - 16.0
+set v a / 6.0
+set a v * 0.3
+set d 5.0
+if a > d
+set d a
+end
+set j 7.0
+if d < j
+set j d
+end
+set f j
+set a i + 8.0
+set d v * 0.5
+set i a + d
+set a e + g
+set d a - f
+set g d - 8.0
+set b 0
+set m 6
+set e 1
+if e >= 0
+set a b < m
+else
+set a b > m
+end
+while a != 0
+set a b * v
+set t i + a
+set q ct
+set ai b
+call d
+set l aa
+set k f + 2.5
+set a t - k
+set d g - k
+set j k * 2.0
+set k k * 2.0
+ui_hit a d j k d
+if aj == l
+set a 1
+else
+set a 0
+end
+set a a
+if a == 1
+set a f + 2.2
+ring t g a 1.8 c
+else
+if d == 1
+set a f + 2.0
+ring t g a 1.2 n
+end
+end
+set q cs
+set ai b
+call d
+set a aa
+circle t g f a
+ui_color "border" a
+ring t g f 1.0 a
+set a d == 1
+if a != 0
+set a mclick == 1
+end
+if a != 0
+if aj != l
+set aj l
+cfg_set "wallpaper" l
+set a "Saved"
+call b
+set ad 1
+end
+end
+set b b + e
+if e >= 0
+set a b < m
+else
+set a b > m
+end
+end
+end
+set d p + s
+set a d > 0.0
+if a != 0
+set a p < h
+end
+if a != 0
+ui_panel _ p x s "Live Preview"
+set c x - 16.0
+set a s - 40.0
+set d c * 0.62
+set j floor d
+set k 64.0
+if j > k
+set k j
+end
+set d a
+if k < d
+set d k
+end
+set v d
+set a _ + 8.0
+set k p + 22.0
+set m a
+set l k
+set ag c
+set af v
+call s
+set a k + v
+set b a + 5.0
+set a b + 10.0
+set d p + s
+if a <= d
+set a _ + 8.0
+set d bi .. " / "
+set j d .. aj
+set k j .. " / R:"
+set c k .. av
+set e 26
+call j
+set d aa
+text a b 8.0 n d 0
+end
+end
+set d r + y
+set a d > 0.0
+if a != 0
+set a r < h
+end
+if a != 0
+ui_panel _ r x y "Quick Presets"
+set a x - 16.0
+set d a - 6.0
+set x d * 0.5
+set a y - 28.0
+set d a * 0.48
+set j floor d
+set k 16.0
+if j > k
+set k j
+end
+set d 26.0
+if k < d
+set d k
+end
+set n d
+set a r + 20.0
+set d y - 24.0
+set j 2.0 * n
+set k d - j
+set d k - 4.0
+set d d * 0.5
+set d floor d
+set j 0.0
+if d > j
+set j d
+end
+set y a + j
+if x < 64.0
+set a 1
+else
+set a 0
+end
+set r a
+set b 0
+set p 4
+set s 1
+if s >= 0
+set a b < p
+else
+set a b > p
+end
+while a != 0
+set a _ + 8.0
+set d b % 2
+set j x + 6.0
+set k d * j
+set c a + k
+set a b // 2
+set d n + 4.0
+set j a * d
+set g y + j
+if b == 0
+set a "M3 Dark"
+else
+if b == 1
+if r == 1
+set a "Light"
+else
+set a "Light Clean"
+end
+set a a
+else
+if b == 2
+set a "Max FPS"
+else
+if r == 1
+set a "Retro"
+else
+set a "Sharp Retro"
+end
+set a a
+end
+end
+end
+ui_button c g x n a 0 a
+if a == 1
+set a b
+call m
+end
+set b b + s
+if s >= 0
+set a b < p
+else
+set a b > p
+end
+end
+end
+end
+sub p
+ui_color "bg" a
+ui_color "surface" k
+ui_color "card" s
+ui_color "text" v
+ui_color "muted" m
+ui_color "accent" x
+ui_color "border" r
+rect _ n y p a
+if a0 == 1
+set a _ + 14.0
+set c _ + y
+set g c - 2.0
+set c a < g
+while c != 0
+set c n + p
+line a n a c 1.0 r
+set a a + 14.0
+set c _ + y
+set g c - 2.0
+set c a < g
+end
+set a n + 12.0
+set c n + p
+set g c - 2.0
+set c a < g
+while c != 0
+set c _ + y
+line _ a c a 1.0 r
+set a a + 12.0
+set c n + p
+set g c - 2.0
+set c a < g
+end
+end
+set c y * 0.62
+set t floor c
+set c p * 0.48
+set g floor c
+set b 28.0
+if g > b
+set b g
+end
+set ab b
+set u _ + 8.0
+set l n + 6.0
+set c av * 0.65
+set g 8.0
+if c < g
+set g c
+end
+set ac g
+if aw == 1
+set c u + 3.0
+set g l + 3.0
+set a c
+set c g
+set b t
+set g ab
+set d ac
+set i r
+call c
+end
+set a u
+set c l
+set b t
+set g ab
+set d ac
+set i s
+call c
+if ac <= 0.5
+box u l t ab 1.0 r
+end
+set c u + 1.0
+set g l + 1.0
+set b t - 2.0
+set a ac - 1.0
+set i 0.0
+if a > i
+set i a
+end
+set a c
+set c g
+set b b
+set g 10.0
+set d i
+set i k
+call c
+set c u + 5.0
+set g l + 2.0
+set b "R:" .. av
+set a b .. "px"
+text c g 8.0 v a 0
+if aw == 1
+set c "Shadow"
+else
+set c "Flat"
+end
+set a c
+set c u + 5.0
+set g l + 16.0
+text c g 8.0 m a 0
+set c u + t
+set a c + 8.0
+set c a + 34.0
+set g _ + y
+if c <= g
+set c l + 3.0
+if a0 == 1
+set g x
+else
+set g m
+end
+text a c 8.0 g "Grid" 0
+set c l + 16.0
+if a6 == 1
+set g "Compact"
+else
+set g "Full"
+end
+text a c 8.0 v g 0
+end
+if a6 == 1
+set c 13.0
+else
+set c 16.0
+end
+set m c
+if a6 == 1
+set g y * 0.72
+set c floor g
+else
+set g y * 0.92
+set c floor g
+end
+set t c
+set c y - t
+set g c * 0.5
+set b floor g
+set u _ + b
+set c n + p
+set g c - m
+set l g - 5.0
+set a u
+set c l
+set b t
+set g m
+set d 4.0
+set i k
+call c
+box u l t m 1.0 r
+set k u + 4.0
+if bk == 1
+set c l + 2.5
+set g m - 5.0
+set a k
+set c c
+set b 20.0
+set g g
+set d 2.0
+set i s
+call c
+set c k + 2.0
+set g l + 3.5
+text c g 8.0 v "TTY" 0
+set k k + 23.0
+end
+set c l + 2.5
+set g m - 5.0
+set a k
+set c c
+set b 26.0
+set g g
+set d 2.0
+set i x
+call c
+set c k + 2.0
+set g l + 3.5
+ui_color "accent_text" b
+text c g 8.0 b "Apps" 0
+set k k + 29.0
+set c k + 14.0
+set g u + t
+if bf == 1
+set b 26.0
+else
+set b 4.0
+end
+set a g - b
+if c < a
+set c l + 2.5
+set g m - 5.0
+set a k
+set c c
+set b 14.0
+set g g
+set d 2.0
+set i s
+call c
+end
+if bf == 1
+set c u + t
+set v c - 24.0
+set c l + 2.5
+set g m - 5.0
+set a v
+set c c
+set b 20.0
+set g g
+set d 2.0
+set i s
+call c
+set c v + 2.0
+set g l + 3.5
+text c g 8.0 x "FPS" 0
+end
+box _ n y p 1.0 r
+end
+sub q
+ui_color "text" p
+ui_color "muted" r
+ui_color "accent" f
+if s == 1
+set a y - m
+set e a * 0.5
+set i floor e
+set a y - m
+set _ a - i
+set s n
+set a n + i
+set y a + m
+set a v - m
+set e a * 0.5
+set l floor e
+set a v - m
+set d a - l
+set a v - m
+set e a * 0.46
+set c floor e
+set a v - m
+set n a - c
+set j x
+set a j + l
+set g a + m
+set b x
+set a b + c
+set x a + m
+set aq 0.0
+else
+set i y
+set _ y
+set s n
+set y n
+set l 122.0
+set d 122.0
+set c 110.0
+set n 114.0
+set j x - a_
+set a j + l
+set g a + m
+set a g + d
+set b a + m
+set a b + c
+set x a + m
+set a l + d
+set e a + c
+set k e + n
+set m 3.0 * m
+set a k + m
+set a a - v
+set e 0.0
+if a > e
+set e a
+end
+set aq e
+end
+set e j + l
+set a e > 0.0
+if a != 0
+set a j < h
+end
+if a != 0
+ui_panel s j i l "Windows"
+set a s + i
+set e a - 40.0
+set k j + 6.0
+set m av .. " px"
+text e k 9.0 f m 0
+set a s + 8.0
+set e j + 23.0
+text a e 8.0 r "Corner Radius" 0
+set a s + 8.0
+set e j + 36.0
+set k i - 16.0
+ui_slider a e k av 0.0 12.0 a
+set a round a
+set f int a
+set e 0
+set a 12
+call l
+set a aa
+if a != av
+set av a
+cfg_set "win_radius" av
+set a "Saved"
+call b
+set ad 1
+end
+set e j + 62.0
+set a s + 8.0
+ui_toggle a e aw "Window Shadows" a
+if a != aw
+set aw a
+cfg_set "win_shadow" aw
+set a "Saved"
+call b
+set ad 1
+end
+set e j + 90.0
+set a s + 8.0
+ui_toggle a e a0 "Desktop Grid" a
+if a != a0
+set a0 a
+cfg_set "bg_grid" a0
+set a "Saved"
+call b
+set ad 1
+end
+end
+set e g + d
+set a e > 0.0
+if a != 0
+set a g < h
+end
+if a != 0
+ui_panel s g i d "Window Manager"
+set a s + 8.0
+set e g + 24.0
+set k "Active: " .. bb
+text a e 9.0 p k 0
+set a i - 16.0
+set e a - 6.0
+set p e * 0.5
+set i 22.0
+set a s + 8.0
+set e g + 40.0
+if bb == "desktop"
+set k 1
+else
+set k 0
+end
+ui_button a e p i "Desktop" k m
+if m == 1
+if bb != "desktop"
+sys_set_wm "desktop" a
+if a == 1
+set bb "desktop"
+set a "WM: Desktop"
+call b
+else
+set a "WM failed"
+call b
+end
+set ad 1
+end
+end
+set a s + 8.0
+set e a + p
+set k e + 6.0
+set m g + 40.0
+if bb == "tilewm"
+set a 1
+else
+set a 0
+end
+ui_button k m p i "TileWM" a a
+if a == 1
+if bb != "tilewm"
+sys_set_wm "tilewm" a
+if a == 1
+set bb "tilewm"
+set a "WM: TileWM"
+call b
+else
+set a "WM failed"
+call b
+end
+set ad 1
+end
+end
+set a s + 8.0
+set e g + 72.0
+text a e 8.0 r "Boot WM (default_wm)" 0
+set a s + 8.0
+set e g + 87.0
+if be == "desktop"
+set k 1
+else
+set k 0
+end
+ui_button a e p 20.0 "Desktop" k m
+if m == 1
+if be != "desktop"
+set be "desktop"
+cfg_set "default_wm" "desktop"
+set a "Saved"
+call b
+set ad 1
+end
+end
+set a s + 8.0
+set e a + p
+set k e + 6.0
+set m g + 87.0
+if be == "tilewm"
+set a 1
+else
+set a 0
+end
+ui_button k m p 20.0 "TileWM" a a
+if a == 1
+if be != "tilewm"
+set be "tilewm"
+cfg_set "default_wm" "tilewm"
+set a "Saved"
+call b
+set ad 1
+end
+end
+end
+set e b + c
+set a e > 0.0
+if a != 0
+set a b < h
+end
+if a != 0
+ui_panel y b _ c "Dock & Bar"
+set a c - 28.0
+set e a / 3.0
+set k floor e
+set m 22.0
+if k > m
+set m k
+end
+set a 28.0
+if m < a
+set a m
+end
+set r a
+set s b + 24.0
+set a y + 8.0
+ui_toggle a s bf "FPS Counter" p
+if p != bf
+set bf p
+cfg_set "show_fps" bf
+set a "Saved"
+call b
+set ad 1
+end
+set a y + 8.0
+set e s + r
+ui_toggle a e a6 "Compact Dock" p
+if p != a6
+set a6 p
+cfg_set "dock_compact" a6
+set a "Saved"
+call b
+set ad 1
+end
+set a y + 8.0
+set e 2.0 * r
+set k s + e
+ui_toggle a k bk "TTY Button" r
+if r != bk
+set bk r
+cfg_set "show_tty" bk
+set a "Saved"
+call b
+set ad 1
+end
+end
+set e x + n
+set a e > 0.0
+if a != 0
+set a x < h
+end
+if a != 0
+ui_panel y x _ n "Layout Preview"
+set a y + 8.0
+set e x + 22.0
+set k _ - 16.0
+set m n - 30.0
+set _ a
+set n e
+set y k
+set p m
+call p
+end
+end
+sub t
+ui_color "text" x
+ui_color "muted" c
+ui_color "accent" n
+ui_color "surface" i
+ui_color "border" y
+if a == 1
+set a s - d
+set b a * 0.5
+set g floor b
+set a s - d
+set _ a - g
+set e r
+set a r + g
+set r a + d
+set j f
+set s f
+set v p
+set p p
+set aq 0.0
+else
+set g s
+set _ s
+set e r
+set r r
+set j 166.0
+set s 176.0
+set v p - a_
+set a v + j
+set p a + d
+set a j + s
+set b a + d
+set f b - f
+set ab 0.0
+if f > ab
+set ab f
+end
+set aq ab
+end
+set b v + j
+set a b > 0.0
+if a != 0
+set a v < h
+end
+if a != 0
+ui_panel e v g j "Animation Speed"
+if ap < 0.05
+set a "Off"
+else
+set b ap * 10
+set f round b
+set b f / 10
+set a b .. "x"
+end
+set k a
+set a e + g
+set b a - 38.0
+set f v + 6.0
+text b f 9.0 n k 0
+set a 2.0
+if ap < a
+set a ap
+end
+set m a
+set a e + 8.0
+set b v + 34.0
+set f g - 16.0
+ui_slider a b f m 0.0 2.0 a
+set a a * 10.0
+set b round a
+set d b / 10.0
+set f 0.0
+set a 2.0
+call k
+set f aa
+set a f - m
+set b abs a
+if b > 0.01
+set ap f
+set a ap * 10
+set b round a
+set a b / 10
+cfg_set "anim_scale" a
+set a "Saved"
+call b
+set ad 1
+end
+set a e + 8.0
+set b v + 56.0
+text a b 8.0 c "0.0" 0
+set a g * 0.5
+set b floor a
+set f e + b
+set ab f - 8.0
+set f v + 56.0
+text ab f 8.0 c "1.0" 0
+set a e + g
+set b a - 24.0
+set f v + 56.0
+text b f 8.0 c "2.0" 0
+set a g - 16.0
+set b a - 6.0
+set m b * 0.5
+set d 24.0
+set l 0
+set u 4
+set t 1
+if t >= 0
+set a l < u
+else
+set a l > u
+end
+while a != 0
+set a e + 8.0
+set b l % 2
+set f m + 6.0
+set ab b * f
+set ac a + ab
+set a v + 76.0
+set b l // 2
+set f d + 6.0
+set ab b * f
+set ab a + ab
+set q ci
+set ai l
+call d
+set af aa
+set b ap - af
+set f abs b
+if f < 0.05
+set a 1
+else
+set a 0
+end
+set b a
+set q ch
+set ai l
+call d
+set a aa
+ui_button ac ab m d a b b
+if b == 1
+set a ap - af
+set b abs a
+if b >= 0.05
+set ap af
+set a ap * 10
+set b round a
+set a b / 10
+cfg_set "anim_scale" a
+set a "Saved"
+call b
+set ad 1
+end
+end
+set l l + t
+if t >= 0
+set a l < u
+else
+set a l > u
+end
+end
+if j >= 180.0
+set a e + 8.0
+set b v + 148.0
+set f e + g
+set ab f - 8.0
+set f v + 148.0
+line a b ab f 1.0 y
+set a e + 8.0
+set b v + 160.0
+text a b 8.0 c "Controls motion speed for:" 0
+set a e + 8.0
+set b v + 176.0
+text a b 8.0 x "- Window open / close" 0
+set a e + 8.0
+set b v + 192.0
+text a b 8.0 x "- Maximize & minimize" 0
+set a e + 8.0
+set b v + 208.0
+text a b 8.0 x "- Dock pill & launcher" 0
+set a e + 8.0
+set b v + 232.0
+set f "Current: " .. k
+text a b 8.0 c f 0
+end
+end
+set b p + s
+set a b > 0.0
+if a != 0
+set a p < h
+end
+if a != 0
+ui_panel r p _ s "Performance"
+if b2 != ""
+set a b2 + 0
+else
+set a fps
+end
+set l a
+if l < 0.0
+set l 0.0
+end
+set a r + 10.0
+set b p + 28.0
+set f round l
+set ab f .. " FPS"
+text a b 13.0 n ab 0
+if l >= 50.0
+set a "Smooth"
+else
+if l >= 28.0
+set b "Moderate"
+else
+set b "Heavy Load"
+end
+set a b
+end
+set g a
+set a r + _
+set b a - 64.0
+set f p + 32.0
+text b f 8.0 c g 0
+set k _ - 20.0
+set v 10.0
+set m p + 52.0
+set a r + 10.0
+set c m
+set b k
+set g v
+set d 4.0
+set i i
+call c
+set d l / 60.0
+set f 0.05
+set a 1.0
+call k
+set c aa
+set a r + 10.0
+set b k * c
+set a a
+set c m
+set b b
+set g v
+set d 4.0
+set i n
+call c
+set a r + 10.0
+box a m k v 1.0 y
+if s >= 190.0
+set a r + 8.0
+set b p + 76.0
+set f r + _
+set ab f - 8.0
+set f p + 76.0
+line a b ab f 1.0 y
+set a r + 10.0
+set b p + 88.0
+if aw == 1
+set f "On"
+else
+set f "Off"
+end
+set ab "Shadows: " .. f
+text a b 8.0 x ab 0
+set a r + 10.0
+set b p + 104.0
+if a0 == 1
+set f "On"
+else
+set f "Off"
+end
+set ab "Grid: " .. f
+text a b 8.0 x ab 0
+set a r + 10.0
+set b p + 120.0
+set f "Wallpaper: " .. aj
+text a b 8.0 x f 0
+end
+set b ap < 0.05
+if b != 0
+set b aw == 0
+if b != 0
+set b a0 == 0
+if b != 0
+set b aj == "solid"
+end
+end
+end
+if b != 0
+set a 1
+else
+set a 0
+end
+set x a
+set a p + s
+set n a - 64.0
+set a p + s
+set y a - 32.0
+set a r + 8.0
+set b _ - 16.0
+if x == 0
+set f 1
+else
+set f 0
+end
+ui_button a n b 24.0 "Enable Max FPS" f ab
+if ab == 1
+set ap 0.0
+set aw 0
+set a0 0
+set aj "solid"
+cfg_set "anim_scale" "0.0"
+cfg_set "win_shadow" 0
+cfg_set "bg_grid" 0
+cfg_set "wallpaper" "solid"
+set a "Max FPS"
+call b
+set ad 1
+end
+set a r + 8.0
+set b _ - 16.0
+ui_button a y b 24.0 "Restore Visuals" 0 f
+if f == 1
+set ap 1.0
+set aw 1
+set av 8
+set aj "default"
+cfg_set "anim_scale" "1.0"
+cfg_set "win_shadow" 1
+cfg_set "win_radius" 8
+cfg_set "wallpaper" "default"
+set a "Saved"
+call b
+set ad 1
+end
+end
+end
+sub r
+ui_color "text" s
+ui_color "muted" n
+ui_color "accent" y
+ui_color "accent_text" _
+ui_color "surface" r
+ui_color "border" x
+if a == 1
+set a p - f
+set b a * 0.5
+set l floor b
+set a p - f
+set p a - l
+set t c
+set a c + l
+set k a + f
+set a j - f
+set b a * 0.56
+set i floor b
+set a j - f
+set c a - i
+set v j
+set d e
+set a d + i
+set g a + f
+set m e
+set aq 0.0
+else
+set l p
+set p p
+set t c
+set k c
+set i 136.0
+set c 96.0
+set v 164.0
+set d e - a_
+set a d + i
+set g a + f
+set a g + c
+set m a + f
+set a i + c
+set b a + v
+set e 2.0 * f
+set f b + e
+set b f - j
+set e 0.0
+if b > e
+set e b
+end
+set aq e
+end
+set b d + i
+set a b > 0.0
+if a != 0
+set a d < h
+end
+if a != 0
+ui_panel t d l i "Mouse"
+set a t + l
+set b a - 46.0
+set e d + 6.0
+set f a1 .. " ms"
+text b e 9.0 y f 0
+set a t + 8.0
+set b d + 24.0
+text a b 8.0 n "Double-Click Window" 0
+set a t + 8.0
+set b d + 42.0
+set e l - 16.0
+ui_slider a b e a1 200.0 650.0 a
+set a a / 25.0
+set b round a
+set e b * 25.0
+set f int e
+set e 200
+set a 650
+call l
+set a aa
+if a != a1
+set a1 a
+cfg_set "dblclick_ms" a1
+set a "Saved"
+call b
+set ad 1
+end
+set a t + 8.0
+set b d + 64.0
+text a b 8.0 n "200 ms" 0
+set a t + l
+set b a - 40.0
+set e d + 64.0
+text b e 8.0 n "650 ms" 0
+set a l - 16.0
+set b a - 8.0
+set u b / 3.0
+set j 0
+set ab 3
+set ac 1
+if ac >= 0
+set a j < ab
+else
+set a j > ab
+end
+while a != 0
+set a t + 8.0
+set b u + 4.0
+set e j * b
+set f a + e
+set q ck
+set ai j
+call d
+set af aa
+set a d + 84.0
+set q cj
+set ai j
+call d
+set b aa
+if a1 == af
+set e 1
+else
+set e 0
+end
+ui_button f a u 22.0 b e f
+if f == 1
+if a1 != af
+set a1 af
+cfg_set "dblclick_ms" a1
+set a "Saved"
+call b
+set ad 1
+end
+end
+set j j + ac
+if ac >= 0
+set a j < ab
+else
+set a j > ab
+end
+end
+if i >= 132.0
+set a t + 8.0
+set b d + 116.0
+text a b 8.0 n "Used in Files & titlebar" 0
+end
+end
+set b g + c
+set a b > 0.0
+if a != 0
+set a g < h
+end
+if a != 0
+ui_panel t g l c "Text Cursor"
+set a t + 8.0
+set b g + 28.0
+ui_toggle a b bj "Cursor Blink" a
+if a != bj
+set bj a
+cfg_set "cursor_blink" bj
+set a "Saved"
+call b
+set ad 1
+end
+set u g + 54.0
+set a c - 62.0
+set b 22.0
+if a > b
+set b a
+end
+set e 32.0
+if b < e
+set e b
+end
+set ac e
+set a t + 8.0
+set b l - 16.0
+set a a
+set c u
+set b b
+set g ac
+set d 4.0
+set i r
+call c
+set a t + 8.0
+set b l - 16.0
+box a u b ac 1.0 x
+set a t + 14.0
+set b ac - 10.0
+set e b * 0.5
+set f floor e
+set b u + f
+text a b 9.0 s "penos> edit" 1
+set a bs == 1
+if a == 0
+set a bj == 0
+end
+if a != 0
+set a t + 84.0
+set b ac - 12.0
+set e b * 0.5
+set f floor e
+set b u + f
+rect a b 6.0 12.0 y
+end
+end
+set b m + v
+set a b > 0.0
+if a != 0
+set a m < h
+end
+if a != 0
+ui_panel k m p v "Double-Click Test"
+set t k + 10.0
+set u m + 26.0
+set ab p - 20.0
+set a v - 88.0
+set b 72.0
+if a > b
+set b a
+end
+set l b
+ui_hit t u ab l ac
+set a ac == 1
+if a != 0
+set a mclick == 1
+end
+if a != 0
+set c time
+set a c - b1
+set b a * 1000.0
+set e round b
+set b int e
+set a bm == 1
+if a != 0
+set a b >= 0
+if a != 0
+set a b <= a1
+end
+end
+if a != 0
+set bm 2
+set b0 b
+set b1 neg 10.0
+else
+set bm 1
+set b1 c
+end
+set ad 1
+end
+if bm == 2
+set a t
+set c u
+set b ab
+set g l
+set d 6.0
+set i y
+call c
+if ab >= 160.0
+set a "Double-click OK! (" .. b0
+set n a .. " ms)"
+set a t + 10.0
+set b l * 0.5
+set e floor b
+set f u + e
+set b f - 6.0
+text a b 8.0 _ n 0
+else
+set a t + 10.0
+set b l * 0.5
+set e floor b
+set f u + e
+set b f - 10.0
+text a b 8.0 _ "Double-click OK!" 0
+set a t + 10.0
+set b l * 0.5
+set e floor b
+set f u + e
+set b f + 4.0
+set e "(" .. b0
+set y e .. " ms)"
+text a b 8.0 _ y 0
+end
+else
+if bm == 1
+set a t
+set c u
+set b ab
+set g l
+set d 6.0
+set i r
+call c
+box t u ab l 2.0 y
+set a t + 14.0
+set b l * 0.5
+set e floor b
+set f u + e
+set b f - 6.0
+text a b 9.0 y "Click again..." 0
+else
+set a t
+set c u
+set b ab
+set g l
+set d 6.0
+set i r
+call c
+if ac == 1
+set a 1.5
+else
+set a 1.0
+end
+if ac == 1
+set b y
+else
+set b x
+end
+box t u ab l a b
+set a t + 14.0
+set b l * 0.5
+set e floor b
+set f u + e
+set b f - 10.0
+text a b 9.0 s "Click pad twice" 0
+set a t + 14.0
+set b l * 0.5
+set e floor b
+set f u + e
+set b f + 6.0
+set e "Limit: " .. a1
+set y e .. " ms"
+text a b 8.0 n y 0
+end
+end
+set a k + 10.0
+set b m + v
+set e b - 34.0
+set f p - 20.0
+ui_button a e f 24.0 "Reset Pad" 0 b
+if b == 1
+set bm 0
+set b1 neg 10.0
+set b0 0
+set ad 1
+end
+end
+end
+sub o
+ui_color "text" n
+ui_color "muted" p
+ui_color "surface" _
+if r == 1
+set a y - g
+set b a * 0.5
+set v floor b
+set a y - g
+set y a - v
+set k x
+set a x + v
+set r a + g
+set m c
+set x c
+set l s
+set s s
+set aq 0.0
+else
+set v y
+set y y
+set k x
+set r x
+set m 228.0
+set x 186.0
+set l s - a_
+set a l + m
+set s a + g
+set a m + x
+set b a + g
+set g b - c
+set c 0.0
+if g > c
+set c g
+end
+set aq c
+end
+set b l + m
+set a b > 0.0
+if a != 0
+set a l < h
+end
+if a != 0
+ui_panel k l v m "Installed /bin"
+set a v - 22.0
+set b a * 0.58
+set c floor b
+set a v - 16.0
+set b a - c
+set i b - 6.0
+set a k + 8.0
+set b l + 22.0
+ui_button a b c 20.0 "Install App" 1 g
+if g == 1
+sys_app_install
+set b7 1
+set a "Installer..."
+call b
+set ad 1
+end
+set a k + 8.0
+set b a + c
+set g b + 6.0
+set c l + 22.0
+ui_button g c i 20.0 "Refresh" 0 a
+if a == 1
+call h
+set a "Refreshed"
+call b
+set ad 1
+end
+arr_get br t
+set a m - 78.0
+set b a / 26.0
+set g floor b
+set c int g
+set a 3
+if c > a
+set a c
+end
+set u a
+if u > 6
+set u 6
+end
+set ab az * u
+set a ab >= t
+if a != 0
+set a az > 0
+end
+if a != 0
+set az 0
+set ab 0
+end
+if t == 0
+set a k + 10.0
+set b l + 52.0
+text a b 9.0 p "No .ps apps in /bin" 0
+else
+set a ab + u
+set b t
+if a < b
+set b a
+end
+set a b
+set ax 0
+set ac ab
+set ag a
+set af 1
+if af >= 0
+set a ac < ag
+else
+set a ac > ag
+end
+if ax != 0
+set a 0
+end
+while a != 0
+set c ac - ab
+set a l + 48.0
+set b c * 26.0
+set as a + b
+set q br
+set ai ac
+call d
+set au aa
+set a k + 8.0
+set b v - 16.0
+set a a
+set c as
+set b b
+set g 22.0
+set d 4.0
+set i _
+call c
+set a v - 74.0
+set b a / 5.5
+set g floor b
+set c int g
+set a 8
+if c > a
+set a c
+end
+set a2 a
+set a k + 13.0
+set b as + 6.0
+set c au
+set e a2
+call j
+set g aa
+text a b 8.0 n g 1
+if au == "settings.ps"
+set a k + v
+set b a - 40.0
+set g as + 6.0
+text b g 8.0 p "Core" 0
+else
+if bh == ac
+set a k + v
+set b a - 52.0
+set g as + 2.0
+ui_button b g 42.0 18.0 "Sure?" 1 c
+if c == 1
+set a "/bin/" .. au
+vfs_rm a
+if err == 0
+call h
+set a "Removed"
+call b
+else
+set a "Remove err"
+call b
+end
+set ad 1
+set ax 1
+end
+else
+set a k + v
+set b a - 44.0
+set g as + 2.0
+ui_button b g 34.0 18.0 "Del" 0 c
+if c == 1
+set bh ac
+set bc 3.0
+set ad 1
+end
+end
+end
+set ac ac + af
+if af >= 0
+set a ac < ag
+else
+set a ac > ag
+end
+if ax != 0
+set a 0
+end
+end
+end
+set a l + m
+set i a - 25.0
+if t > u
+set a t + u
+set b a - 1
+set e b // u
+set a k + 8.0
+ui_button a i 38.0 18.0 "Prev" 0 b
+if b == 1
+if az > 0
+set az az - 1
+set bh neg 1
+set ad 1
+end
+end
+set a v * 0.5
+set b floor a
+set g k + b
+set c g - 12.0
+set a i + 4.0
+set b az + 1
+set b b .. "/"
+set b b .. e
+text c a 8.0 p b 0
+set a k + v
+set b a - 46.0
+ui_button b i 38.0 18.0 "Next" 0 g
+if g == 1
+set a az + 1
+if a < e
+set az az + 1
+set bh neg 1
+set ad 1
+end
+end
+else
+set a k + 10.0
+set b i + 4.0
+set g "Total: " .. t
+set c g .. " apps"
+text a b 8.0 p c 0
+end
+end
+set b s + x
+set a b > 0.0
+if a != 0
+set a s < h
+end
+if a != 0
+ui_panel r s y x "File Associations"
+arr_get bx i
+if i == 0
+set a r + 10.0
+set b s + 30.0
+text a b 9.0 p "No /etc/assoc.conf rules" 0
+else
+set a x - 64.0
+set b a / 22.0
+set g floor b
+set c int g
+set a 3
+if c > a
+set a c
+end
+set p a
+set a i
+if p < a
+set a p
+end
+set i a
+set a y - 28.0
+set b a / 5.2
+set g floor b
+set c int g
+set a 12
+if c > a
+set a c
+end
+set a2 a
+set p 0
+set k i
+set v 1
+if v >= 0
+set a p < k
+else
+set a p > k
+end
+while a != 0
+set a s + 26.0
+set b p * 22.0
+set m a + b
+set a r + 8.0
+set b y - 16.0
+set a a
+set c m
+set b b
+set g 19.0
+set d 4.0
+set i _
+call c
+set a r + 13.0
+set b m + 5.0
+set q bx
+set ai p
+call d
+set c aa
+set e a2
+call j
+set c aa
+text a b 8.0 n c 1
+set p p + v
+if v >= 0
+set a p < k
+else
+set a p > k
+end
+end
+end
+set a r + 8.0
+set b s + x
+set g b - 32.0
+set c y - 16.0
+ui_button a g c 24.0 "Copy assoc.conf" 0 a
+if a == 1
+if by != ""
+clip_set by
+set a "Copied!"
+call b
+else
+set a "Not found"
+call b
+end
+end
+end
+end
+sub u
+ui_color "text" p
+ui_color "muted" n
+ui_color "accent" g
+ui_color "border" _
+if r == 1
+set a y - k
+set e a * 0.5
+set j floor e
+set a y - k
+set y a - j
+set i x
+set a x + j
+set r a + k
+set f v
+set x v
+set d s
+set s s
+set aq 0.0
+else
+set j y
+set y y
+set i x
+set r x
+set f 198.0
+set x 196.0
+set d s - a_
+set a d + f
+set s a + k
+set a f + x
+set e a + k
+set m e - v
+set l 0.0
+if m > l
+set l m
+end
+set aq l
+end
+set e d + f
+set a e > 0.0
+if a != 0
+set a d < h
+end
+if a != 0
+ui_panel i d j f "System Info"
+set a f - 32.0
+set e a / 8.0
+set m floor e
+set l 20.0
+if m > l
+set l m
+end
+set m 26.0
+if l < m
+set m l
+end
+set v m
+set a j * 0.52
+set e floor a
+set k i + e
+set j d + 26.0
+set a i + 8.0
+text a j 8.0 n "Version" 0
+text k j 8.0 p b6 0
+set j j + v
+set a i + 8.0
+text a j 8.0 n "Active WM" 0
+text k j 8.0 g bb 0
+set j j + v
+set a i + 8.0
+text a j 8.0 n "Live FPS" 0
+text k j 8.0 p b2 0
+set j j + v
+set a i + 8.0
+text a j 8.0 n "VFS Files" 0
+text k j 8.0 p ce 0
+set j j + v
+set a i + 8.0
+text a j 8.0 n "VFS Bytes" 0
+set a cd .. " B"
+text k j 8.0 p a 0
+set j j + v
+if b5 != ""
+set e b5 + 0
+set a int e
+else
+set a 0
+end
+set a a
+if a < 60
+set a a .. "s"
+else
+set e a // 60
+set m e .. "m "
+set l a % 60
+set m m .. l
+set a m .. "s"
+end
+set g a
+set a i + 8.0
+text a j 8.0 n "Uptime" 0
+text k j 8.0 p g 0
+set j j + v
+set a i + 8.0
+text a j 8.0 n "Window" 0
+set a int b
+set e a .. "x"
+set m int c
+set l e .. m
+text k j 8.0 p l 0
+set j j + v
+set a j + 12.0
+set e d + f
+if a <= e
+set a i + 8.0
+text a j 8.0 n "Heap" 0
+arr_len a
+text k j 8.0 p a 0
+end
+end
+set e s + x
+set a e > 0.0
+if a != 0
+set a s < h
+end
+if a != 0
+ui_panel r s y x "Backup & Config"
+set c y - 16.0
+set p 24.0
+set g 8.0
+set b s + 26.0
+if c < 134.0
+set a 1
+else
+set a 0
+end
+set i a
+if i == 1
+set a "Export Snapshot"
+else
+set a "Export VFS Snapshot"
+end
+set e a
+set a r + 8.0
+ui_button a b c p e 1 e
+if e == 1
+sys_snap_save
+set a "Snapshot ready"
+call b
+end
+set a p + g
+set b b + a
+set a r + 8.0
+ui_button a b c p "Reload Config" 0 e
+if e == 1
+cfg_reload
+call g
+call i
+set a "Reloaded"
+call b
+set ad 1
+end
+set a p + g
+set b b + a
+if i == 1
+set a "Copy Config"
+else
+set a "Copy settings.cfg"
+end
+set e a
+set a r + 8.0
+ui_button a b c p e 0 e
+if e == 1
+vfs_read "/etc/settings.cfg" a
+set a a
+if err == 0
+clip_set a
+set a "Copied!"
+call b
+else
+set a "Not found"
+call b
+end
+end
+set a p + g
+set b b + a
+if bt == 1
+set a r + 8.0
+ui_button a b c p "Confirm Reset?" 1 e
+if e == 1
+set bt 0
+set bd 0.0
+call w
+end
+else
+if i == 1
+set a "Reset Defaults"
+else
+set a "Reset All Defaults"
+end
+set g a
+set a r + 8.0
+ui_button a b c p g 0 e
+if e == 1
+set bt 1
+set bd 3.0
+set a "Confirm?"
+call b
+set ad 1
+end
+end
+set a b + p
+set p a + 12.0
+set a p + 24.0
+set e s + x
+if a <= e
+set a r + 8.0
+set e p - 4.0
+set m r + y
+set l m - 8.0
+set m p - 4.0
+line a e l m 1.0 _
+set a r + 8.0
+set e p + 2.0
+text a e 8.0 n "/etc/settings.cfg" 0
+set a r + 8.0
+set e p + 16.0
+set m "Boot: " .. be
+text a e 8.0 n m 0
+end
+end
+end
+sub init
+set ak 6
+call e
+set o aa
+set q o
+set z "Appearance"
+call a
+set q o
+set z "Desktop"
+call a
+set q o
+set z "Motion"
+call a
+set q o
+set z "Input"
+call a
+set q o
+set z "Apps"
+call a
+set q o
+set z "System"
+call a
+set cm o
+set ak 4
+call e
+set o aa
+set q o
+set z "dark"
+call a
+set q o
+set z "light"
+call a
+set q o
+set z "ocean"
+call a
+set q o
+set z "sunset"
+call a
+set cn o
+set ak 4
+call e
+set o aa
+set q o
+set z "Dark"
+call a
+set q o
+set z "Light"
+call a
+set q o
+set z "Ocean"
+call a
+set q o
+set z "Sunset"
+call a
+set co o
+set ak 8
+call e
+set o aa
+set q o
+set z 9133302
+call a
+set q o
+set z 3900150
+call a
+set q o
+set z 440020
+call a
+set q o
+set z 1357990
+call a
+set q o
+set z 2278750
+call a
+set q o
+set z 16096779
+call a
+set q o
+set z 16347926
+call a
+set q o
+set z 15485081
+call a
+set ca o
+set ak 8
+call e
+set o aa
+set q o
+set z "#8b5cf6"
+call a
+set q o
+set z "#3b82f6"
+call a
+set q o
+set z "#06b6d4"
+call a
+set q o
+set z "#14b8a6"
+call a
+set q o
+set z "#22c55e"
+call a
+set q o
+set z "#f59e0b"
+call a
+set q o
+set z "#f97316"
+call a
+set q o
+set z "#ec4899"
+call a
+set cb o
+set ak 4
+call e
+set o aa
+set q o
+set z "default"
+call a
+set q o
+set z "minimal"
+call a
+set q o
+set z "solid"
+call a
+set cp o
+set ak 4
+call e
+set o aa
+set q o
+set z "Default"
+call a
+set q o
+set z "Minimal"
+call a
+set q o
+set z "Solid"
+call a
+set cq o
+set ak 4
+call e
+set o aa
+set q o
+set z "Def"
+call a
+set q o
+set z "Min"
+call a
+set q o
+set z "Sol"
+call a
+set cr o
+set ak 6
+call e
+set o aa
+set q o
+set z 988970
+call a
+set q o
+set z 1120295
+call a
+set q o
+set z 401450
+call a
+set q o
+set z 1973038
+call a
+set q o
+set z 1713179
+call a
+set q o
+set z 14870768
+call a
+set cs o
+set ak 6
+call e
+set o aa
+set q o
+set z "#0f172a"
+call a
+set q o
+set z "#111827"
+call a
+set q o
+set z "#06202a"
+call a
+set q o
+set z "#1e1b2e"
+call a
+set q o
+set z "#1a241b"
+call a
+set q o
+set z "#e2e8f0"
+call a
+set ct o
+set ak 4
+call e
+set o aa
+set q o
+set z 0.0
+call a
+set q o
+set z 0.5
+call a
+set q o
+set z 1.0
+call a
+set q o
+set z 1.5
+call a
+set ci o
+set ak 4
+call e
+set o aa
+set q o
+set z "Off"
+call a
+set q o
+set z "0.5x"
+call a
+set q o
+set z "1.0x"
+call a
+set q o
+set z "1.5x"
+call a
+set ch o
+set ak 4
+call e
+set o aa
+set q o
+set z 250
+call a
+set q o
+set z 350
+call a
+set q o
+set z 500
+call a
+set ck o
+set ak 4
+call e
+set o aa
+set q o
+set z "250"
+call a
+set q o
+set z "350"
+call a
+set q o
+set z "500"
+call a
+set cj o
+set cl "0123456789abcdef"
+set ak 4
+call e
+set br aa
+set ak 4
+call e
+set cc aa
+set ak 4
+call e
+set bx aa
+set by ""
+set bi "dark"
+set a5 ""
+set aj "default"
+set ap 1.0
+set bf 1
+set av 8
+set aw 1
+set a0 0
+set a6 0
+set bk 1
+set a1 350
+set bj 1
+set be "desktop"
+set b6 "0.7.0"
+set bb "desktop"
+set b2 "60"
+set ce "0"
+set cd "0"
+set b5 "0"
+set a3 0
+set ad 1
+set b3 ""
+set bl 0.0
+set bu 0.0
+set a_ 0.0
+set aq 0.0
+set b1 neg 10.0
+set bm 0
+set b0 0
+set bz 0.0
+set bs 1
+set az 0
+set bh neg 1
+set bc 0.0
+set bt 0
+set bd 0.0
+set b7 0
+set cf neg 1.0
+set cg neg 1.0
+set b_ 0.0
+set b9 0.0
+set b8 1
+call g
+call i
+call h
+set b_ w
+set b9 h
+set b8 focused
+redraw
+end
+sub tick
+if b7 == 1
+set b7 0
+call h
+set a "Refreshed"
+call b
+set ad 1
+end
+set o dt
+if o < 0.0
+set o 0.0
+end
+if o > 0.1
+set o 0.1
+end
+if bl > 0.0
+set bl bl - o
+if bl <= 0.0
+set bl 0.0
+set b3 ""
+set ad 1
+end
+end
+if bc > 0.0
+set bc bc - o
+if bc <= 0.0
+set bc 0.0
+set bh neg 1
+set ad 1
+end
+end
+if bd > 0.0
+set bd bd - o
+if bd <= 0.0
+set bd 0.0
+set bt 0
+set ad 1
+end
+end
+set ae focused == 1
+if ae != 0
+set ae b8 == 0
+end
+if ae != 0
+call g
+call i
+set ad 1
+end
+set b8 focused
+if key == "1"
+set _ 0
+call f
+else
+if key == "2"
+set _ 1
+call f
+else
+if key == "3"
+set _ 2
+call f
+else
+if key == "4"
+set _ 3
+call f
+else
+if key == "5"
+set _ 4
+call f
+else
+if key == "6"
+set _ 5
+call f
+end
+end
+end
+end
+end
+end
+set ae a3 == 1
+if ae == 0
+set ae a3 == 2
+if ae == 0
+set ae a3 == 5
+end
+end
+set ae ae
+if ae != 0
+set ae focused == 1
+end
+if ae != 0
+set bu bu + o
+if bu >= 0.5
+set bu 0.0
+call i
+set ad 1
+end
+end
+set ae a3 == 3
+if ae != 0
+set ae focused == 1
+end
+if ae != 0
+if bj == 1
+set bz bz + o
+if bz >= 0.5
+set bz 0.0
+if bs == 1
+set ae 0
+else
+set ae 1
+end
+set bs ae
+set ad 1
+end
+else
+if bs == 0
+set bs 1
+set ad 1
+end
+end
+end
+set ae mwheel != 0
+if ae != 0
+set ae aq > 0.0
+end
+if ae != 0
+set ae mwheel * 24.0
+set d a_ - ae
+set f 0.0
+set a aq
+call k
+set a_ aa
+set ad 1
+end
+set a7 w
+set o h
+set bq mx
+set at my
+set ae ad == 1
+if ae == 0
+set ae mclick == 1
+if ae == 0
+set ae mrelease == 1
+if ae == 0
+set ae mdown == 1
+if ae == 0
+set ae bq != cf
+if ae == 0
+set ae at != cg
+if ae == 0
+set ae a7 != b_
+if ae == 0
+set ae o != b9
+end
+end
+end
+end
+end
+end
+end
+if ae != 0
+set cf bq
+set cg at
+set b_ a7
+set b9 o
+set ad 0
+redraw
+end
+end
+sub draw
+ui_color "bg" at
+ui_color "surface" bw
+ui_color "text" am
+ui_color "muted" bq
+ui_color "accent" o
+ui_color "border" ae
+clear at
+set n 180.0
+if w > n
+set n w
+end
+set ay n
+set n 160.0
+if h > n
+set n h
+end
+set at n
+if ay >= 460.0
+set n 120.0
+else
+if ay >= 320.0
+set x 112.0
+else
+set x 92.0
+end
+set n x
+end
+set a7 n
+set an 8.0
+set _ 8.0
+set s a7 + an
+set n ay - a7
+set x 2.0 * an
+set r n - x
+set ah 80.0
+if r > ah
+set ah r
+end
+set y ah
+set a4 an
+set n 2.0 * an
+set x at - n
+set r 100.0
+if x > r
+set r x
+end
+set an r
+if ay >= 420.0
+set n 1
+else
+set n 0
+end
+set ah n
+if a3 == 0
+set s s
+set r a4
+set y y
+set t an
+set x ah
+set u _
+call n
+else
+if a3 == 1
+set n s
+set x a4
+set y y
+set v an
+set s ah
+set m _
+call q
+else
+if a3 == 2
+set r s
+set p a4
+set s y
+set f an
+set a ah
+set d _
+call t
+else
+if a3 == 3
+set c s
+set e a4
+set p y
+set j an
+set a ah
+set f _
+call r
+else
+if a3 == 4
+set x s
+set s a4
+set y y
+set c an
+set r ah
+set g _
+call o
+else
+set x s
+set s a4
+set y y
+set v an
+set r ah
+set k _
+set b ay
+set c at
+call u
+end
+end
+end
+end
+end
+set n ah == 0
+if n != 0
+set n aq > 0.0
+end
+if n != 0
+set n an + aq
+set x an / n
+set r an * x
+set ah 18.0
+if r > ah
+set ah r
+end
+set ah ah
+set n an - ah
+set x a_ / aq
+set r n * x
+set a4 a4 + r
+set a ay - 5.0
+set c a4
+set b 3.0
+set g ah
+set d 1.5
+set i ae
+call c
+end
+rect 0.0 0.0 a7 at bw
+line a7 0.0 a7 at 1.0 ae
+text 10.0 9.0 10.0 am "Settings" 0
+set bw 4.0
+set n at - 28.0
+set x n - 44.0
+set r 90.0
+if x > r
+set r x
+end
+set am r
+set n 5.0 * bw
+set x am - n
+set r x / 6.0
+set ah floor r
+set am 16.0
+if ah > am
+set am ah
+end
+set ay 25.0
+if am < ay
+set ay am
+end
+set ay ay
+set a4 28.0
+set am 0
+set ah 6
+set an 1
+if an >= 0
+set _ am < ah
+else
+set _ am > ah
+end
+while _ != 0
+set n ay + bw
+set x am * n
+set y a4 + x
+if a3 == am
+set n 1
+else
+set n 0
+end
+set _ n
+set n a7 - 16.0
+set q cm
+set ai am
+call d
+set x aa
+ui_tab 8.0 y n ay x _ r
+if r == 1
+set _ am
+call f
+end
+set am am + an
+if an >= 0
+set _ am < ah
+else
+set _ am > ah
+end
+end
+set n at - 40.0
+set x a7 - 8.0
+set r at - 40.0
+line 8.0 n x r 1.0 ae
+set n bl > 0.0
+if n != 0
+set n b3 != ""
+end
+if n != 0
+set n at - 33.0
+set c b3
+set e 15
+call j
+set x aa
+text 10.0 n 8.0 o x 0
+else
+set n at - 33.0
+text 10.0 n 8.0 bq "Ready" 0
+end
+set n at - 18.0
+set c "PenOS " .. b6
+set e 15
+call j
+set r aa
+text 10.0 n 8.0 bq r 0
+end
+sub e
+arr_len bn
+set q bn + 1
+set cu q + 3
+set bp bn + 3
+set bp bp + ak
+arr_resize bp
+arr_set q 0
+set ao q + 1
+arr_set ao ak
+set ao q + 2
+arr_set ao cu
+set aa q
+end
+sub a
+arr_get q ar
+set ao q + 1
+arr_get ao ak
+set ao q + 2
+arr_get ao ba
+if ar >= ak
+set bv ak * 2
+if bv < 4
+set bv 4
+end
+arr_len bn
+set b4 bn + 1
+set bp bn + bv
+arr_resize bp
+set bo 0
+while bo < ar
+set cw ba + bo
+set cv b4 + bo
+arr_get cw cx
+arr_set cv cx
+set bo bo + 1
+end
+set ao q + 1
+arr_set ao bv
+set ao q + 2
+arr_set ao b4
+set ba b4
+end
+set bg ba + ar
+arr_set bg z
+set ar ar + 1
+arr_set q ar
+end
+sub d
+arr_get q ar
+if ai < 0
+set ai ar + ai
+end
+set ao q + 2
+arr_get ao ba
+set bg ba + ai
+arr_get bg aa
+end
+sub y
+arr_get q ar
+if ai < 0
+set ai ar + ai
+end
+set ao q + 2
+arr_get ao ba
+set bg ba + ai
+arr_set bg z
+end
+sub x
+arr_get q ar
+if ar > 0
+set ar ar - 1
+set ao q + 2
+arr_get ao ba
+set bg ba + ar
+arr_get bg aa
+arr_set q ar
+else
+set aa 0
+end
+end

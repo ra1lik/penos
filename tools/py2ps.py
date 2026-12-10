@@ -101,6 +101,9 @@ PENSCRIPT_RESERVED_LOWER = frozenset(
         "sys_snap_save",
         "sys_set_wm",
         "sys_app_install",
+        "sys_prompt",
+        "sys_open_editor",
+        "sys_import_file",
         "ui_color",
         "ui_hit",
         "ui_panel",
@@ -164,6 +167,7 @@ _SAFE_COPY_FOLD_OPS = frozenset(
         "cfg_get",
         "sys_info",
         "sys_set_wm",
+        "sys_prompt",
         "ui_color",
         "ui_hit",
         "ui_button",
@@ -547,7 +551,7 @@ class PenPyCompiler:
             if n >= 5:
                 return [2, 4], [1], None
             return [], [], None
-        if kw in ("kdown", "vfs_read", "vfs_ls", "str_len", "cfg_get", "sys_info", "ui_color", "arr_get"):
+        if kw in ("kdown", "vfs_read", "vfs_ls", "str_len", "cfg_get", "sys_info", "sys_prompt", "ui_color", "arr_get"):
             return ([1], [2], None) if n >= 3 else ([], [], None)
         if kw in ("vfs_stat", "sys_set_wm"):
             if n >= 3:
@@ -1349,6 +1353,7 @@ class PenPyCompiler:
                 ["clip", "get"],
                 ["sys", "clip_get"],
                 ["sys", "cfg_get"],
+                ["sys", "prompt"],
                 ["gfx", "rgb"],
                 ["cfg", "path"],
                 ["cfg", "get"],
@@ -2477,6 +2482,19 @@ class PenPyCompiler:
             dst = self.alloc_tmp()
             self.emit(f"sys_set_wm {e_v} {dst}")
             return dst
+        if chain == ["sys", "prompt"]:
+            m_v = self._emit_expr(node.args[0])
+            dst = self.alloc_tmp()
+            self.emit(f"sys_prompt {m_v} {dst}")
+            return dst
+        if chain == ["sys", "open_editor"]:
+            p_v = self._emit_expr(node.args[0])
+            self.emit(f"sys_open_editor {p_v}")
+            return "0"
+        if chain == ["sys", "import_file"]:
+            d_v = self._emit_expr(node.args[0]) if node.args else ps_quote("/")
+            self.emit(f"sys_import_file {d_v}")
+            return "0"
         if chain == ["cfg", "path"]:
             a_v = self._emit_expr(node.args[0])
             t1 = self.alloc_tmp()
@@ -2569,7 +2587,7 @@ class PenPyCompiler:
             dst = self.alloc_tmp()
             self.emit(f"vfs_ls {p} {dst}")
             return dst
-        if chain == ["vfs", "mv"]:
+        if chain in (["vfs", "mv"], ["vfs", "rename"]):
             s_p = self._emit_expr(node.args[0])
             d_p = self._emit_expr(node.args[1])
             self.emit(f"vfs_mv {s_p} {d_p}")

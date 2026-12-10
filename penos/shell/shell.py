@@ -259,7 +259,6 @@ def build_shell_procs(
             b.stop_this_script()
         b.broadcast_and_wait("cfg:reload")
         b.broadcast_and_wait("pkg:reload")
-        b.broadcast_and_wait("fm:refresh")
         b.set_vars([(state.wm_req_op, "refresh_launcher"), (state.wm_req_arg, "")])
         b.broadcast_and_wait("wm:cmd")
         cw.write(join("[snap] restored ", join(state.vfs_res_id, " files")), COL_TERM_GREEN)
@@ -557,12 +556,13 @@ def build_shell_procs(
             b.broadcast_and_wait("wm:cmd")
             b.stop_this_script()
 
-        # files / fm (graphical file manager)
+        # files / fm (graphical file manager via /bin/files.ps)
         with b.if_((cmd.eq("files")).or_(cmd.eq("fm"))):
             with b.if_else(state.os_mode.eq("gui")) as (in_gui, in_tty):
                 with in_gui:
-                    b.set_vars([(state.wm_req_op, "open"), (state.wm_req_arg, "files")])
-                    b.broadcast_and_wait("wm:cmd")
+                    b.delete_all(state.vm_args)
+                    b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, "/bin/files.ps"), (state.vm_req_arg, "")])
+                    b.broadcast_and_wait("vm:cmd")
                 with in_tty:
                     cw.write(
                         "files: GUI app - start a session with 'startx tilewm' or 'startx desktop'",

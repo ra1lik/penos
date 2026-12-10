@@ -153,6 +153,10 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             b.change_var(vf_i, 1)
 
     # 3. Init default Linux-style rootfs
+    _files_src, _ = compile_file(
+        str(Path(__file__).resolve().parents[2] / "examples" / "files.py"),
+        minify=True,
+    )
     _settings_src, _ = compile_file(
         str(Path(__file__).resolve().parents[2] / "examples" / "settings.py"),
         minify=True,
@@ -197,7 +201,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         )
         b.call(alloc_proc, "f", 3, "hostname", "penos", "boot")
         b.call(alloc_proc, "f", 3, "pkg.db", "", "boot")
-        b.call(alloc_proc, "f", 3, "apps.conf", "/bin/settings.ps|Settings|gear", "boot")
+        b.call(alloc_proc, "f", 3, "apps.conf", "/bin/files.ps|Files|files\n/bin/settings.ps|Settings|gear", "boot")
         b.call(alloc_proc, "f", 3, "assoc.conf", ".vec=/bin/vector.ps", "boot")
         b.call(
             alloc_proc,
@@ -394,6 +398,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
             ]
         )
 
+        b.call(alloc_proc, "f", 2, "files.ps", _files_src, "boot")
         b.call(alloc_proc, "f", 2, "settings.ps", _settings_src, "boot")
         b.call(alloc_proc, "f", 7, "bounce.ps", bounce_src, "boot")
         b.call(alloc_proc, "f", 7, "sysreport.ps", sysreport_src, "boot")

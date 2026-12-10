@@ -13,8 +13,6 @@ from penos.config import (
     DL_TEXT,
     ED_BAR_H,
     ED_LINE_H,
-    FM_BAR_H,
-    FM_ROW_H,
     HALF_H,
     HALF_W,
     OS_VERSION,
@@ -194,7 +192,7 @@ def _clear_dl(vm: _MiniScratchVM) -> None:
 
 class V0652SmoothRenderTests(unittest.TestCase):
     def test_version_and_terminal_bottom_anchor_on_non_multiple_resize(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, _ = build_penos(out_path, optimize=False)
@@ -329,40 +327,7 @@ class V0652SmoothRenderTests(unittest.TestCase):
             ed_sb_ty = float(vm.target_vars["Editor"]["ed_sb_ty"])
             self.assertLessEqual(ed_sb_ty, ed_sb_y + ed_sb_span)
 
-            # 2) Files (directory mode and file viewer mode) at vp_h = 198:
-            # floor((198 - 24 - 8)/18) = 9 full rows, ceil((198 - 24 - 4)/18) = 10 rows!
-            vm.target_vars["Files"]["fm_mode"] = 0
-            vm.target_vars["Files"]["fm_status"] = ""
-            vm.target_vars["Files"]["fm_scroll"] = 0
-            vm.target_vars["Files"]["fm_sel"] = 1
-            vm.target_lists["Files"]["FM_IDS"] = list(range(10, 30))
-            vm.target_lists["Files"]["FM_NAMES"] = [f"file_{i:02d}.txt" for i in range(1, 21)]
-            vm.target_lists["Files"]["FM_TYPES"] = ["f"] * 20
-            vm.target_lists["Files"]["FM_SIZES"] = ["12 B"] * 20
-            vm.stage_vars["vp_app"] = "files"
-            vm.stage_vars["vp_x"] = 50
-            vm.stage_vars["vp_y"] = 40
-            vm.stage_vars["vp_w"] = 320
-            vm.stage_vars["vp_h"] = 198
-            _clear_dl(vm)
-            vm.broadcast("app:draw", targets_filter=("Files",))
-
-            fm_texts = _collect_dl_texts(vm)
-            self.assertEqual(int(vm.target_vars["Files"]["fm_vis"]), 9)
-            partial_fm = [t for t in fm_texts if t[0] == "file_10.txt"]
-            self.assertEqual(len(partial_fm), 1)
-            self.assertAlmostEqual(partial_fm[0][2], 40 + FM_BAR_H + 4 + 9 * FM_ROW_H + 3)
-            self.assertEqual(int(vm.target_vars["Files"]["fm_sb_max"]), 11)
-
-            # File viewer mode in Files (fm_mode=1)
-            vm.target_vars["Files"]["fm_mode"] = 1
-            vm.target_lists["Files"]["FM_LINES"] = [f"view_{i:02d}" for i in range(1, 21)]
-            _clear_dl(vm)
-            vm.broadcast("app:draw", targets_filter=("Files",))
-            fv_texts = _collect_dl_texts(vm)
-            self.assertTrue(any(t[0] == "view_10" for t in fv_texts))
-
-            # 3) Verify Gfx executes real Scratch blocks for partially clipped text without discarding it!
+            # 2) Verify Gfx executes real Scratch blocks for partially clipped text without discarding it!
             vm.broadcast("os:init_core", targets_filter=("Gfx",))
             # Bottom-clipped line: clip [20, 30, 340, 180] -> clip_y1 = 210, text y = 205 (size=11)
             _clear_dl(vm)

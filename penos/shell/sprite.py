@@ -498,7 +498,6 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                     join("[import] saved ", join(imp_dst, join(" (", join(str_length(imp_dec), " B)")))),
                     COL_TERM_GREEN,
                 )
-                b.broadcast_and_wait("fm:refresh")
             with err_imp:
                 cw.write(join("[import] failed: ", imp_dst), COL_TERM_RED)
         b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
@@ -754,7 +753,6 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                 b.change_var(pk_epos, 1)
 
         cw.write(join("[install] ", join(pk_name, join(" -> ", pk_bin))), COL_TERM_GREEN)
-        b.broadcast_and_wait("fm:refresh")
         b.set_vars([(state.wm_req_op, "refresh_launcher"), (state.wm_req_arg, "")])
         b.broadcast_and_wait("wm:cmd")
         b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])

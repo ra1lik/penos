@@ -21,7 +21,7 @@ def _clear_dl(vm: _MiniScratchVM) -> None:
 
 class V067CoreReleaseTests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -181,42 +181,10 @@ class V067CoreReleaseTests(unittest.TestCase):
             vm.broadcast("os:wm_tick", targets_filter=("Session",))
             self.assertEqual(int(vm.stage_lists["WIN_MAX"][0]), 1)
 
-            # 9) dblclick_ms in Files
+            # 9) cursor_blink=0 keeps cursor solid in both Shell and Editor
             vm.stage_vars["wm_req_op"] = "open"
-            vm.stage_vars["wm_req_arg"] = "files"
+            vm.stage_vars["wm_req_arg"] = "edit"
             vm.broadcast("wm:cmd", targets_filter=("Session",))
-            vm.broadcast("fm:refresh", targets_filter=("Files",))
-            fm_names = vm.target_lists["Files"]["FM_NAMES"]
-            readme_idx = fm_names.index("readme.txt") + 1
-            vm.target_vars["Files"]["fm_sel"] = 1
-            vm.stage_vars["wm_ms_target"] = "files"
-            vm.stage_vars["kb_shift"] = 0
-            f_slot = vm.stage_lists["WIN_APP"].index("files")
-            vm.stage_vars["vp_x"] = vm.stage_lists["WIN_CX"][f_slot]
-            vm.stage_vars["vp_y"] = vm.stage_lists["WIN_CY"][f_slot]
-            vm.stage_vars["vp_w"] = vm.stage_lists["WIN_CW"][f_slot]
-            vm.stage_vars["vp_h"] = vm.stage_lists["WIN_CH"][f_slot]
-            row_y = float(vm.stage_lists["WIN_CY"][f_slot]) + 28 + (readme_idx - 1) * 18 + 5
-            vm.stage_vars["ms_x"] = float(vm.stage_lists["WIN_CX"][f_slot]) + 40
-            vm.stage_vars["ms_y"] = row_y
-
-            vm.timer_val = 20.0
-            vm.stage_vars["ms_pressed"] = 1
-            vm.broadcast("os:tick", targets_filter=("Files",))
-            self.assertEqual(int(vm.target_vars["Files"]["fm_sel"]), readme_idx)
-
-            # Slow second click (400 ms > 250 ms) -> stays in Files, does NOT open Editor
-            vm.timer_val = 20.40
-            vm.broadcast("os:tick", targets_filter=("Files",))
-            self.assertNotIn("edit", vm.stage_lists["WIN_APP"])
-
-            # Fast second click (100 ms <= 250 ms) -> opens readme.txt in Editor
-            vm.timer_val = 20.50
-            vm.broadcast("os:tick", targets_filter=("Files",))
-            vm.stage_vars["ms_pressed"] = 0
-            self.assertIn("edit", vm.stage_lists["WIN_APP"])
-
-            # 10) cursor_blink=0 keeps cursor solid in both Shell and Editor
             vm.run_shell("cfg set cursor_blink 0")
             vm.target_vars["Shell"]["cursor_on"] = 0
             vm.target_vars["Editor"]["ed_cur_on"] = 0

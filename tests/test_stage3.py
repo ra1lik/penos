@@ -13,7 +13,7 @@ from sb3gen import validate_project
 
 class Stage3Tests(unittest.TestCase):
     def test_version_and_repo_packages(self) -> None:
-        self.assertEqual(OS_VERSION, "0.6.91")
+        self.assertEqual(OS_VERSION, "0.7.0")
         names = {p[0] for p in REPO_PACKAGES}
         self.assertTrue({"tree", "calc", "tilewm", "desktop"}.issubset(names))
 
@@ -35,7 +35,6 @@ class Stage3Tests(unittest.TestCase):
                     "Shell",
                     "Pkg",
                     "Session",
-                    "Files",
                     "Editor",
                     "Runtime",
                 ],
@@ -67,7 +66,6 @@ class Stage3Tests(unittest.TestCase):
                 "vp_app",
                 "vp_dirty",
                 "app_dirty_term",
-                "app_dirty_files",
             ):
                 self.assertIn(req, stage_vars)
 
@@ -106,17 +104,6 @@ class Stage3Tests(unittest.TestCase):
                 if blk.get("opcode") == "procedures_prototype"
             }
             self.assertFalse(any(p.startswith("wm_draw_cursor") for p in sess_procs))
-
-            # Damage-replay invariant: Files sprite must NEVER call dl_clear / clip_reset / clip_set
-            files_tgt = next(t for t in proj_dict["targets"] if t["name"] == "Files")
-            files_opcodes = {blk.get("opcode") for blk in files_tgt["blocks"].values()}
-            self.assertNotIn("pen_clear", files_opcodes)
-            files_procs = {
-                blk["mutation"]["proccode"]
-                for blk in files_tgt["blocks"].values()
-                if blk.get("opcode") == "procedures_prototype"
-            }
-            self.assertTrue(any(p.startswith("fm_draw") for p in files_procs))
 
 
 if __name__ == "__main__":

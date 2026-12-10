@@ -185,7 +185,7 @@ class Stage1Tests(unittest.TestCase):
                 names = set(zf.namelist())
                 self.assertIn("project.json", names)
                 parsed = json.loads(zf.read("project.json"))
-                self.assertEqual(len(parsed["targets"]), 10)
+                self.assertEqual(len(parsed["targets"]), 9)
 
     def test_liang_barsky_inset_never_bleeds(self) -> None:
         cx0, cy0, cx1, cy1 = 26.0, 234.0, 210.0, 336.0
