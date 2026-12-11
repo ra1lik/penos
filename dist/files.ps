@@ -1,7 +1,7 @@
 app "Files" 384 236
 sub d
-if d < o
-set f o
+if d < m
+set f m
 ret
 end
 if d > e
@@ -12,31 +12,31 @@ set f d
 ret
 end
 sub t
-set o a0 == 0
-if o == 0
-set o ax <= 0.01
+set m a0 == 0
+if m == 0
+set m ax <= 0.01
 end
-if o != 0
+if m != 0
 set f 0.0
 ret
 end
 if d < 6
-set o d
+set m d
 else
-set o 6
+set m 6
 end
-set o o
-set o o * 0.012
-set o au - o
-set d o / 0.15
-set o 0.0
+set m m
+set m m * 0.012
+set m au - m
+set d m / 0.15
+set m 0.0
 set e 1.0
 call d
-set o f
-set d 1.0 - o
-set o d * d
-set o o * d
-set f 7.0 * o
+set m f
+set d 1.0 - m
+set m d * d
+set m m * d
+set f 7.0 * m
 ret
 end
 sub b
@@ -66,11 +66,11 @@ if g < 0
 str_len b l
 set g l + g
 end
-str_sub b g 1 m
-set l m != "/"
+str_sub b g 1 n
+set l n != "/"
 end
-set m l
-while m != 0
+set n l
+while n != 0
 set k k - 1
 set l k > 0
 if l != 0
@@ -79,23 +79,23 @@ if g < 0
 str_len b l
 set g l + g
 end
-str_sub b g 1 m
-set l m != "/"
+str_sub b g 1 n
+set l n != "/"
 end
-set m l
+set n l
 end
 if k <= 0
 set f "/"
 ret
 end
 str_len b l
-set m 0
+set n 0
 set g k
 if g < 0
 set g l + g
 end
-set l g - m
-str_sub b m l f
+set l g - n
+str_sub b n l f
 ret
 end
 sub l
@@ -165,14 +165,14 @@ if b != "dir"
 set c "/"
 end
 set _ c
-vfs_ls _ m
+vfs_ls _ n
 arr_set ae 0
 arr_set ap 0
 arr_set a5 0
 arr_set a_ 0
 arr_set ba 0
-if m != ""
-str_len m k
+if n != ""
+str_len n k
 set g 0
 set c 0
 set b c <= k
@@ -181,15 +181,15 @@ set b c == k
 if b == 0
 set j c
 if j < 0
-str_len m l
+str_len n l
 set j l + j
 end
-str_sub m j 1 b
+str_sub n j 1 b
 set b b == "\n"
 end
 if b != 0
 if c > g
-str_len m b
+str_len n b
 set g g
 if g < 0
 set g b + g
@@ -202,7 +202,7 @@ if j < 0
 set j b + j
 end
 set l j - g
-str_sub m g l j
+str_sub n g l j
 str_len j ai
 set b ai > 0
 if b != 0
@@ -252,11 +252,11 @@ end
 set b a_
 arr_get b c
 set b b + 2
-arr_get b m
+arr_get b n
 set k 0
 set b k < c
 while b != 0
-set b m + k
+set b n + k
 arr_get b b
 set r ae
 set ao b
@@ -274,10 +274,10 @@ set b ba
 arr_get b k
 set b b + 2
 arr_get b l
-set m 0
-set b m < k
+set n 0
+set b n < k
 while b != 0
-set b l + m
+set b l + n
 arr_get b g
 set b _
 set c g
@@ -297,8 +297,8 @@ end
 set r a5
 set ao g
 call e
-set m m + 1
-set b m < k
+set n n + 1
+set b n < k
 end
 arr_get ae b
 if b > 0
@@ -373,18 +373,18 @@ if g < 0
 set g j + g
 end
 set j g - l
-str_sub b l j p
-str_find p "=" 0 ai
+str_sub b l j o
+str_find o "=" 0 ai
 if ai > 0
-str_len p j
+str_len o j
 set l 0
 set g ai
 if g < 0
 set g j + g
 end
 set j g - l
-str_sub p l j l
-str_len p j
+str_sub o l j l
+str_len o j
 set g ai + 1
 if g < 0
 set g j + g
@@ -393,8 +393,8 @@ if g < 0
 set g 0
 end
 set j j - g
-str_sub p g j g
-set d m
+str_sub o g j g
+set d n
 set e l
 call k
 set j f
@@ -462,7 +462,7 @@ set s 1
 set f 0
 ret
 end
-set m q
+set n q
 call s
 set b f
 if b != ""
@@ -485,46 +485,46 @@ end
 sub i
 str_len b c
 set c c - 1
-set m c >= 0
-if m != 0
+set n c >= 0
+if n != 0
 set k c
 if k < 0
-str_len b m
-set k m + k
+str_len b n
+set k n + k
 end
 str_sub b k 1 k
-set m k != "/"
+set n k != "/"
 end
-set k m
+set k n
 while k != 0
 set c c - 1
-set m c >= 0
-if m != 0
+set n c >= 0
+if n != 0
 set k c
 if k < 0
-str_len b m
-set k m + k
+str_len b n
+set k n + k
 end
 str_sub b k 1 k
-set m k != "/"
+set n k != "/"
 end
-set k m
+set k n
 end
-str_len b m
+str_len b n
 set k c + 1
 if k < 0
-set k m + k
+set k n + k
 end
 if k < 0
 set k 0
 end
-set m m - k
-str_sub b k m f
+set n n - k
+str_sub b k n f
 ret
 end
 sub n
 set b k
-set c m
+set c n
 call b
 set b f
 vfs_stat b j
@@ -532,7 +532,7 @@ if j == "none"
 set f b
 ret
 end
-str_len m c
+str_len n c
 set b neg 1
 set l c - 1
 set g 0
@@ -543,10 +543,10 @@ end
 while c != 0
 set j l
 if j < 0
-str_len m c
+str_len n c
 set j c + j
 end
-str_sub m j 1 ai
+str_sub n j 1 ai
 if ai == "."
 set b l
 set g 1
@@ -560,15 +560,15 @@ set c 0
 end
 end
 if b > 0
-str_len m j
+str_len n j
 set c 0
 set ai b
 if ai < 0
 set ai j + ai
 end
 set g ai - c
-str_sub m c g g
-str_len m j
+str_sub n c g g
+str_len n j
 set c b
 if c < 0
 set c j + c
@@ -577,13 +577,13 @@ if c < 0
 set c 0
 end
 set ai j - c
-str_sub m c ai m
+str_sub n c ai n
 else
-set g m
-set m ""
+set g n
+set n ""
 end
 set j g .. "_copy"
-set c j .. m
+set c j .. n
 set b k
 set c c
 call b
@@ -598,7 +598,7 @@ set b l < 100
 while b != 0
 set j g .. "_copy"
 set c j .. l
-set ai c .. m
+set ai c .. n
 set b k
 set c ai
 call b
@@ -612,7 +612,7 @@ set l l + 1
 set b l < 100
 end
 set j g .. "_copy_new"
-set c j .. m
+set c j .. n
 set b k
 set c c
 call b
@@ -719,7 +719,7 @@ set f 0
 ret
 end
 set k _
-set m c
+set n c
 call n
 set b f
 vfs_mv q b
@@ -740,7 +740,7 @@ set f 0
 ret
 end
 set k _
-set m c
+set n c
 call n
 set b f
 vfs_cp q b
@@ -766,12 +766,12 @@ set b x
 end
 set x b
 set d am
-set o 0.0
+set m 0.0
 set e x
 call d
 set am f
 set d aj
-set o 0.0
+set m 0.0
 set e x
 call d
 set aj f
@@ -782,13 +782,13 @@ set f 0
 ret
 end
 arr_get ae aa
-set n aa * 18.0
-set n n - i
+set p aa * 18.0
+set p p - i
 set ab 0.0
-if n > ab
-set ab n
+if p > ab
+set ab p
 end
-set n ab
+set p ab
 set aa v * 18.0
 set ab aa + 18.0
 if aa < aj
@@ -800,8 +800,8 @@ set aj ab - i
 end
 end
 set d aj
-set o 0.0
-set e n
+set m 0.0
+set e p
 call d
 set aj f
 end
@@ -1051,27 +1051,27 @@ set bi neg 1.0
 cfg_get "dblclick_ms" i
 if i != ""
 set i int i
-set n 1
-if n != 0
-set n 150 <= i
+set p 1
+if p != 0
+set p 150 <= i
 end
-if n != 0
-set n i <= 1000
+if p != 0
+set p i <= 1000
 end
-if n != 0
+if p != 0
 set be i
 end
 end
 cfg_get "anim_scale" i
 if i != ""
 set d i + 0
-set o 0.0
+set m 0.0
 set e 3.0
 call d
 set ax f
 end
-vfs_stat "/home/user" n
-set i n == "dir"
+vfs_stat "/home/user" p
+set i p == "dir"
 if i == 1
 set c "/home/user"
 call c
@@ -1084,12 +1084,12 @@ set s 1
 redraw
 end
 sub tick
-set n dt
-if n < 0.0
-set n 0.0
+set p dt
+if p < 0.0
+set p 0.0
 end
-if n > 0.1
-set n 0.1
+if p > 0.1
+set p 0.1
 end
 if a0 == 1
 if ax <= 0.01
@@ -1100,7 +1100,7 @@ set a 0.25
 if ax > a
 set a ax
 end
-set c n / a
+set c p / a
 set au au + c
 if au >= 0.24
 set a0 0
@@ -1135,7 +1135,7 @@ if a != 0
 cfg_get "anim_scale" i
 if i != ""
 set d i + 0
-set o 0.0
+set m 0.0
 set e 3.0
 call d
 set ax f
@@ -1214,7 +1214,7 @@ set c a
 end
 set ac c
 set d am
-set o 0.0
+set m 0.0
 set e af
 call d
 set am f
@@ -1256,7 +1256,7 @@ else
 set a my - bk
 set c a - x
 set d c / ac
-set o 0.0
+set m 0.0
 set e 1.0
 call d
 set x f
@@ -1295,13 +1295,13 @@ end
 set x c
 if my < b
 set d aj - x
-set o 0.0
+set m 0.0
 set e af
 call d
 set aj f
 else
 set d aj + x
-set o 0.0
+set m 0.0
 set e af
 call d
 set aj f
@@ -1347,7 +1347,7 @@ end
 if a != 0
 set a mwheel * 36.0
 set d aj - a
-set o 0.0
+set m 0.0
 set e af
 call d
 set aj f
@@ -1356,7 +1356,7 @@ end
 end
 if av == 0
 set d aj
-set o 0.0
+set m 0.0
 set e af
 call d
 set aj f
@@ -1367,13 +1367,13 @@ set a abs af
 if a < 0.25
 set am aj
 else
-set a n * 14.0
+set a p * 14.0
 set c 1.0
 if a < c
 set c a
 end
-set n c
-set a af * n
+set p c
+set a af * p
 set am am + a
 end
 set s 1
@@ -1390,9 +1390,9 @@ set a h - 18.0
 set a my < a
 if a != 0
 set a 1
-set n mx
+set p mx
 if a != 0
-set a 0.0 <= n
+set a 0.0 <= p
 end
 if aa == 1
 set aa w - 12.0
@@ -1400,7 +1400,7 @@ else
 set aa w
 end
 if a != 0
-set a n < aa
+set a p < aa
 end
 set a a
 end
@@ -1411,18 +1411,18 @@ if a != 0
 set a my - ab
 set c a + am
 set a c / 18.0
-set n floor a
+set p floor a
 set a 1
 if a != 0
-set a 0 <= n
+set a 0 <= p
 end
 arr_get ae c
 if a != 0
-set a n < c
+set a p < c
 end
 if a != 0
 set r ap
-set ag n
+set ag p
 call a
 set c f
 set a c != "f"
@@ -1430,27 +1430,27 @@ if a == 0
 set a shift == 1
 end
 if a != 0
-set v n
+set v p
 set a7 neg 1
-set t n
+set t p
 call g
 else
 set ab time
-set a n == a7
+set a p == a7
 if a != 0
 set a ab - a9
 set x a * 1000.0
 set a x <= be
 end
 if a != 0
-set v n
+set v p
 set a7 neg 1
 set a9 neg 10.0
-set t n
+set t p
 call g
 else
-set v n
-set a7 n
+set v p
+set a7 p
 set a9 ab
 set z ""
 set s 1
@@ -1458,25 +1458,25 @@ end
 end
 end
 end
-set n key
+set p key
 if ctrl == 1
-set a n == "c"
+set a p == "c"
 if a == 0
-set a n == "C"
+set a p == "C"
 end
 if a != 0
 call j
 else
-set a n == "x"
+set a p == "x"
 if a == 0
-set a n == "X"
+set a p == "X"
 end
 if a != 0
 call q
 else
-set a n == "v"
+set a p == "v"
 if a == 0
-set a n == "V"
+set a p == "V"
 end
 if a != 0
 call o
@@ -1484,7 +1484,7 @@ end
 end
 end
 else
-if n == "up"
+if p == "up"
 if v > 0
 set v v - 1
 set i i
@@ -1493,7 +1493,7 @@ set z ""
 set s 1
 end
 else
-if n == "down"
+if p == "down"
 arr_get ae a
 set c a - 1
 if v < c
@@ -1504,11 +1504,11 @@ set z ""
 set s 1
 end
 else
-if n == "enter"
+if p == "enter"
 set t v
 call g
 else
-if n == "backspace"
+if p == "backspace"
 if _ != "/"
 set b _
 call h
@@ -1517,9 +1517,9 @@ call c
 set z ""
 end
 else
-set a n == "c"
+set a p == "c"
 if a == 0
-set a n == "C"
+set a p == "C"
 end
 if a != 0
 call j
@@ -1547,7 +1547,7 @@ ui_color "bg" x
 ui_color "surface" ab
 ui_color "card" t
 ui_color "text" a
-ui_color "muted" n
+ui_color "muted" p
 ui_color "accent" i
 ui_color "accent_text" aa
 ui_color "border" ah
@@ -1565,11 +1565,11 @@ clear x
 set q 47.0
 set d aa - q
 set e d - 18.0
-set p 18.0
-if e > p
-set p e
+set o 18.0
+if e > o
+set o e
 end
-set ac p
+set ac o
 set x ac
 call p
 arr_get ae x
@@ -1594,8 +1594,8 @@ set d 1
 else
 set d 0
 end
-set m d
-if m == 1
+set n d
+if n == 1
 set d 14.0
 else
 set d 8.0
@@ -1603,100 +1603,100 @@ end
 set j af - d
 set d j - 76.0
 set e d / 6.7
-set p floor e
-set o 6
-if p > o
-set o p
+set o floor e
+set m 6
+if o > m
+set m o
 end
-set l o
+set l m
 set d am / 18.0
 set e floor d
-set p 0
-if e > p
-set p e
+set o 0
+if e > o
+set o e
 end
-set g p
+set g o
 set ai 0
 set k 0
-set p g < x
+set o g < x
 if k != 0
-set p 0
+set o 0
 end
-while p != 0
+while o != 0
 set d g * 18.0
 set e q + d
-set p e - am
+set o e - am
 set d ai
 call t
-set o f
-set p p + o
+set m f
+set o o + m
 set d q + ac
-if p >= d
+if o >= d
 set k 1
 end
 if k == 0
 set r ap
 set ag g
 call a
-set o f
+set m f
 set r ae
 set ag g
 call a
 set bd f
 if g == v
-rect 4.0 p j 16.0 t
-box 4.0 p j 16.0 1.0 i
+rect 4.0 o j 16.0 t
+box 4.0 o j 16.0 1.0 i
 end
-set d p + 3.0
+set d o + 3.0
 set u 8.0
 set ak d
-set e o
+set e m
 set d bd
 set as i
 set bp a
-set bq n
+set bq p
 call r
-set d p + 3.0
+set d o + 3.0
 set e bd
 set u l
 call l
 set e f
 text 22.0 d 10.0 a e 1
-if o == "d"
+if m == "d"
 set d j - 28.0
-set e p + 3.0
-text d e 9.0 n "dir" 1
+set e o + 3.0
+text d e 9.0 p "dir" 1
 else
-if o == "f"
+if m == "f"
 set d j - 44.0
-set e p + 3.0
+set e o + 3.0
 set r a5
 set ag g
 call a
-set p f
-set o p .. " B"
-text d e 9.0 n o 1
+set o f
+set m o .. " B"
+text d e 9.0 p m 1
 end
 end
 set g g + 1
 set ai ai + 1
 end
-set p g < x
+set o g < x
 if k != 0
-set p 0
+set o 0
 end
 end
-if m == 1
+if n == 1
 set k q + 2.0
 set q ac - 4.0
 set t af - 5.0
 set d ac / c
 set e q * d
-set p 14.0
-if e > p
-set p e
+set o 14.0
+if e > o
+set o e
 end
-set ac p
+set ac o
 if ac > q
 set ac q
 end
@@ -1705,28 +1705,28 @@ set e 0.0
 if d > e
 set e d
 end
-set p am / b
-set o e * p
-set b k + o
+set o am / b
+set m e * o
+set b k + m
 if av == 1
 set d i
 else
 if a4 == 1
 set e a
 else
-set e n
+set e p
 end
 set d e
 end
 set a d
 set d k + 2.0
 set e k + q
-set p e - 2.0
-line t d t p 4.0 ab
+set o e - 2.0
+line t d t o 4.0 ab
 set d b + 2.0
 set e b + ac
-set p e - 2.0
-line t d t p 4.0 a
+set o e - 2.0
+line t d t o 4.0 a
 end
 rect 0.0 0.0 af 45.0 ab
 line 0.0 45.0 af 45.0 1.0 ah
@@ -1742,12 +1742,12 @@ end
 end
 set d af - 154.0
 set e d / 6.7
-set p floor e
-set o 6
-if p > o
-set o p
+set o floor e
+set m 6
+if o > m
+set m o
 end
-set a o
+set a m
 set e _
 set u a
 call l
@@ -1771,7 +1771,12 @@ set e 140.0
 if d > e
 set e d
 end
-set ac e / 330.0
+set o e / 330.0
+set m 1.15
+if o < m
+set m o
+end
+set ac m
 set a 4.0
 set t 38.0 * ac
 ui_button a 24.0 t 17.0 "New" 0 d
@@ -1821,28 +1826,32 @@ set d ac + 4.0
 set a a + d
 set d af - a
 set e d - 4.0
-set p 20.0
-if e > p
-set p e
+set o 20.0
+if e > o
+set o e
 end
-set ac p
+set m 54.0
+if o < m
+set m o
+end
+set ac m
 ui_button a 24.0 ac 17.0 "Edit" 0 d
 if d == 1
 set e 1
 if e != 0
 set e 0 <= v
 end
-arr_get ae p
+arr_get ae o
 if e != 0
-set e v < p
+set e v < o
 end
 set d e
 if d != 0
 set r ap
 set ag v
 call a
-set o f
-set d o == "f"
+set m f
+set d m == "f"
 end
 if d != 0
 set r ae
@@ -1868,12 +1877,12 @@ set e aa - 17.0
 line 0.0 d af e 1.0 ah
 set d af - 12.0
 set e d / 6.0
-set p floor e
-set o 8
-if p > o
-set o p
+set o floor e
+set m 8
+if o > m
+set m o
 end
-set ab o
+set ab m
 if z != ""
 set d aa - 13.0
 set e z
@@ -1884,7 +1893,7 @@ text 6.0 d 9.0 i e 1
 else
 set d aa - 13.0
 set e x .. " items"
-text 6.0 d 9.0 n e 1
+text 6.0 d 9.0 p e 1
 end
 end
 sub f

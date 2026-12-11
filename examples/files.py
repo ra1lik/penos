@@ -1,4 +1,4 @@
-"""Graphical File Manager (Files) for PenOS v0.9.2 built on ui.* and vfs.*."""
+"""Graphical File Manager (Files) for PenOS v0.9.3 built on ui.* and vfs.*."""
 # @pkg name=Files icon=files bin=/bin/files.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
@@ -705,8 +705,8 @@ def draw() -> None:
         load_dir(cur_dir)
         status_msg = "Refreshed"
 
-    # Row 2: New, Copy, Paste, Rename, Delete, Open, Edit (fractional slots, zero resize jitter)
-    unit = max(140.0, w - 32.0) / 330.0
+    # Row 2: New, Copy, Paste, Rename, Delete, Open, Edit (fractional slots, capped for 75% scale)
+    unit = min(1.15, max(140.0, w - 32.0) / 330.0)
     bx = 4.0
     bw0 = 38.0 * unit
     if ui.button(bx, 24.0, bw0, 17.0, "New", 0) == 1:
@@ -735,7 +735,7 @@ def draw() -> None:
     if ui.button(bx, 24.0, bw5, 17.0, "Open", 1) == 1:
         open_item(sel_idx)
     bx += bw5 + 4.0
-    bw6 = max(20.0, w - bx - 4.0)
+    bw6 = min(54.0, max(20.0, w - bx - 4.0))
     if ui.button(bx, 24.0, bw6, 17.0, "Edit", 0) == 1:
         if 0 <= sel_idx < len(names) and types[sel_idx] == "f":
             sys.open_editor(join_path(cur_dir, names[sel_idx]))

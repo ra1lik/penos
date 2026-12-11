@@ -50,7 +50,7 @@ class V090ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_ui_scale_runtime_mouse_and_pen_safe(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.2")
+        self.assertEqual(OS_VERSION, "0.9.3")
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
         self.assertLess(usage_pct, 70.0, f"project.json {usage_pct:.2f}% >= 70%")
         validate_project(self.proj_dict)
@@ -347,6 +347,7 @@ class V090ReleaseTests(unittest.TestCase):
         th_surf_low = int(vm.stage_vars["th_surf_low"])
         th_prim = int(vm.stage_vars["th_primary"])
         th_prim_cont = int(vm.stage_vars["th_primary_cont"])
+        files_wid = int(vm.stage_lists["WIN_ID"][-1])
         wx = float(vm.stage_lists["WIN_X"][-1])
         wy = float(vm.stage_lists["WIN_Y"][-1])
         ww = float(vm.stage_lists["WIN_W"][-1])
@@ -474,6 +475,7 @@ class V090ReleaseTests(unittest.TestCase):
         # Finish Unminimize, then trigger Close
         vm.timer_val = 6.5
         vm.broadcast("os:draw", targets_filter=("Session",))
+        files_wid = int(vm.stage_lists["WIN_ID"][-1])
         wx = float(vm.stage_lists["WIN_X"][-1])
         wy = float(vm.stage_lists["WIN_Y"][-1])
         ww = float(vm.stage_lists["WIN_W"][-1])
@@ -525,6 +527,173 @@ class V090ReleaseTests(unittest.TestCase):
         self.assertGreater(len(strokes), 10)
         self.assertTrue(all(r > 0.0 for r in fills), f"All Settings fill_rrect must have r > 0, got {fills}")
         self.assertTrue(all(r > 0.0 for r in strokes), f"All Settings stroke_rrect must have r > 0, got {strokes}")
+
+    def test_8_v093_reversible_animations_and_75pct_buttons(self) -> None:
+        # 1. Real Scratch-block Session: mid-Minimize -> Unminimize and mid-Unminimize -> Minimize without jump
+        vm = _TurboWarpPenVM(self.raw_proj_dict)
+        vm.boot()
+        vm.run_shell("pkg install desktop")
+        vm.run_shell("startx desktop")
+        vm.timer_val = 1.0
+        vm.run_shell("files")
+        vm.timer_val = 5.0
+        vm.broadcast("os:draw", targets_filter=("Session",))
+
+        files_wid = int(vm.stage_lists["WIN_ID"][-1])
+        wx = float(vm.stage_lists["WIN_X"][-1])
+        wy = float(vm.stage_lists["WIN_Y"][-1])
+        ww = float(vm.stage_lists["WIN_W"][-1])
+        wh = float(vm.stage_lists["WIN_H"][-1])
+
+        def click_at(px: float, py: float) -> None:
+            vm.stage_vars["ms_x"] = px
+            vm.stage_vars["ms_y"] = py
+            vm.stage_vars["ms_pressed"] = 1
+            vm.stage_vars["ms_down"] = 1
+            vm.broadcast("os:wm_tick", targets_filter=("Session",))
+            vm.stage_vars["ms_pressed"] = 0
+            vm.stage_vars["ms_down"] = 0
+
+        # Start Minimize via header Minimize button
+        vm.timer_val = 5.0
+        click_at(wx + ww - 60.0, wy + 8.0)
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 4)
+
+        # Advance to t ~ 0.4 of Minimize and click dock pill of Files
+        t_mid = 5.0 + ANIM_MIN_DUR * 0.4
+        vm.timer_val = t_mid
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        mid_cx = float(vm.target_vars["Session"]["wa_cx"])
+        mid_cy = float(vm.target_vars["Session"]["wa_cy"])
+        mid_cw = float(vm.target_vars["Session"]["wa_cw"])
+        mid_ch = float(vm.target_vars["Session"]["wa_ch"])
+        mid_a = float(vm.target_vars["Session"]["wa_alpha"])
+        self.assertGreater(mid_cw, 80.0)
+        self.assertLess(mid_cw, ww)
+        self.assertGreater(mid_a, 0.1)
+        self.assertLess(mid_a, 0.9)
+
+        dk_tx = float(vm.target_vars["Session"]["wa_tx"])
+        dk_ty = float(vm.target_vars["Session"]["wa_ty"])
+        dk_tw = float(vm.target_vars["Session"]["wa_tw"])
+        dk_th = float(vm.target_vars["Session"]["wa_th"])
+        click_at(dk_tx + dk_tw * 0.5, dk_ty + dk_th * 0.5)
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 5)
+        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sx"]), mid_cx, delta=0.5)
+        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sy"]), mid_cy, delta=0.5)
+        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sw"]), mid_cw, delta=0.5)
+        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sh"]), mid_ch, delta=0.5)
+        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_alpha_s"]), mid_a, delta=0.02)
+        rev_dur = float(vm.target_vars["Session"]["wa_dur"])
+        self.assertGreaterEqual(rev_dur, 0.08)
+        self.assertLess(rev_dur, ANIM_UNMIN_DUR)
+
+        # Next frame: moves toward full size, alpha decreases smoothly without jumping to 1
+        vm.timer_val = t_mid + 0.02
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        self.assertGreater(float(vm.target_vars["Session"]["wa_cw"]), mid_cw)
+        self.assertLess(float(vm.target_vars["Session"]["wa_alpha"]), mid_a + 0.01)
+
+        # Finish Unminimize cleanly
+        vm.timer_val = t_mid + rev_dur + 0.05
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 0)
+        self.assertAlmostEqual(float(vm.stage_lists["WIN_W"][-1]), ww, delta=0.5)
+
+        # Start Minimize -> complete -> start Unminimize -> click dock pill at t ~ 0.4 -> reverse to Minimize
+        vm.timer_val = 7.0
+        click_at(dk_tx + dk_tw * 0.5, dk_ty + dk_th * 0.5)
+        vm.timer_val = 7.0 + ANIM_MIN_DUR + 0.05
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        files_slot = vm.stage_lists["WIN_ID"].index(files_wid)
+        self.assertEqual(int(vm.stage_lists["WIN_MIN"][files_slot]), 1)
+
+        vm.timer_val = 8.0
+        click_at(dk_tx + dk_tw * 0.5, dk_ty + dk_th * 0.5)
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 5)
+        t_unm_mid = 8.0 + ANIM_UNMIN_DUR * 0.4
+        vm.timer_val = t_unm_mid
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        u_cw = float(vm.target_vars["Session"]["wa_cw"])
+        u_ch = float(vm.target_vars["Session"]["wa_ch"])
+        u_a = float(vm.target_vars["Session"]["wa_alpha"])
+        self.assertGreater(u_a, 0.1)
+        self.assertLess(u_a, 0.95)
+
+        click_at(dk_tx + dk_tw * 0.5, dk_ty + dk_th * 0.5)
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 4)
+        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sw"]), u_cw, delta=0.5)
+        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sh"]), u_ch, delta=0.5)
+        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_alpha_s"]), u_a, delta=0.02)
+        self.assertLess(float(vm.target_vars["Session"]["wa_dur"]), ANIM_MIN_DUR)
+
+        vm.timer_val = t_unm_mid + 0.02
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        self.assertLess(float(vm.target_vars["Session"]["wa_cw"]), u_cw)
+        self.assertGreaterEqual(float(vm.target_vars["Session"]["wa_alpha"]), u_a - 0.01)
+
+        # 2. ui_scale = 0.75 button proportions in Session + Settings / Files / Editor
+        vm.run_shell("cfg set ui_scale 0.75")
+        vm.timer_val = 9.0
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        sess_v = vm.target_vars["Session"]
+        dk_ph_75 = float(sess_v["dk_ph"])
+        dk_apps_75 = float(sess_v["dk_apps_w"])
+        dk_tty_75 = float(sess_v["dk_tty_w"])
+        self.assertAlmostEqual(dk_apps_75 / dk_ph_75, 64.0 / 20.0, delta=0.15)
+        self.assertAlmostEqual(dk_tty_75 / dk_ph_75, 40.0 / 20.0, delta=0.15)
+        self.assertAlmostEqual(float(sess_v["wm_btn_w"]) / float(sess_v["wm_btn_h"]), 18.0 / 16.0, delta=0.1)
+
+        # Settings at 75% scale (512/0.75 x 284/0.75) + fast sidebar tab switching
+        settings_ps, _ = compile_file("examples/settings.py", minify=False)
+        svm = RefPenScriptVM(settings_ps)
+        svm.vars["w"] = 512.0 / 0.75
+        svm.vars["h"] = 284.0 / 0.75
+        svm.vars["focused"] = 1
+        svm.vars["dt"] = 0.016
+        svm.run("init")
+        svm.run("tick")
+        svm.draws.clear()
+        svm.run("draw")
+        btns_75 = [d for d in svm.draws if d[0] == "UI_BUTTON" and float(d[3]) > 0 and float(d[4]) > 0]
+        self.assertGreater(len(btns_75), 5)
+        for d in btns_75:
+            ratio = float(d[3]) / float(d[4])
+            self.assertLessEqual(ratio, 4.5, f"Settings button stretched at 75%: w={d[3]}, h={d[4]}, lbl={d[5]}")
+
+        # Fast tab switch 0 -> 5 -> 2 smoothly redirects ind_y
+        svm.vars["mx"] = 30
+        svm.vars["my"] = 180
+        svm.vars["mclick"] = 1
+        svm.run("draw")
+        svm.vars["mclick"] = 0
+        for _ in range(3):
+            svm.vars["dt"] = 0.016
+            svm.run("tick")
+        mid_ind = float(svm.vars["ind_y"])
+        svm.vars["mx"] = 30
+        svm.vars["my"] = 96
+        svm.vars["mclick"] = 1
+        svm.run("draw")
+        svm.vars["mclick"] = 0
+        self.assertAlmostEqual(float(svm.vars["ind_y"]), mid_ind, delta=0.1)
+
+        # Files & Editor at 75% scale
+        for app_path, app_w, app_h in (("examples/files.py", 384.0, 236.0), ("examples/editor.py", 400.0, 250.0)):
+            ps_code, _ = compile_file(app_path, minify=False)
+            avm = RefPenScriptVM(ps_code)
+            avm.vars["w"] = app_w / 0.75
+            avm.vars["h"] = app_h / 0.75
+            avm.vars["focused"] = 1
+            avm.vars["dt"] = 0.016
+            avm.run("init")
+            avm.run("tick")
+            avm.draws.clear()
+            avm.run("draw")
+            abuts = [d for d in avm.draws if d[0] == "UI_BUTTON" and float(d[4]) > 14.0]
+            self.assertGreater(len(abuts), 5)
+            for d in abuts:
+                self.assertLessEqual(float(d[3]) / float(d[4]), 4.2, f"{app_path} button stretched at 75%: {d}")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""System Settings app for PenOS v0.9.2 built natively on ui.* and sys.*."""
+"""System Settings app for PenOS v0.9.3 built natively on ui.* and sys.*."""
 # @pkg name=Settings icon=gear bin=/bin/settings.ps data=/home/user/.config/settings
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max, round
 
@@ -87,7 +87,7 @@ default_wm: str = "desktop"
 cur_ui_scale: float = 1.0
 
 # --- Cached Telemetry ---
-os_ver: str = "0.9.2"
+os_ver: str = "0.9.3"
 cur_wm: str = "desktop"
 info_fps: str = "60"
 info_files: str = "0"
@@ -834,7 +834,7 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
         h_theme = floor((rh - 2.0 * gap) * 0.32)
         h_acc = floor((rh - 2.0 * gap) * 0.29)
         h_wall = rh - 2.0 * gap - h_theme - h_acc
-        h_scale = 54.0
+        h_scale = min(62.0, max(54.0, floor(rh * 0.16)))
         h_prev = floor((rh - 2.0 * gap - h_scale) * 0.58)
         h_pres = rh - 2.0 * gap - h_prev - h_scale
         y_theme = ry + card_offset_y(0)
@@ -866,13 +866,14 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
     # 1. Theme card (2x2 grid)
     if y_theme + h_theme > 0.0 and y_theme < sys.h:
         ui.panel(lx, y_theme, lw, h_theme, "Theme")
-        bw = (lw - 16.0 - 6.0) * 0.5
-        bh = min(24.0, max(16.0, floor((h_theme - 28.0) * 0.48)))
+        bw = min(104.0, (lw - 16.0 - 6.0) * 0.5)
+        bh = min(26.0, max(16.0, floor((h_theme - 28.0) * 0.48)))
+        bx0 = lx + (lw - (2.0 * bw + 6.0)) * 0.5
         by0 = y_theme + 20.0 + max(0.0, floor((h_theme - 24.0 - 2.0 * bh - 4.0) * 0.5))
         for i in range(4):
             col_i = i % 2
             row_i = i // 2
-            bx = lx + 8.0 + col_i * (bw + 6.0)
+            bx = bx0 + col_i * (bw + 6.0)
             by = by0 + row_i * (bh + 4.0)
             tid = THEME_IDS[i]
             act = 1 if cur_theme == tid else 0
@@ -962,12 +963,13 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
     # 3. Wallpaper card (sliding segmented control + 6 hex swatches)
     if y_wall + h_wall > 0.0 and y_wall < sys.h:
         ui.panel(lx, y_wall, lw, h_wall, "Wallpaper")
-        wbw = (lw - 16.0 - 8.0) / 3.0
-        wbh = min(22.0, max(16.0, floor(h_wall * 0.25)))
+        wbw = min(68.0, (lw - 16.0 - 8.0) / 3.0)
+        wbh = min(24.0, max(16.0, floor(h_wall * 0.25)))
+        wx0 = lx + (lw - (3.0 * wbw + 8.0)) * 0.5
         wby = y_wall + 22.0
         short_w = 1 if wbw < 48.0 else 0
         for i in range(3):
-            wbx = lx + 8.0 + i * (wbw + 4.0)
+            wbx = wx0 + i * (wbw + 4.0)
             if ui.button(wbx, wby, wbw, wbh, "", 0) == 1:
                 wid = WALL_IDS[i]
                 if cur_wall != wid:
@@ -976,12 +978,13 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
                     sync_indicator_targets()
                     set_status("Saved")
                     need_redraw = 1
-        if cur_wall == "default" or cur_wall == "minimal" or cur_wall == "solid":
-            ign_w = ui.button(lx + 8.0 + wall_seg_pos * (wbw + 4.0), wby, wbw, wbh, "", 1)
+        has_wall_seg = 1 if (cur_wall == "default" or cur_wall == "minimal" or cur_wall == "solid") else 0
+        if has_wall_seg == 1:
+            ign_w = ui.button(wx0 + wall_seg_pos * (wbw + 4.0), wby, wbw, wbh, "", 1)
         for i in range(3):
-            wbx = lx + 8.0 + i * (wbw + 4.0)
+            wbx = wx0 + i * (wbw + 4.0)
             wlbl: str = WALL_SHORT[i] if short_w == 1 else WALL_LABELS[i]
-            is_wsel = 1 if (cur_wall == WALL_IDS[i] and abs(wall_seg_pos - float(i)) < 0.5) else 0
+            is_wsel = 1 if (has_wall_seg == 1 and abs(wall_seg_pos - float(i)) <= 0.5) else 0
             w_tc = col_acc_txt if is_wsel == 1 else col_txt
             w_tx = wbx + max(2.0, (wbw - len(wlbl) * 6.0) * 0.5)
             gfx.text(w_tx, wby + (wbh - 9.0) * 0.5, 9.0, w_tc, wlbl, 1)
@@ -1030,11 +1033,12 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
     # 5. UI Scale card (75% / 85% / 100% sliding segmented control)
     if y_scale + h_scale > 0.0 and y_scale < sys.h:
         ui.panel(rx2, y_scale, rw2, h_scale, "UI Scale")
-        sbw = (rw2 - 16.0 - 8.0) / 3.0
-        sbh = min(22.0, max(16.0, h_scale - 28.0))
+        sbw = min(56.0, (rw2 - 16.0 - 8.0) / 3.0)
+        sbh = min(24.0, max(16.0, h_scale - 28.0))
+        sx0 = rx2 + (rw2 - (3.0 * sbw + 8.0)) * 0.5
         sby = y_scale + 23.0
         for i in range(3):
-            sbx = rx2 + 8.0 + i * (sbw + 4.0)
+            sbx = sx0 + i * (sbw + 4.0)
             if ui.button(sbx, sby, sbw, sbh, "", 0) == 1:
                 if abs(cur_ui_scale - SCALE_VALS[i]) > 0.01:
                     cur_ui_scale = SCALE_VALS[i]
@@ -1042,11 +1046,11 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
                     sync_indicator_targets()
                     set_status("Saved")
                     need_redraw = 1
-        ign_s = ui.button(rx2 + 8.0 + scale_seg_pos * (sbw + 4.0), sby, sbw, sbh, "", 1)
+        ign_s = ui.button(sx0 + scale_seg_pos * (sbw + 4.0), sby, sbw, sbh, "", 1)
         for i in range(3):
-            sbx = rx2 + 8.0 + i * (sbw + 4.0)
+            sbx = sx0 + i * (sbw + 4.0)
             slbl: str = SCALE_LABELS[i]
-            is_ssel = 1 if abs(scale_seg_pos - float(i)) < 0.5 else 0
+            is_ssel = 1 if abs(scale_seg_pos - float(i)) <= 0.5 else 0
             s_tc = col_acc_txt if is_ssel == 1 else col_txt
             s_tx = sbx + max(2.0, (sbw - len(slbl) * 6.0) * 0.5)
             gfx.text(s_tx, sby + (sbh - 9.0) * 0.5, 9.0, s_tc, slbl, 1)
@@ -1054,12 +1058,13 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
     # 6. Quick Presets card (2x2 grid)
     if y_pres + h_pres > 0.0 and y_pres < sys.h:
         ui.panel(rx2, y_pres, rw2, h_pres, "Quick Presets")
-        pbw = (rw2 - 16.0 - 6.0) * 0.5
-        pbh = min(26.0, max(16.0, floor((h_pres - 28.0) * 0.48)))
+        pbw = min(86.0, (rw2 - 16.0 - 6.0) * 0.5)
+        pbh = min(28.0, max(16.0, floor((h_pres - 28.0) * 0.48)))
+        px0 = rx2 + (rw2 - (2.0 * pbw + 6.0)) * 0.5
         pby0 = y_pres + 20.0 + max(0.0, floor((h_pres - 24.0 - 2.0 * pbh - 4.0) * 0.5))
         short_p = 1 if pbw < 64.0 else 0
         for i in range(4):
-            pbx = rx2 + 8.0 + (i % 2) * (pbw + 6.0)
+            pbx = px0 + (i % 2) * (pbw + 6.0)
             pby = pby0 + (i // 2) * (pbh + 4.0)
             if i == 0:
                 plbl = "M3 Dark"
@@ -1210,9 +1215,10 @@ def draw_desktop_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, g
     if y_wm + h_wm > 0.0 and y_wm < sys.h:
         ui.panel(lx, y_wm, lw, h_wm, "Window Manager")
         gfx.text(lx + 8.0, y_wm + 24.0, 9.0, col_txt, f"Active: {cur_wm}", 0)
-        bw = (lw - 16.0 - 6.0) * 0.5
+        bw = min(96.0, (lw - 16.0 - 6.0) * 0.5)
+        bx0 = lx + (lw - (2.0 * bw + 6.0)) * 0.5
         bh = 22.0
-        if ui.button(lx + 8.0, y_wm + 40.0, bw, bh, "Desktop", 1 if cur_wm == "desktop" else 0) == 1:
+        if ui.button(bx0, y_wm + 40.0, bw, bh, "Desktop", 1 if cur_wm == "desktop" else 0) == 1:
             if cur_wm != "desktop":
                 ok = sys.set_wm("desktop")
                 if ok == 1:
@@ -1221,7 +1227,7 @@ def draw_desktop_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, g
                 else:
                     set_status("WM failed")
                 need_redraw = 1
-        if ui.button(lx + 8.0 + bw + 6.0, y_wm + 40.0, bw, bh, "TileWM", 1 if cur_wm == "tilewm" else 0) == 1:
+        if ui.button(bx0 + bw + 6.0, y_wm + 40.0, bw, bh, "TileWM", 1 if cur_wm == "tilewm" else 0) == 1:
             if cur_wm != "tilewm":
                 ok = sys.set_wm("tilewm")
                 if ok == 1:
@@ -1232,13 +1238,13 @@ def draw_desktop_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, g
                 need_redraw = 1
 
         gfx.text(lx + 8.0, y_wm + 72.0, 8.0, col_mut, "Boot WM (default_wm)", 0)
-        if ui.button(lx + 8.0, y_wm + 87.0, bw, 20.0, "Desktop", 1 if default_wm == "desktop" else 0) == 1:
+        if ui.button(bx0, y_wm + 87.0, bw, 20.0, "Desktop", 1 if default_wm == "desktop" else 0) == 1:
             if default_wm != "desktop":
                 default_wm = "desktop"
                 sys.cfg_set("default_wm", "desktop")
                 set_status("Saved")
                 need_redraw = 1
-        if ui.button(lx + 8.0 + bw + 6.0, y_wm + 87.0, bw, 20.0, "TileWM", 1 if default_wm == "tilewm" else 0) == 1:
+        if ui.button(bx0 + bw + 6.0, y_wm + 87.0, bw, 20.0, "TileWM", 1 if default_wm == "tilewm" else 0) == 1:
             if default_wm != "tilewm":
                 default_wm = "tilewm"
                 sys.cfg_set("default_wm", "tilewm")
@@ -1327,10 +1333,11 @@ def draw_motion_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
         gfx.text(lx + lw - 24.0, y_anim + 56.0, 8.0, col_mut, "2.0", 0)
 
         # 4 quick buttons in 2x2 grid
-        bw = (lw - 16.0 - 6.0) * 0.5
+        bw = min(96.0, (lw - 16.0 - 6.0) * 0.5)
+        bx0 = lx + (lw - (2.0 * bw + 6.0)) * 0.5
         bh = 24.0
         for i in range(4):
-            bx = lx + 8.0 + (i % 2) * (bw + 6.0)
+            bx = bx0 + (i % 2) * (bw + 6.0)
             by = y_anim + 76.0 + (i // 2) * (bh + 6.0)
             pv = ANIM_PRESETS[i]
             act = 1 if abs(anim_scale - pv) < 0.05 else 0
@@ -1375,9 +1382,11 @@ def draw_motion_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
             gfx.text(rx2 + 10.0, y_perf + 120.0, 8.0, col_txt, f"Wallpaper: {cur_wall}", 0)
 
         is_max_fps = 1 if (anim_scale < 0.05 and win_shadow == 0 and bg_grid == 0 and cur_wall == "solid") else 0
+        pb_w = min(176.0, rw2 - 16.0)
+        pb_x = rx2 + (rw2 - pb_w) * 0.5
         btn1_y = y_perf + h_perf - 64.0
         btn2_y = y_perf + h_perf - 32.0
-        if ui.button(rx2 + 8.0, btn1_y, rw2 - 16.0, 24.0, "Enable Max FPS", 1 if is_max_fps == 0 else 0) == 1:
+        if ui.button(pb_x, btn1_y, pb_w, 24.0, "Enable Max FPS", 1 if is_max_fps == 0 else 0) == 1:
             anim_scale = 0.0
             win_shadow = 0
             bg_grid = 0
@@ -1389,7 +1398,7 @@ def draw_motion_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
             set_status("Max FPS")
             need_redraw = 1
 
-        if ui.button(rx2 + 8.0, btn2_y, rw2 - 16.0, 24.0, "Restore Visuals", 0) == 1:
+        if ui.button(pb_x, btn2_y, pb_w, 24.0, "Restore Visuals", 0) == 1:
             anim_scale = 1.0
             win_shadow = 1
             win_radius = 8
@@ -1454,9 +1463,10 @@ def draw_input_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap
         gfx.text(lx + 8.0, y_mouse + 64.0, 8.0, col_mut, "200 ms", 0)
         gfx.text(lx + lw - 40.0, y_mouse + 64.0, 8.0, col_mut, "650 ms", 0)
 
-        pbw = (lw - 16.0 - 8.0) / 3.0
+        pbw = min(58.0, (lw - 16.0 - 8.0) / 3.0)
+        px0 = lx + (lw - (3.0 * pbw + 8.0)) * 0.5
         for i in range(3):
-            pbx = lx + 8.0 + i * (pbw + 4.0)
+            pbx = px0 + i * (pbw + 4.0)
             pv = DBL_PRESETS[i]
             if ui.button(pbx, y_mouse + 84.0, pbw, 22.0, DBL_LABELS[i], 1 if dblclick_ms == pv else 0) == 1:
                 if dblclick_ms != pv:
@@ -1525,7 +1535,8 @@ def draw_input_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap
             gfx.text(pad_x + 14.0, pad_y + floor(pad_h * 0.5) - 10.0, 9.0, col_txt, "Click pad twice", 0)
             gfx.text(pad_x + 14.0, pad_y + floor(pad_h * 0.5) + 6.0, 8.0, col_mut, f"Limit: {dblclick_ms} ms", 0)
 
-        if ui.button(rx2 + 10.0, y_test + h_test - 34.0, rw2 - 20.0, 24.0, "Reset Pad", 0) == 1:
+        rpad_w = min(176.0, rw2 - 20.0)
+        if ui.button(rx2 + (rw2 - rpad_w) * 0.5, y_test + h_test - 34.0, rpad_w, 24.0, "Reset Pad", 0) == 1:
             dbl_state = 0
             dbl_last_t = -10.0
             dbl_dt_ms = 0
@@ -1563,14 +1574,16 @@ def draw_apps_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap:
     # 1. Installed /bin card
     if y_bin + h_bin > 0.0 and y_bin < sys.h:
         ui.panel(lx, y_bin, lw, h_bin, "Installed /bin")
-        inst_w = floor((lw - 22.0) * 0.58)
-        ref_w = lw - 16.0 - inst_w - 6.0
-        if ui.button(lx + 8.0, y_bin + 22.0, inst_w, 20.0, "Install App", 1) == 1:
+        tot_ab = min(196.0, lw - 16.0)
+        inst_w = floor((tot_ab - 6.0) * 0.58)
+        ref_w = tot_ab - inst_w - 6.0
+        ab_x0 = lx + (lw - tot_ab) * 0.5
+        if ui.button(ab_x0, y_bin + 22.0, inst_w, 20.0, "Install App", 1) == 1:
             sys.app_install()
             pending_app_refresh = 1
             set_status("Installer...")
             need_redraw = 1
-        if ui.button(lx + 8.0 + inst_w + 6.0, y_bin + 22.0, ref_w, 20.0, "Refresh", 0) == 1:
+        if ui.button(ab_x0 + inst_w + 6.0, y_bin + 22.0, ref_w, 20.0, "Refresh", 0) == 1:
             refresh_apps()
             set_status("Refreshed")
             need_redraw = 1
@@ -1648,7 +1661,8 @@ def draw_apps_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap:
                 draw_rrect(rx2 + 8.0, ry_r, rw2 - 16.0, 19.0, 4.0, col_surf)
                 gfx.text(rx2 + 13.0, ry_r + 5.0, 8.0, col_txt, trim_clip(assoc_lines[i], max_ch), 1)
 
-        if ui.button(rx2 + 8.0, y_assoc + h_assoc - 32.0, rw2 - 16.0, 24.0, "Copy assoc.conf", 0) == 1:
+        asc_bw = min(176.0, rw2 - 16.0)
+        if ui.button(rx2 + (rw2 - asc_bw) * 0.5, y_assoc + h_assoc - 32.0, asc_bw, 24.0, "Copy assoc.conf", 0) == 1:
             if assoc_raw != "":
                 sys.clip_set(assoc_raw)
                 set_status("Copied!")
@@ -1729,19 +1743,20 @@ def draw_system_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
     # 2. Backup & Config card
     if y_act + h_act > 0.0 and y_act < sys.h:
         ui.panel(rx2, y_act, rw2, h_act, "Backup & Config")
-        bw = rw2 - 16.0
+        bw = min(176.0, rw2 - 16.0)
+        bx_act = rx2 + (rw2 - bw) * 0.5
         bh = 24.0
         bgap = 8.0
         by = y_act + 26.0
         compact_b = 1 if bw < 134.0 else 0
 
         lbl_snap = "Export Snapshot" if compact_b == 1 else "Export VFS Snapshot"
-        if ui.button(rx2 + 8.0, by, bw, bh, lbl_snap, 1) == 1:
+        if ui.button(bx_act, by, bw, bh, lbl_snap, 1) == 1:
             sys.snap_save()
             set_status("Snapshot ready")
 
         by += bh + bgap
-        if ui.button(rx2 + 8.0, by, bw, bh, "Reload Config", 0) == 1:
+        if ui.button(bx_act, by, bw, bh, "Reload Config", 0) == 1:
             sys.cfg_reload()
             load_config()
             refresh_info()
@@ -1750,7 +1765,7 @@ def draw_system_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
 
         by += bh + bgap
         lbl_copy = "Copy Config" if compact_b == 1 else "Copy settings.cfg"
-        if ui.button(rx2 + 8.0, by, bw, bh, lbl_copy, 0) == 1:
+        if ui.button(bx_act, by, bw, bh, lbl_copy, 0) == 1:
             cfg_txt = vfs.read("/etc/settings.cfg")
             if sys.err == 0:
                 sys.clip_set(cfg_txt)
@@ -1760,13 +1775,13 @@ def draw_system_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
 
         by += bh + bgap
         if confirm_reset == 1:
-            if ui.button(rx2 + 8.0, by, bw, bh, "Confirm Reset?", 1) == 1:
+            if ui.button(bx_act, by, bw, bh, "Confirm Reset?", 1) == 1:
                 confirm_reset = 0
                 confirm_reset_t = 0.0
                 reset_all_defaults()
         else:
             lbl_rst = "Reset Defaults" if compact_b == 1 else "Reset All Defaults"
-            if ui.button(rx2 + 8.0, by, bw, bh, lbl_rst, 0) == 1:
+            if ui.button(bx_act, by, bw, bh, lbl_rst, 0) == 1:
                 confirm_reset = 1
                 confirm_reset_t = 3.0
                 set_status("Confirm?")
@@ -1794,14 +1809,19 @@ def draw() -> None:
     w = max(180.0, sys.w)
     h = max(160.0, sys.h)
 
-    sidebar_w = 120.0 if w >= 460.0 else (112.0 if w >= 320.0 else 92.0)
+    sidebar_w = 128.0 if w >= 600.0 else (120.0 if w >= 460.0 else (112.0 if w >= 320.0 else 92.0))
 
     # Right workspace area first (so sidebar stays clean on top)
     pad = 8.0
     gap = 8.0
     two_col = 1 if w >= 420.0 else 0
-    rx = sidebar_w + pad
-    rw = max(80.0, w - sidebar_w - 2.0 * pad - (6.0 if two_col == 0 else 0.0))
+    raw_rw = max(80.0, w - sidebar_w - 2.0 * pad - (6.0 if two_col == 0 else 0.0))
+    if two_col == 1 and raw_rw > 440.0:
+        rw = 440.0
+        rx = sidebar_w + pad + floor((raw_rw - rw) * 0.5)
+    else:
+        rw = raw_rw
+        rx = sidebar_w + pad
     ry = pad
     rh = max(100.0, h - 2.0 * pad)
 
@@ -1848,13 +1868,18 @@ def draw() -> None:
     # Layer 2: single sliding accent pill at floating ind_y
     ign_t = ui.tab(8.0, ind_y, tab_w, tab_h, "", 1)
 
-    # Layer 3: tab labels with midpoint contrast switch
-    tot_d = abs(ind_target_y - ind_start_y)
-    past_half = 1 if (tot_d < 0.5 or abs(ind_y - ind_target_y) <= tot_d * 0.5 + 0.01) else 0
+    # Layer 3: tab labels with contrast tracking nearest pill position ind_y
+    best_tab = 0
+    best_d = abs(ind_y - tab_y_for(0, tab_h))
+    for i in range(1, 6):
+        di = abs(ind_y - tab_y_for(i, tab_h))
+        if di < best_d:
+            best_d = di
+            best_tab = i
     for i in range(6):
         ty = tab_y_for(i, tab_h)
         lbl: str = TAB_LABELS[i]
-        is_hi = 1 if ((past_half == 1 and i == active_tab) or (past_half == 0 and i == prev_tab)) else 0
+        is_hi = 1 if i == best_tab else 0
         tcol = col_acc_txt if is_hi == 1 else (col_txt if ui.hit(8.0, ty, tab_w, tab_h) == 1 else col_mut)
         tx = 8.0 + (tab_w - len(lbl) * 6.67) * 0.5
         if tx < 12.0:

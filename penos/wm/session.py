@@ -1,7 +1,7 @@
 """Session Manager & Window Environments (tilewm + desktop) with pure Z-order painter rendering."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite, contains, floor, join, letter_of, round_, str_length, timer
+from sb3gen import BlockBuilder, Project, Sprite, abs_, contains, floor, join, letter_of, round_, str_length, timer
 
 from ..config import (
     COL_WM_PREFIX_BG,
@@ -235,6 +235,9 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
     wa_cb = sp.add_var("wa_cb", 0)
     wa_cp = sp.add_var("wa_cp", 0)
     wa_alpha = sp.add_var("wa_alpha", 0)
+    wa_alpha_s = sp.add_var("wa_alpha_s", 0)
+    wa_wid_tmp = sp.add_var("wa_wid_tmp", 0)
+    an_span = sp.add_var("an_span", 0)
     pill_bg = sp.add_var("pill_bg", 0)
     pill_bd = sp.add_var("pill_bd", 0)
     pill_fg = sp.add_var("pill_fg", 0)
@@ -243,6 +246,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
     lnch_anim = sp.add_var("lnch_anim", 0)
     lnch_t0 = sp.add_var("lnch_t0", 0)
+    lnch_dur = sp.add_var("lnch_dur", ANIM_LNCH_OPEN_DUR)
     lnch_sh = sp.add_var("lnch_sh", ANIM_LNCH_MIN_H)
     lnch_soff = sp.add_var("lnch_soff", ANIM_LNCH_OFF_Y)
     lnch_ch = sp.add_var("lnch_ch", 0)
@@ -921,6 +925,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wa_kind, 0),
                 (wa_win_id, 0),
                 (wa_alpha, 0),
+                (wa_alpha_s, 0),
                 (lnch_anim, 0),
                 (lnch_el, 0),
                 (lh_active, 0),
@@ -1039,13 +1044,58 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
             b.call(layout_tile_proc)
         b.set_var(wm_full_dirty, 1)
 
+    with b.def_proc(
+        "wm_rect_dist",
+        ["ax", "ay", "aw", "ah", "bx", "by", "bw", "bh"],
+        warp=True,
+    ) as (rect_dist_proc, args):
+        ax, ay, aw, ah, bx, by, bw, bh = args
+        b.set_var(
+            an_tmp,
+            abs_(ax - bx) + abs_(ay - by) + abs_(aw - bw) + abs_(ah - bh),
+        )
+
+    with b.def_proc("wm_scale_dur", ["rem_d", "full_d", "base_d"], warp=True) as (scale_dur_proc, args):
+        rem_d, full_d, base_d = args
+        b.max_to(an_span, 1, full_d)
+        b.set_var(an_tmp, rem_d / an_span)
+        b.clamp_var(an_tmp, 0, 1)
+        b.set_var(an_tmp, base_d * an_tmp)
+        b.max_to(an_tmp, 0.08, an_tmp)
+
+    with b.def_proc("wm_sample_wa_now", [], warp=True) as (sample_wa_proc, _):
+        b.set_var(an_now, timer())
+        b.call(anim_prog_proc, wa_t0, wa_dur)
+        b.call(ease_emph_proc, an_t, 0)
+        b.set_vars(
+            [
+                (wa_cx, wa_sx + (wa_tx - wa_sx) * an_e),
+                (wa_cy, wa_sy + (wa_ty - wa_sy) * an_e),
+                (wa_cw, wa_sw + (wa_tw - wa_sw) * an_e),
+                (wa_ch, wa_sh + (wa_th - wa_sh) * an_e),
+                (wa_cr, wa_sr + (wa_er - wa_sr) * an_e),
+            ]
+        )
+        b.max_to(wa_cw, 0, wa_cw)
+        b.max_to(wa_ch, 0, wa_ch)
+        b.max_to(wa_cr, 0, wa_cr)
+        b.set_var(wa_alpha, 0)
+        with b.if_(wa_kind.eq(4)):
+            b.set_var(an_tmp, an_t * 1.15)
+            b.clamp_var(an_tmp, 0, 1)
+            b.set_var(wa_alpha, wa_alpha_s + (1 - wa_alpha_s) * an_tmp)
+            b.clamp_var(wa_alpha, 0, 1)
+        with b.if_(wa_kind.eq(5)):
+            b.set_var(wa_alpha, wa_alpha_s * (1 - an_t))
+            b.clamp_var(wa_alpha, 0, 1)
+
     with b.def_proc("wm_finish_wa", [], warp=True) as (finish_wa_proc, _):
         with b.if_(wa_kind.eq(0)):
             b.stop_this_script()
         b.set_var(wm_slot, state.win_id.item_num(wa_win_id))
         with b.if_else(wa_kind.eq(3)) as (fw_cl, fw_opm):
             with fw_cl:
-                b.set_vars([(wa_kind, 0), (wa_win_id, 0), (wa_alpha, 0)])
+                b.set_vars([(wa_kind, 0), (wa_win_id, 0), (wa_alpha, 0), (wa_alpha_s, 0)])
                 with b.if_(wm_slot > 0):
                     b.call(finalize_close_proc, wm_slot)
             with fw_opm:
@@ -1068,7 +1118,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 with b.if_(wm_slot > 0):
                     with b.if_(state.win_min[wm_slot].eq(0)):
                         b.call(mark_dirty_proc, wm_slot)
-                b.set_vars([(wa_kind, 0), (wa_win_id, 0), (wa_alpha, 0), (wm_full_dirty, 1)])
+                b.set_vars([(wa_kind, 0), (wa_win_id, 0), (wa_alpha, 0), (wa_alpha_s, 0), (wm_full_dirty, 1)])
 
     with b.def_proc("wm_close_slot", ["idx"], warp=True) as (close_slot_proc, args):
         (idx,) = args
@@ -1077,11 +1127,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_((state.wm_env.ne("desktop")).or_(state.win_min[idx].eq(1))):
             b.call(finalize_close_proc, idx)
             b.stop_this_script()
-        b.set_var(an_tmp, state.win_id[idx])
-        with b.if_((wa_kind.eq(3)).and_(wa_win_id.eq(an_tmp))):
+        b.set_var(wa_wid_tmp, state.win_id[idx])
+        with b.if_((wa_kind.eq(3)).and_(wa_win_id.eq(wa_wid_tmp))):
             b.stop_this_script()
-        with b.if_else((wa_kind > 0).and_(wa_win_id.eq(an_tmp))) as (cw_wa, cw_win):
+        with b.if_else((wa_kind > 0).and_(wa_win_id.eq(wa_wid_tmp))) as (cw_wa, cw_win):
             with cw_wa:
+                b.call(sample_wa_proc)
                 b.set_vars(
                     [
                         (wa_sx, wa_cx),
@@ -1093,7 +1144,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 )
             with cw_win:
                 b.call(finish_wa_proc)
-                b.set_var(wm_slot, state.win_id.item_num(an_tmp))
+                b.set_var(wm_slot, state.win_id.item_num(wa_wid_tmp))
                 with b.if_(wm_slot <= 0):
                     b.stop_this_script()
                 b.set_vars(
@@ -1118,7 +1169,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wa_tw, 0),
                 (wa_th, 0),
                 (wa_kind, 3),
-                (wa_win_id, an_tmp),
+                (wa_win_id, wa_wid_tmp),
                 (wa_t0, timer()),
                 (wa_dur, ANIM_CLOSE_DUR),
                 (wa_cx, wa_sx),
@@ -1127,30 +1178,32 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wa_ch, wa_sh),
                 (wa_cr, wa_sr),
                 (wa_alpha, 0),
+                (wa_alpha_s, 0),
                 (wm_full_dirty, 1),
                 (drag_active, 0),
                 (resize_active, 0),
                 (wm_ms_capture, ""),
             ]
         )
-        b.set_var(wm_i, dock_ids.item_num(an_tmp))
+        b.set_var(wm_i, dock_ids.item_num(wa_wid_tmp))
         with b.if_(wm_i > 0):
             b.replace_item(dock_dir, wm_i, 2)
             b.replace_item(dock_sf, wm_i, dock_f[wm_i])
             b.replace_item(dock_t0, wm_i, timer())
         # Immediately release focus to next visible window, while process/WIN_* stay alive until t>=1
-        b.call(focus_top_vis_proc, an_tmp)
+        b.call(focus_top_vis_proc, wa_wid_tmp)
         b.call(sync_dock_proc, 1)
 
     with b.def_proc("wm_minimize_slot", ["idx"], warp=True) as (minimize_slot_proc, args):
         (idx,) = args
         with b.if_((idx < 1).or_(idx > state.win_id.length()).or_(state.wm_env.ne("desktop"))):
             b.stop_this_script()
-        b.set_var(an_tmp, state.win_id[idx])
-        with b.if_((state.win_min[idx].eq(1)).or_(((wa_kind.eq(3)).or_(wa_kind.eq(4))).and_(wa_win_id.eq(an_tmp)))):
+        b.set_var(wa_wid_tmp, state.win_id[idx])
+        with b.if_((state.win_min[idx].eq(1)).or_(((wa_kind.eq(3)).or_(wa_kind.eq(4))).and_(wa_win_id.eq(wa_wid_tmp)))):
             b.stop_this_script()
-        with b.if_else((wa_kind > 0).and_(wa_win_id.eq(an_tmp))) as (mn_wa, mn_win):
+        with b.if_else((wa_kind > 0).and_(wa_win_id.eq(wa_wid_tmp))) as (mn_wa, mn_win):
             with mn_wa:
+                b.call(sample_wa_proc)
                 b.set_vars(
                     [
                         (wa_sx, wa_cx),
@@ -1160,9 +1213,44 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_sr, wa_cr),
                     ]
                 )
+                with b.if_else(wa_kind.eq(5)) as (mn_u, mn_o):
+                    with mn_u:
+                        b.set_var(wa_alpha_s, wa_alpha)
+                    with mn_o:
+                        b.set_var(wa_alpha_s, 0)
+                b.call(dock_anchor_proc, wa_wid_tmp)
+                b.set_var(wm_slot, state.win_id.item_num(wa_wid_tmp))
+                with b.if_(wm_slot <= 0):
+                    b.stop_this_script()
+                b.call(
+                    rect_dist_proc,
+                    state.win_x[wm_slot],
+                    state.win_y[wm_slot],
+                    state.win_w[wm_slot],
+                    state.win_h[wm_slot],
+                    an_tx,
+                    dk_y + dk_pad,
+                    an_tw,
+                    dk_ph,
+                )
+                b.set_var(an_span, an_tmp)
+                b.call(
+                    rect_dist_proc,
+                    wa_sx,
+                    wa_sy,
+                    wa_sw,
+                    wa_sh,
+                    an_tx,
+                    dk_y + dk_pad,
+                    an_tw,
+                    dk_ph,
+                )
+                b.call(scale_dur_proc, an_tmp, an_span, ANIM_MIN_DUR)
+                b.set_var(wa_dur, an_tmp)
             with mn_win:
                 b.call(finish_wa_proc)
-                b.set_var(wm_slot, state.win_id.item_num(an_tmp))
+                b.call(dock_anchor_proc, wa_wid_tmp)
+                b.set_var(wm_slot, state.win_id.item_num(wa_wid_tmp))
                 with b.if_((wm_slot <= 0).or_(state.win_min[wm_slot].eq(1))):
                     b.stop_this_script()
                 b.set_vars(
@@ -1171,6 +1259,8 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_sy, state.win_y[wm_slot]),
                         (wa_sw, state.win_w[wm_slot]),
                         (wa_sh, state.win_h[wm_slot]),
+                        (wa_alpha_s, 0),
+                        (wa_dur, ANIM_MIN_DUR),
                     ]
                 )
                 with b.if_else(state.win_max[wm_slot].eq(1)) as (mm_y, mm_n):
@@ -1178,11 +1268,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_var(wa_sr, 0)
                     with mm_n:
                         b.set_var(wa_sr, wm_win_r)
-        b.set_var(wm_slot, state.win_id.item_num(an_tmp))
-        with b.if_(wm_slot <= 0):
-            b.stop_this_script()
         b.replace_item(state.win_min, wm_slot, 1)
-        b.call(dock_anchor_proc, an_tmp)
         b.set_vars(
             [
                 (wa_tx, an_tx),
@@ -1191,32 +1277,33 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wa_th, dk_ph),
                 (wa_er, dk_pr),
                 (wa_kind, 4),
-                (wa_win_id, an_tmp),
+                (wa_win_id, wa_wid_tmp),
                 (wa_t0, timer()),
-                (wa_dur, ANIM_MIN_DUR),
                 (wa_cx, wa_sx),
                 (wa_cy, wa_sy),
                 (wa_cw, wa_sw),
                 (wa_ch, wa_sh),
                 (wa_cr, wa_sr),
-                (wa_alpha, 0),
+                (wa_alpha, wa_alpha_s),
+                (wm_full_dirty, 1),
                 (drag_active, 0),
                 (resize_active, 0),
                 (wm_ms_capture, ""),
             ]
         )
-        b.call(focus_top_vis_proc, an_tmp)
+        b.call(focus_top_vis_proc, wa_wid_tmp)
         b.call(sync_dock_proc, 1)
 
     with b.def_proc("wm_unminimize_slot", ["idx"], warp=True) as (unminimize_slot_proc, args):
         (idx,) = args
         with b.if_((idx < 1).or_(idx > state.win_id.length()).or_(state.wm_env.ne("desktop"))):
             b.stop_this_script()
-        b.set_var(an_tmp, state.win_id[idx])
-        with b.if_((wa_kind.eq(3)).and_(wa_win_id.eq(an_tmp))):
+        b.set_var(wa_wid_tmp, state.win_id[idx])
+        with b.if_((wa_kind.eq(3)).and_(wa_win_id.eq(wa_wid_tmp))):
             b.stop_this_script()
-        with b.if_else((wa_kind.eq(4)).and_(wa_win_id.eq(an_tmp))) as (um_mid, um_dock):
+        with b.if_else((wa_kind.eq(4)).and_(wa_win_id.eq(wa_wid_tmp))) as (um_mid, um_dock):
             with um_mid:
+                b.call(sample_wa_proc)
                 b.set_vars(
                     [
                         (wa_sx, wa_cx),
@@ -1224,11 +1311,44 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_sw, wa_cw),
                         (wa_sh, wa_ch),
                         (wa_sr, wa_cr),
+                        (wa_alpha_s, wa_alpha),
                     ]
                 )
+                b.call(dock_anchor_proc, wa_wid_tmp)
+                b.set_var(wm_slot, state.win_id.item_num(wa_wid_tmp))
+                with b.if_(wm_slot <= 0):
+                    b.stop_this_script()
+                b.call(
+                    rect_dist_proc,
+                    state.win_x[wm_slot],
+                    state.win_y[wm_slot],
+                    state.win_w[wm_slot],
+                    state.win_h[wm_slot],
+                    an_tx,
+                    dk_y + dk_pad,
+                    an_tw,
+                    dk_ph,
+                )
+                b.set_var(an_span, an_tmp)
+                b.call(
+                    rect_dist_proc,
+                    state.win_x[wm_slot],
+                    state.win_y[wm_slot],
+                    state.win_w[wm_slot],
+                    state.win_h[wm_slot],
+                    wa_sx,
+                    wa_sy,
+                    wa_sw,
+                    wa_sh,
+                )
+                b.call(scale_dur_proc, an_tmp, an_span, ANIM_UNMIN_DUR)
+                b.set_var(wa_dur, an_tmp)
             with um_dock:
                 b.call(finish_wa_proc)
-                b.call(dock_anchor_proc, an_tmp)
+                b.call(dock_anchor_proc, wa_wid_tmp)
+                b.set_var(wm_slot, state.win_id.item_num(wa_wid_tmp))
+                with b.if_(wm_slot <= 0):
+                    b.stop_this_script()
                 b.set_vars(
                     [
                         (wa_sx, an_tx),
@@ -1236,12 +1356,11 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_sw, an_tw),
                         (wa_sh, dk_ph),
                         (wa_sr, dk_pr),
+                        (wa_alpha_s, 1),
                         (wa_alpha, 1),
+                        (wa_dur, ANIM_UNMIN_DUR),
                     ]
                 )
-        b.set_var(wm_slot, state.win_id.item_num(an_tmp))
-        with b.if_(wm_slot <= 0):
-            b.stop_this_script()
         b.replace_item(state.win_min, wm_slot, 0)
         b.call(raise_slot_proc, wm_slot)
         b.set_var(wm_slot, state.win_id.length())
@@ -1252,14 +1371,15 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 (wa_tw, state.win_w[wm_slot]),
                 (wa_th, state.win_h[wm_slot]),
                 (wa_kind, 5),
-                (wa_win_id, an_tmp),
+                (wa_win_id, wa_wid_tmp),
                 (wa_t0, timer()),
-                (wa_dur, ANIM_UNMIN_DUR),
                 (wa_cx, wa_sx),
                 (wa_cy, wa_sy),
                 (wa_cw, wa_sw),
                 (wa_ch, wa_sh),
                 (wa_cr, wa_sr),
+                (wa_alpha, wa_alpha_s),
+                (wm_full_dirty, 1),
             ]
         )
         with b.if_else(state.win_max[wm_slot].eq(1)) as (um_mx, um_fl):
@@ -1284,12 +1404,13 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             with unmin_w:
                                 b.call(unminimize_slot_proc, wm_hit)
                             with norm_w:
-                                b.call(finish_wa_proc)
-                                b.set_var(wm_hit, state.win_id.item_num(an_tmp))
-                                with b.if_(wm_hit > 0):
-                                    b.call(raise_slot_proc, wm_hit)
-                                    b.call(sync_dock_proc, 1)
-                                b.set_var(wm_full_dirty, 1)
+                                with b.if_((wa_kind.ne(5)).or_(wa_win_id.ne(an_tmp))):
+                                    b.call(finish_wa_proc)
+                                    b.set_var(wm_hit, state.win_id.item_num(an_tmp))
+                                    with b.if_(wm_hit > 0):
+                                        b.call(raise_slot_proc, wm_hit)
+                                        b.call(sync_dock_proc, 1)
+                                    b.set_var(wm_full_dirty, 1)
                     with t_focus:
                         b.set_var(state.wm_focus_id, an_tmp)
                         b.set_var(wm_full_dirty, 1)
@@ -1374,6 +1495,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_ch, 0),
                         (wa_cr, wm_win_r),
                         (wa_alpha, 0),
+                        (wa_alpha_s, 0),
                     ]
                 )
             with no_pop:
@@ -1437,12 +1559,13 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
 
     with b.def_proc("wm_toggle_max", ["slot"], warp=True) as (toggle_max_proc, args):
         (slot,) = args
-        b.set_var(an_tmp, state.win_id[slot])
-        with b.if_((wa_kind.eq(3)).and_(wa_win_id.eq(an_tmp))):
+        b.set_var(wa_wid_tmp, state.win_id[slot])
+        with b.if_((wa_kind.eq(3)).and_(wa_win_id.eq(wa_wid_tmp))):
             b.stop_this_script()
         b.set_var(wm_slot, slot)
-        with b.if_else((wa_kind > 0).and_(wa_win_id.eq(an_tmp))) as (mx_wa, mx_win):
+        with b.if_else((wa_kind > 0).and_(wa_win_id.eq(wa_wid_tmp))) as (mx_wa, mx_win):
             with mx_wa:
+                b.call(sample_wa_proc)
                 b.set_vars(
                     [
                         (wa_sx, wa_cx),
@@ -1452,9 +1575,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (wa_sr, wa_cr),
                     ]
                 )
+                b.set_var(wm_slot, state.win_id.item_num(wa_wid_tmp))
+                with b.if_(wm_slot <= 0):
+                    b.stop_this_script()
             with mx_win:
                 b.call(finish_wa_proc)
-                b.set_var(wm_slot, state.win_id.item_num(an_tmp))
+                b.set_var(wm_slot, state.win_id.item_num(wa_wid_tmp))
                 with b.if_(wm_slot <= 0):
                     b.stop_this_script()
                 b.set_vars(
@@ -1500,26 +1626,85 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 )
                 b.replace_item(state.win_max, wm_slot, 0)
 
+        with b.if_else((wa_kind.eq(2)).and_(wa_win_id.eq(wa_wid_tmp))) as (mx_rev, mx_new):
+            with mx_rev:
+                b.call(
+                    rect_dist_proc,
+                    state.win_rx[wm_slot],
+                    state.win_ry[wm_slot],
+                    state.win_rw[wm_slot],
+                    state.win_rh[wm_slot],
+                    0,
+                    0,
+                    SCREEN_W,
+                    SCREEN_H - dk_bar_h,
+                )
+                b.set_var(an_span, an_tmp)
+                with b.if_else(an_span >= 1) as (mxs_y, mxs_n):
+                    with mxs_y:
+                        b.call(rect_dist_proc, wa_sx, wa_sy, wa_sw, wa_sh, wa_tx, wa_ty, wa_tw, wa_th)
+                        b.call(scale_dur_proc, an_tmp, an_span, ANIM_MORPH_DUR)
+                        b.set_var(wa_dur, an_tmp)
+                    with mxs_n:
+                        b.set_var(wa_dur, ANIM_MORPH_DUR * an_e)
+                        b.max_to(wa_dur, 0.08, wa_dur)
+            with mx_new:
+                b.set_var(wa_dur, ANIM_MORPH_DUR)
+
         b.set_vars(
             [
                 (wa_kind, 2),
-                (wa_win_id, an_tmp),
+                (wa_win_id, wa_wid_tmp),
                 (wa_t0, timer()),
-                (wa_dur, ANIM_MORPH_DUR),
                 (wa_cx, wa_sx),
                 (wa_cy, wa_sy),
                 (wa_cw, wa_sw),
                 (wa_ch, wa_sh),
                 (wa_cr, wa_sr),
                 (wa_alpha, 0),
+                (wa_alpha_s, 0),
+                (wm_full_dirty, 1),
             ]
         )
+
+    with b.def_proc("wm_sample_lnch_now", [], warp=True) as (sample_lnch_proc, _):
+        b.set_var(an_now, timer())
+        with b.if_else(lnch_anim.eq(1)) as (sl_op, sl_cl):
+            with sl_op:
+                with b.if_else(state.cfg_anim_scale <= 0) as (lco_i, lco_a):
+                    with lco_i:
+                        b.set_var(lnch_el, 999)
+                    with lco_a:
+                        b.set_var(lnch_el, (an_now - lnch_t0) / state.cfg_anim_scale)
+                        with b.if_(lnch_el < 0):
+                            b.set_var(lnch_el, 0)
+                b.call(ease_emph_proc, lnch_el / lnch_dur, 0)
+                b.set_vars(
+                    [
+                        (lnch_ch, lnch_sh + (lnch_h - lnch_sh) * an_e),
+                        (lnch_coff, lnch_soff + (0 - lnch_soff) * an_e),
+                    ]
+                )
+            with sl_cl:
+                b.call(anim_prog_proc, lnch_t0, lnch_dur)
+                b.call(ease_emph_proc, an_t, 0)
+                b.set_vars(
+                    [
+                        (lnch_ch, lnch_sh + (ANIM_LNCH_MIN_H - lnch_sh) * an_e),
+                        (lnch_coff, lnch_soff + (ANIM_LNCH_OFF_Y - lnch_soff) * an_e),
+                    ]
+                )
+        b.max_to(lnch_ch, 0, lnch_ch)
+        b.set_var(lnch_cy, lnch_y + (lnch_h - lnch_ch) + lnch_coff)
 
     with b.def_proc("wm_close_lnch_anim", [], warp=True) as (close_lnch_proc, _):
         b.set_vars([(lnch_open, 0), (wm_hover_id, 0), (lh_vis, 0), (lh_active, 0)])
         with b.if_else((lnch_anim.eq(1)).or_(lnch_anim.eq(2))) as (lc_mid, lc_full):
             with lc_mid:
+                b.call(sample_lnch_proc)
                 b.set_vars([(lnch_sh, lnch_ch), (lnch_soff, lnch_coff)])
+                b.call(scale_dur_proc, lnch_ch - ANIM_LNCH_MIN_H, lnch_h - ANIM_LNCH_MIN_H, ANIM_LNCH_CLOSE_DUR)
+                b.set_var(lnch_dur, an_tmp)
             with lc_full:
                 b.set_vars(
                     [
@@ -1528,6 +1713,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         (lnch_ch, lnch_h),
                         (lnch_coff, 0),
                         (lnch_cy, lnch_y),
+                        (lnch_dur, ANIM_LNCH_CLOSE_DUR),
                     ]
                 )
         b.set_vars([(lnch_t0, timer()), (lnch_anim, 2)])
@@ -1945,7 +2131,10 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             b.call(refresh_lnch_proc)
                             with b.if_else((lnch_anim.eq(1)).or_(lnch_anim.eq(2))) as (lo_mid, lo_new):
                                 with lo_mid:
+                                    b.call(sample_lnch_proc)
                                     b.set_vars([(lnch_sh, lnch_ch), (lnch_soff, lnch_coff)])
+                                    b.call(scale_dur_proc, lnch_h - lnch_ch, lnch_h - ANIM_LNCH_MIN_H, ANIM_LNCH_OPEN_DUR)
+                                    b.set_var(lnch_dur, an_tmp)
                                 with lo_new:
                                     b.set_vars(
                                         [
@@ -1954,6 +2143,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                             (lnch_ch, ANIM_LNCH_MIN_H),
                                             (lnch_coff, ANIM_LNCH_OFF_Y),
                                             (lnch_cy, lnch_y + (lnch_h - ANIM_LNCH_MIN_H) + ANIM_LNCH_OFF_Y),
+                                            (lnch_dur, ANIM_LNCH_OPEN_DUR),
                                         ]
                                     )
                             b.set_vars(
@@ -1994,7 +2184,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                             with dk_unm:
                                                 b.call(unminimize_slot_proc, wm_slot)
                                             with dk_vis:
-                                                with b.if_else((an_tmp.eq(state.wm_focus_id)).and_((wa_kind.ne(5)).or_(wa_win_id.ne(an_tmp)))) as (dk_min, dk_foc):
+                                                with b.if_else((an_tmp.eq(state.wm_focus_id)).or_((wa_kind.eq(5)).and_(wa_win_id.eq(an_tmp)))) as (dk_min, dk_foc):
                                                     with dk_min:
                                                         b.call(minimize_slot_proc, wm_slot)
                                                     with dk_foc:
@@ -2426,12 +2616,12 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_vars([(wm_ny, lnch_y), (wm_nh, lnch_h)])
         with b.if_(wm_nh <= 1):
             b.stop_this_script()
-        b.set_var(an_tmp, 12)
+        b.set_var(an_tmp, round_(12 * wm_sc))
         b.min_to(an_tmp, an_tmp, wm_nh * 0.5)
         b.min_to(an_tmp, an_tmp, lnch_w * 0.5)
         b.max_to(an_tmp, 0, an_tmp)
         with b.if_((wm_nh > 4).and_(state.cfg_win_shadow.eq(1))):
-            dl.fill_rrect(lnch_x + 2, wm_ny + 3, lnch_w, wm_nh, an_tmp, state.th_surface_dim)
+            dl.fill_rrect(lnch_x + round_(2 * wm_sc), wm_ny + round_(3 * wm_sc), lnch_w, wm_nh, an_tmp, state.th_surface_dim)
         dl.fill_rrect(lnch_x, wm_ny, lnch_w, wm_nh, an_tmp, state.th_surf_high)
         with b.if_(wm_nh > 6):
             dl.clip_push(lnch_x + 2, wm_ny + 2, lnch_w - 4, wm_nh - 4)
@@ -2980,26 +3170,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 with wa_done:
                     b.call(finish_wa_proc)
                 with wa_run:
-                    b.call(ease_emph_proc, an_t, 0)
-                    b.set_vars(
-                        [
-                            (wa_cx, wa_sx + (wa_tx - wa_sx) * an_e),
-                            (wa_cy, wa_sy + (wa_ty - wa_sy) * an_e),
-                            (wa_cw, wa_sw + (wa_tw - wa_sw) * an_e),
-                            (wa_ch, wa_sh + (wa_th - wa_sh) * an_e),
-                            (wa_cr, wa_sr + (wa_er - wa_sr) * an_e),
-                        ]
-                    )
-                    b.max_to(wa_cw, 0, wa_cw)
-                    b.max_to(wa_ch, 0, wa_ch)
-                    b.max_to(wa_cr, 0, wa_cr)
-                    b.set_var(wa_alpha, 0)
-                    with b.if_(wa_kind.eq(4)):
-                        b.set_var(wa_alpha, an_t * 1.15)
-                        b.clamp_var(wa_alpha, 0, 1)
-                    with b.if_(wa_kind.eq(5)):
-                        b.set_var(wa_alpha, (1 - an_t) * 1.15)
-                        b.clamp_var(wa_alpha, 0, 1)
+                    b.call(sample_wa_proc)
                     with b.if_(wa_kind.eq(2)):
                         b.max_to(wa_cw, wm_min_w, wa_cw)
                         b.max_to(wa_ch, wm_min_h, wa_ch)
@@ -3072,7 +3243,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                     b.set_var(lnch_el, 0)
                                 b.set_var(an_tmp, lnch_labels.length() - 1)
                                 b.max_to(an_tmp, 0, an_tmp)
-                                b.set_var(lnch_tot, ANIM_LNCH_OPEN_DUR + an_tmp * ANIM_LNCH_STAGGER)
+                                b.set_var(lnch_tot, lnch_dur + an_tmp * ANIM_LNCH_STAGGER)
                                 b.set_var(an_t, lnch_el / lnch_tot)
                         with b.if_else(an_t >= 1) as (lao_d, lao_s):
                             with lao_d:
@@ -3085,7 +3256,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                     ]
                                 )
                             with lao_s:
-                                b.call(ease_emph_proc, lnch_el / ANIM_LNCH_OPEN_DUR, 0)
+                                b.call(ease_emph_proc, lnch_el / lnch_dur, 0)
                                 b.set_vars(
                                     [
                                         (lnch_ch, lnch_sh + (lnch_h - lnch_sh) * an_e),
@@ -3095,7 +3266,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                 b.max_to(lnch_ch, 0, lnch_ch)
                                 b.set_var(lnch_cy, lnch_y + (lnch_h - lnch_ch) + lnch_coff)
                     with la_cl:
-                        b.call(anim_prog_proc, lnch_t0, ANIM_LNCH_CLOSE_DUR)
+                        b.call(anim_prog_proc, lnch_t0, lnch_dur)
                         with b.if_else(an_t >= 1) as (lac_d, lac_s):
                             with lac_d:
                                 b.set_vars(

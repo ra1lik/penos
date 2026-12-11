@@ -95,19 +95,19 @@ end
 set k k
 set p n * 15.0
 set f p + 15.0
-if p < ae
-set ae p
+if p < af
+set af p
 else
-set p ae + c
+set p af + c
 if f > p
-set ae f - c
+set af f - c
 end
 end
-set f ae
+set f af
 set c 0.0
 set k k
 call e
-set ae o
+set af o
 end
 sub k
 arr_set l 0
@@ -167,7 +167,7 @@ set n 0
 set t 0
 set ag 0
 set al 0.0
-set ae 0.0
+set af 0.0
 set as 0
 set ap 0
 end
@@ -671,7 +671,7 @@ else
 set b "/home/user/"
 end
 set _ b
-str_len _ aa
+str_len _ ab
 set x 1
 end
 sub n
@@ -866,7 +866,7 @@ set au 0
 set an 0
 set ax 0
 set al 0.0
-set ae 0.0
+set af 0.0
 set as 0
 set a6 0
 set bi 0.0
@@ -879,7 +879,7 @@ set bc neg 1
 set bo 0.35
 set av 0
 set _ ""
-set aa 0
+set ab 0
 set bh 0.0
 set be 0.0
 set bd 1
@@ -948,7 +948,7 @@ set e 16.0
 if a > e
 set e a
 end
-set af e
+set ae e
 set e g > 0.0
 if e != 0
 set e h > 60.0
@@ -962,28 +962,28 @@ set a a
 set j 0
 if a == 1
 set a aj / d
-set e a * af
+set e a * ae
 set d 14.0
 if e > d
 set d e
 end
 set b d
-if b > af
-set b af
+if b > ae
+set b ae
 end
-set a af - b
+set a ae - b
 set e 1.0
 if a > e
 set e a
 end
-set ab e
+set aa e
 set f al
 set c 0.0
 set k g
 call e
 set al o
 set a al / g
-set e a * ab
+set e a * aa
 set c v + e
 set d w - 12.0
 set e mx >= d
@@ -992,7 +992,7 @@ set e mx < w
 if e != 0
 set e my >= v
 if e != 0
-set a v + af
+set a v + ae
 set e my < a
 end
 end
@@ -1019,7 +1019,7 @@ set x 1
 else
 set a my - bi
 set e a - v
-set f e / ab
+set f e / aa
 set c 0.0
 set k 1.0
 call e
@@ -1027,11 +1027,11 @@ set a o
 set e a * g
 set a e != al
 if a == 0
-set a e != ae
+set a e != af
 end
 if a != 0
 set al e
-set ae e
+set af e
 set x 1
 end
 end
@@ -1059,17 +1059,17 @@ set e a
 end
 set a e
 if my < c
-set f ae - a
+set f af - a
 set c 0.0
 set k g
 call e
-set ae o
+set af o
 else
-set f ae + a
+set f af + a
 set c 0.0
 set k g
 call e
-set ae o
+set af o
 end
 end
 set x 1
@@ -1082,7 +1082,7 @@ set a6 0
 set x 1
 end
 set al 0.0
-set ae 0.0
+set af 0.0
 end
 set a mwheel != 0
 if a != 0
@@ -1090,25 +1090,25 @@ set a g > 0.0
 end
 if a != 0
 set a mwheel * 36.0
-set f ae - a
+set f af - a
 set c 0.0
 set k g
 call e
-set ae o
+set af o
 set x 1
 end
 if as == 0
-set f ae
+set f af
 set c 0.0
 set k g
 call e
-set ae o
-set g ae - al
+set af o
+set g af - al
 set a abs g
 if a > 0.0001
 set a abs g
 if a < 0.25
-set al ae
+set al af
 else
 set a i * 14.0
 set e 1.0
@@ -1283,7 +1283,7 @@ clip_get j
 if j != ""
 str_len _ a
 set e 0
-set d aa
+set d ab
 if d < 0
 set d a + d
 end
@@ -1291,7 +1291,7 @@ set i d - e
 str_sub _ e i i
 set e i .. j
 str_len _ a
-set g aa
+set g ab
 if g < 0
 set g a + g
 end
@@ -1302,35 +1302,35 @@ set a a - g
 str_sub _ g a a
 set _ e .. a
 str_len j a
-set aa aa + a
+set ab ab + a
 set x 1
 end
 else
 if j == "left"
-if aa > 0
-set aa aa - 1
+if ab > 0
+set ab ab - 1
 set x 1
 end
 else
 if j == "right"
 str_len _ a
-if aa < a
-set aa aa + 1
+if ab < a
+set ab ab + 1
 set x 1
 end
 else
 if j == "backspace"
-if aa > 0
+if ab > 0
 str_len _ a
 set e 0
-set i aa - 1
+set i ab - 1
 if i < 0
 set i a + i
 end
 set i i - e
 str_sub _ e i e
 str_len _ a
-set g aa
+set g ab
 if g < 0
 set g a + g
 end
@@ -1340,23 +1340,23 @@ end
 set a a - g
 str_sub _ g a a
 set _ e .. a
-set aa aa - 1
+set ab ab - 1
 set x 1
 end
 else
 if j == "delete"
 str_len _ a
-if aa < a
+if ab < a
 str_len _ a
 set e 0
-set d aa
+set d ab
 if d < 0
 set d a + d
 end
 set i d - e
 str_sub _ e i i
 str_len _ e
-set g aa + 1
+set g ab + 1
 if g < 0
 set g e + g
 end
@@ -1380,7 +1380,7 @@ end
 if a != 0
 str_len _ a
 set e 0
-set d aa
+set d ab
 if d < 0
 set d a + d
 end
@@ -1388,7 +1388,7 @@ set i d - e
 str_sub _ e i i
 set e i .. j
 str_len _ a
-set g aa
+set g ab
 if g < 0
 set g a + g
 end
@@ -1398,7 +1398,7 @@ end
 set a a - g
 str_sub _ g a a
 set _ e .. a
-set aa aa + 1
+set ab ab + 1
 set x 1
 end
 end
@@ -1777,7 +1777,7 @@ end
 end
 sub draw
 set a w
-set ab h
+set aa h
 ui_color "bg" e
 ui_color "surface" aj
 ui_color "card" v
@@ -1787,14 +1787,14 @@ ui_color "accent" j
 ui_color "accent_text" q
 ui_color "border" d
 clear e
-set b ab - 40
+set b aa - 40
 rect 0 40 28 b v
-line 28 40 28 ab 1 d
+line 28 40 28 aa 1 d
 if ag == 1
 call m
 end
 arr_get l k
-set b ab - 42.0
+set b aa - 42.0
 set c 15.0
 if b > c
 set c b
@@ -1806,7 +1806,7 @@ set f 0.0
 if c > f
 set f c
 end
-set af f
+set ae f
 set b al / 15.0
 set c floor b
 set f 0
@@ -1832,7 +1832,7 @@ while b != 0
 set b y * 15.0
 set c 41.0 + b
 set am c - al
-if am >= ab
+if am >= aa
 set s 1
 end
 if s == 0
@@ -1958,14 +1958,14 @@ if s != 0
 set b 0
 end
 end
-set b af > 0.0
+set b ae > 0.0
 if b != 0
-set b ab > 60
+set b aa > 60
 end
 if b != 0
 set q 44.0
-set z ab - 48.0
-set ab a - 5.0
+set z aa - 48.0
+set aa a - 5.0
 set b k * 15.0
 set c 1.0
 if b > c
@@ -1981,7 +1981,7 @@ set k ad
 if k > z
 set k z
 end
-set b al / af
+set b al / ae
 set c z - k
 set f 0.0
 if c > f
@@ -1999,72 +1999,77 @@ set c g
 end
 set b c
 end
-set af b
+set ae b
 set b q + 2.0
 set c q + z
 set f c - 2.0
-line ab b ab f 4.0 aj
+line aa b aa f 4.0 aj
 set b p + 2.0
 set c p + k
 set f c - 2.0
-line ab b ab f 4.0 af
+line aa b aa f 4.0 ae
 end
 rect 0 0 a 24 aj
 line 0 24 a 24 1 d
 set aj 6.0
-set ab 3.0
+set aa 3.0
 set b 2.0 * aj
 set c a - b
-set f c + ab
-set af f / 7.0
-set b af - ab
+set f c + aa
+set ae f / 7.0
+set b ae - aa
 set c 16.0
 if b > c
 set c b
 end
-set ab c
-set b 0.0 * af
+set f 56.0
+if c < f
+set f c
+end
+set ae f
+set aa ae + aa
+set b 0.0 * aa
 set c aj + b
-ui_button c 3 ab 18 "Save" 1 f
+ui_button c 3 ae 18 "Save" 1 f
 if f == 1
 call r
 end
-set b 1.0 * af
+set b 1.0 * aa
 set c aj + b
-ui_button c 3 ab 18 "Open" 0 f
+ui_button c 3 ae 18 "Open" 0 f
 if f == 1
 set b 1
 call w
 end
-set b 2.0 * af
+set b 2.0 * aa
 set c aj + b
-ui_button c 3 ab 18 "All" 0 f
+ui_button c 3 ae 18 "All" 0 f
 if f == 1
 call v
 end
-set b 3.0 * af
+set b 3.0 * aa
 set c aj + b
-ui_button c 3 ab 18 "Copy" 0 f
+ui_button c 3 ae 18 "Copy" 0 f
 if f == 1
 call o
 end
-set b 4.0 * af
+set b 4.0 * aa
 set c aj + b
-ui_button c 3 ab 18 "Cut" 0 f
+ui_button c 3 ae 18 "Cut" 0 f
 if f == 1
 call p
 set x 1
 end
-set b 5.0 * af
+set b 5.0 * aa
 set c aj + b
-ui_button c 3 ab 18 "Paste" 0 f
+ui_button c 3 ae 18 "Paste" 0 f
 if f == 1
 call q
 set x 1
 end
-set b 6.0 * af
+set b 6.0 * aa
 set c aj + b
-ui_button c 3 ab 18 "Ins" 0 f
+ui_button c 3 ae 18 "Ins" 0 f
 if f == 1
 set bb 3
 end
@@ -2099,8 +2104,8 @@ str_len _ d
 set e 0
 if d > v
 set e d - v
-if aa < e
-set e aa
+if ab < e
+set e ab
 end
 end
 str_len _ b
@@ -2125,7 +2130,7 @@ str_sub _ c f d
 set b g + 3.0
 text b 28 9 i d 1
 set b g + 3.0
-set c aa - e
+set c ab - e
 set f c * 6.0
 set i b + f
 if focused == 1

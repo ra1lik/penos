@@ -173,12 +173,15 @@ class MotionTests(unittest.TestCase):
         # Interrupt mid-Minimize with dock tab click -> Unminimize from current rect back to (80, 40, 280, 190)
         sim.step(1.2 + ANIM_MIN_DUR * 0.5)
         mid_h = sim.wa_ch
+        mid_a = sim.wa_alpha
         self.assertGreater(mid_h, 0.0)
         self.assertLess(mid_h, 190.0)
         sim.click_dock_tab(1.2 + ANIM_MIN_DUR * 0.5, w2)
         self.assertEqual(sim.wa_kind, 5)
-        self.assertEqual(sim.wa_dur, ANIM_UNMIN_DUR)
+        self.assertGreaterEqual(sim.wa_dur, 0.08)
+        self.assertLess(sim.wa_dur, ANIM_UNMIN_DUR)
         self.assertAlmostEqual(sim.wa_sh, mid_h)
+        self.assertAlmostEqual(sim.wa_alpha, mid_a)
         self.assertEqual(sim.wa_tx, 80.0)
         self.assertEqual(sim.wa_ty, 40.0)
         self.assertEqual(sim.wa_tw, 280.0)
@@ -424,7 +427,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.2")
+        self.assertEqual(OS_VERSION, "0.9.3")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)
@@ -524,6 +527,99 @@ class MotionTests(unittest.TestCase):
             icons = {ICON_TERM, ICON_FILES, ICON_EDIT, ICON_CUBE, ICON_PAINT, ICON_VECTOR, ICON_PS, ICON_UP, ICON_FILE}
             self.assertEqual(icons, set(range(1, 10)))
             self.assertGreater(SB_HIT_W, SB_W)
+
+    def test_v093_reversible_animations_no_jump_and_proportional_dur(self) -> None:
+        sim = MotionSim()
+        w1 = sim.open_window(0.0, 20, 20, 220, 150)
+        sim.step(0.5)
+        w2 = sim.open_window(0.6, 60, 40, 300, 200)
+        sim.step(1.2)
+
+        # 1. Re-click dock pill at t ~ 0.4 during Minimize -> smooth reversal to Unminimize without jumping to dock
+        sim.click_dock_tab(2.0, w2)
+        self.assertEqual(sim.wa_kind, 4)
+        t_min_mid = 2.0 + ANIM_MIN_DUR * 0.4
+        sim.step(t_min_mid)
+        cur_x, cur_y, cur_w, cur_h, cur_r = sim.wa_cx, sim.wa_cy, sim.wa_cw, sim.wa_ch, sim.wa_cr
+        cur_a = sim.wa_alpha
+        self.assertGreater(cur_a, 0.0)
+        self.assertLess(cur_a, 1.0)
+        sim.click_dock_tab(t_min_mid, w2)
+        self.assertEqual(sim.wa_kind, 5)
+        self.assertAlmostEqual(sim.wa_sx, cur_x)
+        self.assertAlmostEqual(sim.wa_sy, cur_y)
+        self.assertAlmostEqual(sim.wa_sw, cur_w)
+        self.assertAlmostEqual(sim.wa_sh, cur_h)
+        self.assertAlmostEqual(sim.wa_sr, cur_r)
+        self.assertAlmostEqual(sim.wa_alpha, cur_a)
+        self.assertAlmostEqual(sim.wa_alpha_s, cur_a)
+        self.assertGreaterEqual(sim.wa_dur, 0.08)
+        self.assertLess(sim.wa_dur, ANIM_UNMIN_DUR)
+        sim.step(t_min_mid + 0.01)
+        self.assertGreater(sim.wa_cw, cur_w)
+        self.assertLess(sim.wa_alpha, cur_a)
+        sim.step(t_min_mid + sim.wa_dur + 0.01)
+        self.assertEqual(sim.wa_kind, 0)
+        self.assertEqual(sim.wa_alpha, 0.0)
+
+        # 2. Re-click dock pill at t ~ 0.4 during Unminimize -> smooth reversal back to Minimize without jumping to full
+        sim.click_dock_tab(3.0, w2)
+        sim.step(3.0 + ANIM_MIN_DUR + 0.01)
+        sim.click_dock_tab(4.0, w2)
+        self.assertEqual(sim.wa_kind, 5)
+        t_unm_mid = 4.0 + ANIM_UNMIN_DUR * 0.4
+        sim.step(t_unm_mid)
+        u_x, u_y, u_w, u_h, u_r = sim.wa_cx, sim.wa_cy, sim.wa_cw, sim.wa_ch, sim.wa_cr
+        u_a = sim.wa_alpha
+        self.assertGreater(u_a, 0.0)
+        self.assertLess(u_a, 1.0)
+        sim.click_dock_tab(t_unm_mid, w2)
+        self.assertEqual(sim.wa_kind, 4)
+        self.assertAlmostEqual(sim.wa_sx, u_x)
+        self.assertAlmostEqual(sim.wa_sy, u_y)
+        self.assertAlmostEqual(sim.wa_sw, u_w)
+        self.assertAlmostEqual(sim.wa_sh, u_h)
+        self.assertAlmostEqual(sim.wa_sr, u_r)
+        self.assertAlmostEqual(sim.wa_alpha, u_a)
+        self.assertAlmostEqual(sim.wa_alpha_s, u_a)
+        self.assertGreaterEqual(sim.wa_dur, 0.08)
+        self.assertLess(sim.wa_dur, ANIM_MIN_DUR)
+        sim.step(t_unm_mid + 0.01)
+        self.assertLess(sim.wa_cw, u_w)
+        self.assertGreater(sim.wa_alpha, u_a)
+        sim.step(t_unm_mid + sim.wa_dur + 0.01)
+        self.assertEqual(sim.wa_kind, 0)
+        self.assertTrue(sim._find_win(w2).minimized)
+
+        # 3. Clicking another dock pill mid-animation finishes previous wa and focuses other window in same click
+        sim.click_dock_tab(5.0, w2)
+        sim.step(5.0 + ANIM_UNMIN_DUR * 0.3)
+        sim.click_dock_tab(5.0 + ANIM_UNMIN_DUR * 0.3, w1)
+        self.assertEqual(sim.wa_kind, 0)
+        self.assertEqual(sim.focus_id, w1)
+        self.assertFalse(sim._find_win(w2).minimized)
+
+        # 4. Maximize <-> Restore & App Launcher reversible with proportional duration
+        sim.toggle_max(6.0, w1)
+        sim.step(6.0 + ANIM_MORPH_DUR * 0.3)
+        self.assertEqual(sim.wa_kind, 2)
+        sim.toggle_max(6.0 + ANIM_MORPH_DUR * 0.3, w1)
+        self.assertEqual(sim.wa_kind, 2)
+        self.assertLess(sim.wa_dur, ANIM_MORPH_DUR)
+        sim.step(6.0 + ANIM_MORPH_DUR * 0.3 + sim.wa_dur + 0.01)
+        self.assertEqual(sim._find_win(w1).w, 220.0)
+
+        sim.open_launcher(7.0)
+        sim.step(7.0 + ANIM_LNCH_OPEN_DUR * 0.3)
+        mid_lh = sim.lnch_ch
+        sim.close_launcher(7.0 + ANIM_LNCH_OPEN_DUR * 0.3)
+        self.assertAlmostEqual(sim.lnch_sh, mid_lh)
+        self.assertLess(sim.lnch_dur, ANIM_LNCH_CLOSE_DUR)
+        sim.step(7.0 + ANIM_LNCH_OPEN_DUR * 0.3 + sim.lnch_dur * 0.4)
+        mid_lh2 = sim.lnch_ch
+        sim.open_launcher(7.0 + ANIM_LNCH_OPEN_DUR * 0.3 + sim.lnch_dur * 0.4)
+        self.assertAlmostEqual(sim.lnch_sh, mid_lh2)
+        self.assertLess(sim.lnch_dur, ANIM_LNCH_OPEN_DUR)
 
 
 if __name__ == "__main__":

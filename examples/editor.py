@@ -1,4 +1,4 @@
-"""PenOS v0.9.2 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
+"""PenOS v0.9.3 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
 # @pkg name=Editor icon=edit bin=/bin/editor.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
@@ -802,22 +802,23 @@ def draw() -> None:
     pad = 6.0
     gap = 3.0
     slot = (w - 2.0 * pad + gap) / 7.0
-    bw = max(16.0, slot - gap)
-    if ui.button(pad + 0.0 * slot, 3, bw, 18, "Save", 1) == 1:
+    bw = min(56.0, max(16.0, slot - gap))
+    step_x = bw + gap
+    if ui.button(pad + 0.0 * step_x, 3, bw, 18, "Save", 1) == 1:
         do_save()
-    if ui.button(pad + 1.0 * slot, 3, bw, 18, "Open", 0) == 1:
+    if ui.button(pad + 1.0 * step_x, 3, bw, 18, "Open", 0) == 1:
         start_prompt(1)
-    if ui.button(pad + 2.0 * slot, 3, bw, 18, "All", 0) == 1:
+    if ui.button(pad + 2.0 * step_x, 3, bw, 18, "All", 0) == 1:
         select_all()
-    if ui.button(pad + 3.0 * slot, 3, bw, 18, "Copy", 0) == 1:
+    if ui.button(pad + 3.0 * step_x, 3, bw, 18, "Copy", 0) == 1:
         do_copy()
-    if ui.button(pad + 4.0 * slot, 3, bw, 18, "Cut", 0) == 1:
+    if ui.button(pad + 4.0 * step_x, 3, bw, 18, "Cut", 0) == 1:
         do_cut()
         need_redraw = 1
-    if ui.button(pad + 5.0 * slot, 3, bw, 18, "Paste", 0) == 1:
+    if ui.button(pad + 5.0 * step_x, 3, bw, 18, "Paste", 0) == 1:
         do_paste()
         need_redraw = 1
-    if ui.button(pad + 6.0 * slot, 3, bw, 18, "Ins", 0) == 1:
+    if ui.button(pad + 6.0 * step_x, 3, bw, 18, "Ins", 0) == 1:
         pending_act = 3
 
     # 4. Path & status bar (or inline Open/Save input bar)
