@@ -26,7 +26,7 @@ from ..config import (
 ANIM_SPRING_S = 1.15  # Retained for reference/tests; dock pill uses easeOutCubic
 
 ANIM_OPEN_DUR = 0.20
-ANIM_CLOSE_DUR = 0.24
+ANIM_CLOSE_DUR = 0.17
 ANIM_CLOSE_DROP_Y = 14.0
 ANIM_CLOSE_EXTRA_R = 16.0
 ANIM_MIN_DUR = 0.20
@@ -717,7 +717,7 @@ class MotionSim:
             if t >= 1.0 or win is None:
                 self.finish_wa(now)
             else:
-                e = ease_out_quad(t) if self.wa_kind == 3 else ease_out_cubic(t)
+                e = ease_out_cubic(t)
                 self.wa_cx = lerp(self.wa_sx, self.wa_tx, e)
                 self.wa_cy = lerp(self.wa_sy, self.wa_ty, e)
                 self.wa_cw = max(0.0, lerp(self.wa_sw, self.wa_tw, e))

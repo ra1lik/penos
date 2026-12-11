@@ -50,7 +50,7 @@ class V090ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_ui_scale_runtime_mouse_and_pen_safe(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.1")
+        self.assertEqual(OS_VERSION, "0.9.2")
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
         self.assertLess(usage_pct, 70.0, f"project.json {usage_pct:.2f}% >= 70%")
         validate_project(self.proj_dict)
@@ -210,6 +210,25 @@ class V090ReleaseTests(unittest.TestCase):
         scale_panel = [d for d in svm.draws if d[0] == "UI_PANEL" and d[5] == "UI Scale"]
         self.assertEqual(len(scale_panel), 1)
         _, sx, sy, sw, sh, _ = scale_panel[0]
+
+        # Verify Settings inactive sidebar tabs, Wallpaper & UI Scale use rounded UI_TAB / UI_BUTTON (no sharp GFX_BOX)
+        inactive_tabs = [d for d in svm.draws if d[0] == "UI_TAB" and int(d[6]) == 0]
+        self.assertEqual(len(inactive_tabs), 6, "Sidebar must render 6 inactive rounded tab pills")
+        inactive_btns = [d for d in svm.draws if d[0] == "UI_BUTTON" and int(d[6]) == 0]
+        scale_btns = [d for d in inactive_btns if abs(float(d[2]) - (float(sy) + 23.0)) < 2.0]
+        self.assertGreaterEqual(len(scale_btns), 3, "UI Scale must render 3 inactive rounded buttons")
+        wall_panel = [d for d in svm.draws if d[0] == "UI_PANEL" and d[5] == "Wallpaper"]
+        self.assertEqual(len(wall_panel), 1)
+        _, wx_p, wy_p, _, _, _ = wall_panel[0]
+        wall_btns = [d for d in inactive_btns if abs(float(d[2]) - (float(wy_p) + 22.0)) < 2.0]
+        self.assertGreaterEqual(len(wall_btns), 3, "Wallpaper must render 3 inactive rounded buttons")
+        sharp_boxes = [d for d in svm.draws if d[0] == "GFX_BOX"]
+        for d in inactive_tabs + wall_btns + scale_btns:
+            bx, by = float(d[1]), float(d[2])
+            self.assertFalse(
+                any(abs(float(g[1]) - bx) < 1.0 and abs(float(g[2]) - by) < 1.0 for g in sharp_boxes),
+                f"Sharp GFX_BOX must not be drawn over rounded pill at ({bx}, {by})",
+            )
         svm.vars["mx"] = float(sx) + 16.0
         svm.vars["my"] = float(sy) + 32.0
         svm.vars["mclick"] = 1
@@ -314,7 +333,7 @@ class V090ReleaseTests(unittest.TestCase):
         self.assertEqual(int(fvm.vars["need_redraw"]), 0)
 
     def test_6_v091_morph_color_seamless_and_close(self) -> None:
-        self.assertGreaterEqual(ANIM_CLOSE_DUR, 0.22)
+        self.assertAlmostEqual(ANIM_CLOSE_DUR, 0.17, places=3)
 
         vm = _TurboWarpPenVM(self.raw_proj_dict)
         vm.boot()
@@ -364,19 +383,28 @@ class V090ReleaseTests(unittest.TestCase):
         vm.stage_vars["ms_down"] = 0
         self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 4)
 
-        # Near end of Minimize (wa_alpha == 1.0): morph pill must match static dock pill pixel-for-pixel
+        # Mid-Minimize: dock pill must stay visible in dock (not hidden!)
+        vm.timer_val = 5.0 + ANIM_MIN_DUR * 0.35
+        clear_dl()
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        mid_dock_fills = [r for r in dl_items(DL_FILL_RRECT) if r[5] == th_surf_low and r[1] >= 320]
+        mid_dock_texts = [tx for tx in dl_items(DL_TEXT) if tx[6] == "Files" and tx[1] >= 320]
+        self.assertGreaterEqual(len(mid_dock_fills), 1, "Dock pill must remain visible during Minimize")
+        self.assertGreaterEqual(len(mid_dock_texts), 1, "Dock pill label must remain visible during Minimize")
+
+        # Near end of Minimize (wa_alpha == 1.0): dock pill underneath + landing morph pill on top match pixel-for-pixel
         vm.timer_val = 5.0 + ANIM_MIN_DUR * 0.92
         clear_dl()
         vm.broadcast("os:draw", targets_filter=("Session",))
         self.assertEqual(float(vm.target_vars["Session"]["wa_alpha"]), 1.0)
         morph_fills = [r for r in dl_items(DL_FILL_RRECT) if r[5] == th_surf_low and r[1] >= 320]
-        self.assertEqual(len(morph_fills), 1, "Minimize must not double-draw dock pill at end of morph")
-        morph_fill = morph_fills[0]
+        self.assertEqual(len(morph_fills), 2, "Expected static dock pill + landing morph pill at end of Minimize")
+        morph_fill = morph_fills[-1]
         morph_icons = [ic for ic in dl_items(DL_ICON) if ic[1] >= 320]
         morph_texts = [tx for tx in dl_items(DL_TEXT) if tx[6] == "Files" and tx[1] >= 320]
         morph_lines = [ln for ln in dl_items(DL_LINE) if ln[1] >= 340 and abs(ln[3] - ln[1]) < 0.1]
-        self.assertEqual(len(morph_texts), 1)
-        self.assertEqual(len(morph_lines), 1)
+        self.assertEqual(len(morph_texts), 2)
+        self.assertEqual(len(morph_lines), 2)
 
         # Static dock pill right after Minimize completes
         vm.timer_val = 5.0 + ANIM_MIN_DUR + 0.05
@@ -396,8 +424,8 @@ class V090ReleaseTests(unittest.TestCase):
         self.assertAlmostEqual(morph_fill[3], dock_fill[3], delta=0.2)
         self.assertAlmostEqual(morph_fill[4], dock_fill[4], delta=0.2)
         self.assertAlmostEqual(morph_icons[-1][1], dock_icons[-1][1], delta=0.2)
-        self.assertAlmostEqual(morph_texts[0][1], dock_texts[0][1], delta=0.2)
-        self.assertAlmostEqual(morph_lines[0][1], dock_lines[0][1], delta=0.2)
+        self.assertAlmostEqual(morph_texts[-1][1], dock_texts[0][1], delta=0.2)
+        self.assertAlmostEqual(morph_lines[-1][1], dock_lines[0][1], delta=0.2)
 
         # 2. Trigger Unminimize via real dock pill click -> fill must be th_surf_low, NOT accent
         vm.timer_val = 6.0
@@ -420,6 +448,29 @@ class V090ReleaseTests(unittest.TestCase):
         unmin_strokes = [r for r in dl_items(DL_STROKE_RRECT) if r[1] < 320]
         self.assertIn(th_prim, [int(float(r[6])) for r in unmin_strokes])
 
+        # Verify real Gfx translucent stroke_rrect draws only 1px outline (no solid 2px interior fill!)
+        clear_dl()
+        for op, x, y, w, h, p1, p2, s in (
+            (DL_ALPHA, 0, 0, 0, 0, 0.5, 0, ""),
+            (DL_STROKE_RRECT, 100, 60, 200, 140, 8, 1, th_prim),
+            (DL_ALPHA, 0, 0, 0, 0, 1.0, 0, ""),
+        ):
+            vm.stage_lists["DL_OP"].append(op)
+            vm.stage_lists["DL_X"].append(x)
+            vm.stage_lists["DL_Y"].append(y)
+            vm.stage_lists["DL_W"].append(w)
+            vm.stage_lists["DL_H"].append(h)
+            vm.stage_lists["DL_P1"].append(p1)
+            vm.stage_lists["DL_P2"].append(p2)
+            vm.stage_lists["DL_STR"].append(s)
+        vm.alpha_strokes.clear()
+        vm.broadcast("gfx:flush", targets_filter=("Gfx",))
+        trans_outline = [s for s in vm.alpha_strokes if s[5] > 0.0]
+        self.assertGreater(len(trans_outline), 0)
+        for x0, y0, x1, y1, psz, _ in trans_outline:
+            self.assertLessEqual(psz, 1.2, f"Translucent stroke_rrect used thick pen {psz}")
+            self.assertFalse(64.0 < y0 < 196.0 and abs(x1 - x0) > 100.0, f"Unexpected interior fill chord at y={y0}")
+
         # Finish Unminimize, then trigger Close
         vm.timer_val = 6.5
         vm.broadcast("os:draw", targets_filter=("Session",))
@@ -437,11 +488,43 @@ class V090ReleaseTests(unittest.TestCase):
         vm.stage_vars["ms_down"] = 0
         self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 3)
 
+        vm.timer_val = 7.0 + ANIM_CLOSE_DUR * 0.25
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        close_cw_25 = float(vm.target_vars["Session"]["wa_cw"])
+        self.assertGreater((ww - close_cw_25) / ww, 0.55, "Close must use easeOutCubic (>55% at t=0.25)")
+
         vm.timer_val = 7.0 + ANIM_CLOSE_DUR * 0.5
         vm.broadcast("os:draw", targets_filter=("Session",))
         self.assertLess(float(vm.target_vars["Session"]["wa_cw"]), ww * 0.5)
         self.assertGreater(float(vm.target_vars["Session"]["wa_cy"]), wy)
         self.assertGreater(float(vm.target_vars["Session"]["wa_cr"]), init_r)
+
+    def test_7_v092_settings_real_runtime_rounded_rrects(self) -> None:
+        vm = _TurboWarpPenVM(self.raw_proj_dict)
+        vm.boot()
+        vm.run_shell("pkg install desktop")
+        vm.run_shell("startx desktop")
+        vm.run_shell("settings")
+        slot = vm.stage_lists["WIN_APP"].index("app1")
+        vm.stage_vars["vp_app"] = "app1"
+        vm.stage_vars["vp_x"] = float(vm.stage_lists["WIN_CX"][slot])
+        vm.stage_vars["vp_y"] = float(vm.stage_lists["WIN_CY"][slot])
+        vm.stage_vars["vp_w"] = float(vm.stage_lists["WIN_CW"][slot])
+        vm.stage_vars["vp_h"] = float(vm.stage_lists["WIN_CH"][slot])
+        vm.stage_vars["vp_focused"] = 1
+        vm.stage_vars["os_dt"] = 0.016
+        vm.broadcast("os:tick", targets_filter=("Runtime",))
+        for lst in ("DL_OP", "DL_X", "DL_Y", "DL_W", "DL_H", "DL_P1", "DL_P2", "DL_STR"):
+            vm.stage_lists[lst].clear()
+        vm.broadcast("app:draw", targets_filter=("Runtime",))
+        ops = vm.stage_lists["DL_OP"]
+        p1s = vm.stage_lists["DL_P1"]
+        fills = [float(p1s[i]) for i, op in enumerate(ops) if int(op) == DL_FILL_RRECT]
+        strokes = [float(p1s[i]) for i, op in enumerate(ops) if int(op) == DL_STROKE_RRECT]
+        self.assertGreater(len(fills), 10)
+        self.assertGreater(len(strokes), 10)
+        self.assertTrue(all(r > 0.0 for r in fills), f"All Settings fill_rrect must have r > 0, got {fills}")
+        self.assertTrue(all(r > 0.0 for r in strokes), f"All Settings stroke_rrect must have r > 0, got {strokes}")
 
 
 if __name__ == "__main__":

@@ -2881,7 +2881,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     with b.repeat_until(wm_i > wm_n):
                         b.set_var(dk_cur_w, wm_tw * dock_f[wm_i])
                         b.set_var(wm_slot, state.win_id.item_num(dock_ids[wm_i]))
-                        with b.if_((dk_cur_w >= 4).and_((wa_kind.ne(4)).or_(dock_ids[wm_i].ne(wa_win_id)))):
+                        with b.if_(dk_cur_w >= 4):
                             with b.if_else((wm_slot > 0).and_(state.win_min[wm_slot].eq(1))) as (dk_min_bg, dk_vis_bg):
                                 with dk_min_bg:
                                     with b.if_else(wm_hover_id.eq(10 + wm_i)) as (mh_y, mh_n):
@@ -2911,7 +2911,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                     with b.repeat_until(wm_i > wm_n):
                         b.set_var(dk_cur_w, wm_tw * dock_f[wm_i])
                         b.set_var(wm_slot, state.win_id.item_num(dock_ids[wm_i]))
-                        with b.if_((wm_slot > 0).and_(dk_cur_w >= 14 * wm_sc).and_((wa_kind.ne(4)).or_(dock_ids[wm_i].ne(wa_win_id)))):
+                        with b.if_((wm_slot > 0).and_(dk_cur_w >= 14 * wm_sc)):
                             b.call(icon_for_proc, state.win_app[wm_slot], state.win_title[wm_slot])
                             with b.if_else(state.win_min[wm_slot].eq(1)) as (tf_min, tf_vis):
                                 with tf_min:
@@ -2980,11 +2980,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 with wa_done:
                     b.call(finish_wa_proc)
                 with wa_run:
-                    with b.if_else(wa_kind.eq(3)) as (em_in, em_out):
-                        with em_in:
-                            b.call(ease_emph_proc, an_t, 1)
-                        with em_out:
-                            b.call(ease_emph_proc, an_t, 0)
+                    b.call(ease_emph_proc, an_t, 0)
                     b.set_vars(
                         [
                             (wa_cx, wa_sx + (wa_tx - wa_sx) * an_e),

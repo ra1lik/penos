@@ -275,10 +275,12 @@ class MotionTests(unittest.TestCase):
         self.assertGreater(sim.wa_ch, 100.0)  # easeOutCubic: 0.875
         sim.step(2.0 + ANIM_UNMIN_DUR + 0.01)
 
-        self.assertGreaterEqual(ANIM_CLOSE_DUR, 0.22)
+        self.assertAlmostEqual(ANIM_CLOSE_DUR, 0.17, places=3)
         sim.close_window(3.0, w1)
+        sim.step(3.0 + ANIM_CLOSE_DUR * 0.25)
+        self.assertGreater((300.0 - sim.wa_cw) / 300.0, 0.55)  # easeOutCubic at t=0.25 -> ~0.578
         sim.step(3.0 + ANIM_CLOSE_DUR * 0.5)
-        self.assertLess(sim.wa_cw, 150.0)  # easeOutQuad: smooth visible shrink (0.75 progress -> 75.0)
+        self.assertLess(sim.wa_cw, 50.0)  # easeOutCubic at t=0.5 -> ~37.5
         sim.step(3.0 + ANIM_CLOSE_DUR + 0.01)
 
         # 2. Launcher open/close/hover + Export banner + Dock pill (no overshoot outside [90, 502])
@@ -422,7 +424,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.1")
+        self.assertEqual(OS_VERSION, "0.9.2")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)

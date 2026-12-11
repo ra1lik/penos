@@ -1,4 +1,4 @@
-﻿"""Real Scratch-block tests for PenOS v0.7.0: PenPy Files app, syscalls, Sliders icon, unified launcher colors, and budget."""
+"""Real Scratch-block tests for PenOS v0.7.0: PenPy Files app, syscalls, Sliders icon, unified launcher colors, and budget."""
 from __future__ import annotations
 
 import os
@@ -38,7 +38,7 @@ class V070ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_no_native_files_sprite_and_builtin_files_ps_on_boot(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.1")
+        self.assertEqual(OS_VERSION, "0.9.2")
         target_names = [t["name"] for t in self.proj_dict["targets"]]
         self.assertNotIn("Files", target_names)
         self.assertEqual(len(target_names), 8)

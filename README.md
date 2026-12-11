@@ -9,8 +9,8 @@
 - **100% совместимость со Scratch 3.0**: `project.json` = `3.49 MiB` (`69.73%` от лимита 5 МБ), списки ≤ `200 000`, только стандартные блоки + расширение Pen.
 
 ## Быстрый запуск в TurboWarp
-1. Скачайте `penos-v0.9.1.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.9.1.sb3`).
-2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.9.1.sb3` и нажмите зелёный флаг.
+1. Скачайте `penos-v0.9.2.sb3` из раздела [Releases](../../releases) (или `dist/penos-v0.9.2.sb3`).
+2. Откройте [TurboWarp Editor](https://turbowarp.org/editor?fps=60) → **Файл → Загрузить с компьютера** → выберите `penos-v0.9.2.sb3` и нажмите зелёный флаг.
 3. Попробуйте в терминале:
    ```text
    pkg install desktop

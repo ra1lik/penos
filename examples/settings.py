@@ -1,4 +1,4 @@
-"""System Settings app for PenOS v0.9.1 built natively on ui.* and sys.*."""
+"""System Settings app for PenOS v0.9.2 built natively on ui.* and sys.*."""
 # @pkg name=Settings icon=gear bin=/bin/settings.ps data=/home/user/.config/settings
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max, round
 
@@ -87,7 +87,7 @@ default_wm: str = "desktop"
 cur_ui_scale: float = 1.0
 
 # --- Cached Telemetry ---
-os_ver: str = "0.9.1"
+os_ver: str = "0.9.2"
 cur_wm: str = "desktop"
 info_fps: str = "60"
 info_files: str = "0"
@@ -966,13 +966,9 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
         wbh = min(22.0, max(16.0, floor(h_wall * 0.25)))
         wby = y_wall + 22.0
         short_w = 1 if wbw < 48.0 else 0
-        seg_r = min(float(win_radius), wbh * 0.5)
         for i in range(3):
             wbx = lx + 8.0 + i * (wbw + 4.0)
-            hov_w = ui.hit(wbx, wby, wbw, wbh)
-            draw_rrect(wbx, wby, wbw, wbh, seg_r, col_surf if hov_w == 1 else col_card)
-            gfx.box(wbx, wby, wbw, wbh, 1.0, col_brd)
-            if hov_w == 1 and inp.mclick == 1:
+            if ui.button(wbx, wby, wbw, wbh, "", 0) == 1:
                 wid = WALL_IDS[i]
                 if cur_wall != wid:
                     cur_wall = wid
@@ -981,7 +977,7 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
                     set_status("Saved")
                     need_redraw = 1
         if cur_wall == "default" or cur_wall == "minimal" or cur_wall == "solid":
-            draw_rrect(lx + 8.0 + wall_seg_pos * (wbw + 4.0), wby, wbw, wbh, seg_r, col_acc)
+            ign_w = ui.button(lx + 8.0 + wall_seg_pos * (wbw + 4.0), wby, wbw, wbh, "", 1)
         for i in range(3):
             wbx = lx + 8.0 + i * (wbw + 4.0)
             wlbl: str = WALL_SHORT[i] if short_w == 1 else WALL_LABELS[i]
@@ -1037,20 +1033,16 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
         sbw = (rw2 - 16.0 - 8.0) / 3.0
         sbh = min(22.0, max(16.0, h_scale - 28.0))
         sby = y_scale + 23.0
-        s_r = min(float(win_radius), sbh * 0.5)
         for i in range(3):
             sbx = rx2 + 8.0 + i * (sbw + 4.0)
-            hov_s = ui.hit(sbx, sby, sbw, sbh)
-            draw_rrect(sbx, sby, sbw, sbh, s_r, col_surf if hov_s == 1 else col_card)
-            gfx.box(sbx, sby, sbw, sbh, 1.0, col_brd)
-            if hov_s == 1 and inp.mclick == 1:
+            if ui.button(sbx, sby, sbw, sbh, "", 0) == 1:
                 if abs(cur_ui_scale - SCALE_VALS[i]) > 0.01:
                     cur_ui_scale = SCALE_VALS[i]
                     sys.cfg_set("ui_scale", SCALE_STRS[i])
                     sync_indicator_targets()
                     set_status("Saved")
                     need_redraw = 1
-        draw_rrect(rx2 + 8.0 + scale_seg_pos * (sbw + 4.0), sby, sbw, sbh, s_r, col_acc)
+        ign_s = ui.button(rx2 + 8.0 + scale_seg_pos * (sbw + 4.0), sby, sbw, sbh, "", 1)
         for i in range(3):
             sbx = rx2 + 8.0 + i * (sbw + 4.0)
             slbl: str = SCALE_LABELS[i]
@@ -1843,24 +1835,18 @@ def draw() -> None:
 
     gfx.text(10.0, 9.0, 10.0, col_txt, "Settings", 0)
 
-    col_card = ui.color("card")
     col_acc_txt = ui.color("accent_text")
     tab_w = sidebar_w - 16.0
     tab_h = calc_tab_h(h)
-    tab_r = tab_h * 0.5 if win_radius > 0 else 0.0
 
     # Layer 1: inactive tab pills & click detection
     for i in range(6):
         ty = tab_y_for(i, tab_h)
-        hov_t = ui.hit(8.0, ty, tab_w, tab_h)
-        bg_t = col_brd if hov_t == 1 else col_card
-        draw_rrect(8.0, ty, tab_w, tab_h, tab_r, bg_t)
-        gfx.box(8.0, ty, tab_w, tab_h, 1.0, col_brd)
-        if hov_t == 1 and inp.mclick == 1:
+        if ui.tab(8.0, ty, tab_w, tab_h, "", 0) == 1:
             switch_tab(i)
 
     # Layer 2: single sliding accent pill at floating ind_y
-    draw_rrect(8.0, ind_y, tab_w, tab_h, tab_r, col_acc)
+    ign_t = ui.tab(8.0, ind_y, tab_w, tab_h, "", 1)
 
     # Layer 3: tab labels with midpoint contrast switch
     tot_d = abs(ind_target_y - ind_start_y)

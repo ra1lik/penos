@@ -1,4 +1,4 @@
-﻿"""Automated tests for PenOS Stage 6 (v0.6.0): M3 Expressive UI, rrect, App Launcher, mwheel."""
+"""Automated tests for PenOS Stage 6 (v0.6.0): M3 Expressive UI, rrect, App Launcher, mwheel."""
 from __future__ import annotations
 
 import os
@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage6Tests(unittest.TestCase):
     def test_stage6_m3_expressive_rrect_launcher_and_mwheel(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.1")
+        self.assertEqual(OS_VERSION, "0.9.2")
         self.assertEqual(DL_FILL_RRECT, 18)
         self.assertEqual(DL_STROKE_RRECT, 19)
         self.assertGreater(DESK_BAR_H, DESK_DOCK_H)

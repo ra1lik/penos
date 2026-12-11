@@ -1,4 +1,4 @@
-﻿"""Tests for PenOS v0.6.8 release optimization: sb3gen IDs/comments, Demo & VFS cleanup, and <68% budget."""
+"""Tests for PenOS v0.6.8 release optimization: sb3gen IDs/comments, Demo & VFS cleanup, and <68% budget."""
 from __future__ import annotations
 
 import json
@@ -25,7 +25,7 @@ class V068OptimizationTests(unittest.TestCase):
         cls.report = validate_project(cls.proj_dict)
 
     def test_twconfig_preserved_comments_stripped_and_no_dangling_refs(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.1")
+        self.assertEqual(OS_VERSION, "0.9.2")
         targets = self.proj_dict["targets"]
         stage = targets[0]
 
