@@ -71,6 +71,9 @@ def build_tty_procs(
     tty_line_i = sp.add_var("tty_line_i", 0)
     tty_hdr_h = sp.add_var("tty_hdr_h", TTY_HDR_H)
     tty_is_gui = sp.add_var("tty_is_gui", 0)
+    tty_scr_i = sp.add_var("tty_scr_i", 0)
+    tty_scr_px = sp.add_var("tty_scr_px", 0)
+    tty_sb_col = sp.add_var("tty_sb_col", 0x888888)
 
     pv_pfx = sp.add_var("pv_pfx", "")
     pv_full = sp.add_var("pv_full", "")
@@ -100,16 +103,25 @@ def build_tty_procs(
             )
             with b.if_(sb_page_out < 1):
                 b.set_var(sb_page_out, 1)
-            dl.fill_rrect(state.vp_x + state.vp_w - SB_W - SB_PAD_R, sb_y, SB_W, sb_h, SB_R, 0x000000)
+            dl.fill_rrect(state.vp_x + state.vp_w - SB_W - SB_PAD_R, sb_y, SB_W, sb_h, SB_R, 0x222222)
             b.set_var(sb_th_out, floor((tty_out_rows / tty_n) * sb_h))
             b.clamp_var(sb_th_out, 14, sb_h)
             b.set_var(sb_span_out, sb_h - sb_th_out)
             b.set_var(
                 sb_ty_out,
-                sb_y + floor(((tty_max_scr - tty_eff_scr) / tty_max_scr) * sb_span_out),
+                sb_y + ((tty_max_scr - tty_eff_scr) / tty_max_scr) * sb_span_out,
             )
             b.clamp_var(sb_ty_out, sb_y, sb_y + sb_span_out)
-            dl.fill_rrect(state.vp_x + state.vp_w - SB_W - SB_PAD_R, sb_ty_out, SB_W, sb_th_out, SB_R, 0xFFFFFF)
+            with b.if_else(sb_drag.eq(1)) as (sb_d, sb_nd):
+                with sb_d:
+                    b.set_var(tty_sb_col, 0xFFFFFF)
+                with sb_nd:
+                    with b.if_else(sb_hover.eq(1)) as (sb_h_y, sb_h_n):
+                        with sb_h_y:
+                            b.set_var(tty_sb_col, 0xCCCCCC)
+                        with sb_h_n:
+                            b.set_var(tty_sb_col, 0x888888)
+            dl.fill_rrect(state.vp_x + state.vp_w - SB_W - SB_PAD_R, sb_ty_out, SB_W, sb_th_out, SB_R, tty_sb_col)
 
     with b.def_proc(
         "tty_build_prompt_view",
@@ -180,7 +192,7 @@ def build_tty_procs(
 
         with b.if_else(tty_n <= tty_out_rows) as (short_buf, scrolled_buf):
             with short_buf:
-                b.set_var(tty_eff_scr, 0)
+                b.set_vars([(tty_eff_scr, 0), (tty_scr_i, 0), (tty_scr_px, 0)])
                 with b.if_(state.vp_anim.eq(0)):
                     b.set_var(state.tty_scroll, 0)
                 b.set_vars(
@@ -197,7 +209,9 @@ def build_tty_procs(
                 b.clamp_var(tty_eff_scr, 0, tty_max_scr)
                 with b.if_(state.vp_anim.eq(0)):
                     b.set_var(state.tty_scroll, tty_eff_scr)
-                b.set_var(tty_vis_e, tty_n - tty_eff_scr)
+                b.set_var(tty_scr_i, floor(tty_eff_scr))
+                b.set_var(tty_scr_px, (tty_eff_scr - tty_scr_i) * TTY_LINE_H)
+                b.set_var(tty_vis_e, tty_n - tty_scr_i)
                 with b.if_else(tty_is_gui.eq(1)) as (gui_bot, tty_top):
                     with gui_bot:
                         b.set_var(tty_in_y, state.vp_y + state.vp_h - TTY_PAD_Y - TTY_LINE_H)
@@ -208,16 +222,16 @@ def build_tty_procs(
                             b.set_var(tty_vis_s, 1)
                         b.set_var(
                             tty_start_y,
-                            tty_in_y - (tty_vis_e - tty_vis_s + 1) * TTY_LINE_H,
+                            tty_in_y - (tty_vis_e - tty_vis_s + 1) * TTY_LINE_H + tty_scr_px,
                         )
                     with tty_top:
-                        b.set_vars(
-                            [
-                                (tty_vis_s, tty_vis_e - tty_out_rows + 1),
-                                (tty_start_y, state.vp_y + tty_hdr_h + TTY_PAD_Y),
-                                (tty_in_y, state.vp_y + tty_hdr_h + TTY_PAD_Y + tty_out_rows * TTY_LINE_H),
-                            ]
-                        )
+                        b.set_var(tty_vis_s, tty_vis_e - tty_out_rows + 1)
+                        with b.if_((tty_scr_px > 0).and_(tty_vis_s > 1)):
+                            b.change_var(tty_vis_s, -1)
+                            b.set_var(tty_start_y, state.vp_y + tty_hdr_h + TTY_PAD_Y - TTY_LINE_H + tty_scr_px)
+                        with b.if_((tty_scr_px <= 0).or_(tty_vis_s <= 1)):
+                            b.set_var(tty_start_y, state.vp_y + tty_hdr_h + TTY_PAD_Y + tty_scr_px)
+                        b.set_var(tty_in_y, state.vp_y + tty_hdr_h + TTY_PAD_Y + tty_out_rows * TTY_LINE_H)
 
         # GUI windowed path (Session already pushed clip_push(vp_x, vp_y, vp_w, vp_h))
         with b.if_(tty_is_gui.eq(1)):
@@ -237,6 +251,7 @@ def build_tty_procs(
                     b.change_var(tty_row_i, 1)
 
                 b.call(prompt_view_proc)
+                dl.fill_rect(state.vp_x, tty_in_y - 1, state.vp_w, state.vp_y + state.vp_h - tty_in_y + 1, 0x000000)
                 dl.text(pv_disp, state.vp_x + TTY_PAD_X, tty_in_y, TTY_FONT_SIZE, 0xFFFFFF, 1)
                 with b.if_else(state.vp_focused.eq(1)) as (foc_y, foc_n):
                     with foc_y:
@@ -296,19 +311,21 @@ def build_tty_procs(
                     1,
                 )
 
-            # Output lines
+            # Output lines (clipped between header and prompt)
+            dl.clip_push(state.vp_x, state.vp_y + TTY_HDR_H + 1, state.vp_w, tty_in_y - (state.vp_y + TTY_HDR_H + 1))
             b.set_vars([(tty_line_i, tty_vis_s), (tty_row_i, 0)])
             with b.repeat_until(tty_line_i > tty_vis_e):
                 dl.text(
                     state.tty_lines[tty_line_i],
                     state.vp_x + TTY_PAD_X,
-                    state.vp_y + TTY_HDR_H + TTY_PAD_Y + tty_row_i * TTY_LINE_H,
+                    tty_start_y + tty_row_i * TTY_LINE_H,
                     TTY_FONT_SIZE,
                     0xFFFFFF,
                     1,
                 )
                 b.change_var(tty_line_i, 1)
                 b.change_var(tty_row_i, 1)
+            dl.clip_pop()
 
             # Active input line & cursor
             b.call(prompt_view_proc)

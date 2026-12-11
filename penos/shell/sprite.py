@@ -1,7 +1,7 @@
 """Shell sprite assembly: TTY state, input event loop, history, and viewport draw."""
 from __future__ import annotations
 
-from sb3gen import BlockBuilder, Project, Sprite, answer, contains, floor, join, letter_of, not_, round_, str_length
+from sb3gen import BlockBuilder, Project, Sprite, abs_, answer, contains, floor, join, letter_of, not_, round_, str_length
 
 from ..config import (
     COL_TERM_CYAN,
@@ -76,6 +76,10 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     sh_sb_max = sp.add_var("sh_sb_max", 0)
     sh_sb_page = sp.add_var("sh_sb_page", 1)
     sh_sb_frac = sp.add_var("sh_sb_frac", 0)
+    tty_scroll_tgt = sp.add_var("tty_scroll_tgt", 0)
+    tty_scroll_prev = sp.add_var("tty_scroll_prev", 0)
+    sh_sb_alpha = sp.add_var("sh_sb_alpha", 0)
+    sh_sb_diff = sp.add_var("sh_sb_diff", 0)
 
     tty_draw_proc = build_tty_procs(
         sp,
@@ -120,7 +124,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         b.set_vars([(sh_input, bs_tmp), (sh_cursor, new_cur), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
         with b.if_else(state.tty_scroll > 0) as (sp_scr, sp_nscr):
             with sp_scr:
-                b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+                b.set_vars([(state.tty_scroll, 0), (tty_scroll_tgt, 0), (tty_scroll_prev, 0), (state.os_dirty, DIRTY_FULL)])
             with sp_nscr:
                 with b.if_(state.os_dirty.eq(0)):
                     b.set_var(state.os_dirty, DIRTY_PARTIAL)
@@ -133,6 +137,9 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     with b.def_proc("sh_tick", [], warp=True) as (tick_proc, _):
         b.set_var(ev_n, state.kb_evt_type.length())
 
+        with b.if_(state.tty_scroll.ne(tty_scroll_prev)):
+            b.set_vars([(tty_scroll_tgt, state.tty_scroll), (tty_scroll_prev, state.tty_scroll)])
+
         # Active scrollbar thumb drag
         with b.if_(sh_sb_drag.eq(1)):
             with b.if_else(state.ms_down.eq(0)) as (shd_end, shd_cont):
@@ -142,11 +149,18 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                     with b.if_((sh_sb_max > 0).and_(sh_sb_span > 0)):
                         b.set_var(sh_sb_frac, (state.ms_y - sh_sb_off - sh_sb_y) / sh_sb_span)
                         b.clamp_var(sh_sb_frac, 0, 1)
-                        b.set_var(bs_k, round_((1 - sh_sb_frac) * sh_sb_max))
+                        b.set_var(bs_k, (1 - sh_sb_frac) * sh_sb_max)
                         b.clamp_var(bs_k, 0, sh_sb_max)
                         with b.if_(bs_k.ne(state.tty_scroll)):
-                            b.set_var(state.tty_scroll, bs_k)
-                            b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+                            b.set_vars(
+                                [
+                                    (state.tty_scroll, bs_k),
+                                    (tty_scroll_tgt, bs_k),
+                                    (tty_scroll_prev, bs_k),
+                                    (state.os_dirty, DIRTY_FULL),
+                                    (state.app_dirty_term, DIRTY_FULL),
+                                ]
+                            )
             b.stop_this_script()
 
         # Scrollbar hover highlight (zero idle redraws)
@@ -176,17 +190,17 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
             .and_(state.ms_y < sh_sb_y + sh_sb_h)
         ):
             with b.if_else(
-                (state.ms_y >= sh_sb_ty).and_(state.ms_y < sh_sb_ty + sh_sb_th)
+                (state.ms_y >= sh_sb_ty).and_(state.ms_y <= sh_sb_ty + sh_sb_th)
             ) as (sh_hit_th, sh_hit_tr):
                 with sh_hit_th:
                     b.set_vars([(sh_sb_drag, 1), (sh_sb_off, state.ms_y - sh_sb_ty)])
                 with sh_hit_tr:
                     with b.if_else(state.ms_y < sh_sb_ty) as (sh_tr_up, sh_tr_dn):
                         with sh_tr_up:
-                            b.change_var(state.tty_scroll, sh_sb_page)
+                            b.change_var(tty_scroll_tgt, sh_sb_page)
                         with sh_tr_dn:
-                            b.change_var(state.tty_scroll, 0 - sh_sb_page)
-                    b.clamp_var(state.tty_scroll, 0, sh_sb_max)
+                            b.change_var(tty_scroll_tgt, 0 - sh_sb_page)
+                    b.clamp_var(tty_scroll_tgt, 0, sh_sb_max)
             b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
             b.stop_this_script()
 
@@ -211,8 +225,21 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                     b.set_var(max_scr, state.tty_lines.length() - (state.tty_rows - 1))
             with b.if_(max_scr < 0):
                 b.set_var(max_scr, 0)
-            b.change_var(state.tty_scroll, state.ms_wheel * 3)
-            b.clamp_var(state.tty_scroll, 0, max_scr)
+            b.change_var(tty_scroll_tgt, state.ms_wheel * 2.5)
+            b.clamp_var(tty_scroll_tgt, 0, max_scr)
+            b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
+
+        # Smooth exponential scroll easing
+        with b.if_(tty_scroll_tgt.ne(state.tty_scroll)):
+            b.set_var(sh_sb_diff, tty_scroll_tgt - state.tty_scroll)
+            with b.if_else(abs_(sh_sb_diff) * TTY_LINE_H < 0.25) as (sh_snap, sh_ease):
+                with sh_snap:
+                    b.set_var(state.tty_scroll, tty_scroll_tgt)
+                with sh_ease:
+                    b.set_var(sh_sb_alpha, state.os_dt * 14)
+                    b.clamp_var(sh_sb_alpha, 0, 1)
+                    b.change_var(state.tty_scroll, sh_sb_diff * sh_sb_alpha)
+            b.set_var(tty_scroll_prev, state.tty_scroll)
             b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
 
         # In GUI mode, only blink & read keyboard when Session routes focus to "term"
@@ -253,7 +280,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                     with ctrl_ch:
                         with b.if_((ev_v.eq("v")).and_(state.sys_clipboard.ne(""))):
                             b.call(ins_proc, state.sys_clipboard)
-                            b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+                            b.set_vars([(state.tty_scroll, 0), (tty_scroll_tgt, 0), (tty_scroll_prev, 0), (state.os_dirty, DIRTY_FULL)])
                         with b.if_((ev_v.eq("c")).and_(sh_input.ne(""))):
                             b.set_vars([(state.sys_clipboard, sh_input), (state.os_clipboard, sh_input)])
                     with norm_ch:
@@ -295,7 +322,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                     b.set_vars([(sh_cursor, str_length(sh_input)), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
                     with b.if_else(state.tty_scroll > 0) as (hu_scr, hu_nscr):
                         with hu_scr:
-                            b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+                            b.set_vars([(state.tty_scroll, 0), (tty_scroll_tgt, 0), (tty_scroll_prev, 0), (state.os_dirty, DIRTY_FULL)])
                         with hu_nscr:
                             with b.if_(state.os_dirty.eq(0)):
                                 b.set_var(state.os_dirty, DIRTY_PARTIAL)
@@ -311,7 +338,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                     b.set_vars([(sh_cursor, str_length(sh_input)), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
                     with b.if_else(state.tty_scroll > 0) as (hd_scr, hd_nscr):
                         with hd_scr:
-                            b.set_vars([(state.tty_scroll, 0), (state.os_dirty, DIRTY_FULL)])
+                            b.set_vars([(state.tty_scroll, 0), (tty_scroll_tgt, 0), (tty_scroll_prev, 0), (state.os_dirty, DIRTY_FULL)])
                         with hd_nscr:
                             with b.if_(state.os_dirty.eq(0)):
                                 b.set_var(state.os_dirty, DIRTY_PARTIAL)
@@ -335,7 +362,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_vars([(state.paste_target, "term"), (state.paste_pending, 1)])
                         b.stop_this_script()
                     with norm_ent:
-                        b.set_vars([(state.tty_scroll, 0), (cursor_on, 1), (cur_t, 0)])
+                        b.set_vars([(state.tty_scroll, 0), (tty_scroll_tgt, 0), (tty_scroll_prev, 0), (cursor_on, 1), (cur_t, 0)])
                         cw.write(
                             join("user@penos:", join(state.sh_cwd_path, join("$ ", sh_input))),
                             COL_TERM_TEXT,
@@ -377,6 +404,8 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                 (sh_sb_hover, 0),
                 (sh_sb_vis, 0),
                 (state.tty_scroll, 0),
+                (tty_scroll_tgt, 0),
+                (tty_scroll_prev, 0),
                 (state.sh_cwd_id, 1),
                 (state.sh_cwd_path, "/"),
             ]
@@ -536,6 +565,8 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                 b.set_vars(
                     [
                         (state.tty_scroll, 0),
+                        (tty_scroll_tgt, 0),
+                        (tty_scroll_prev, 0),
                         (state.os_dirty, DIRTY_FULL),
                         (state.app_dirty_term, DIRTY_FULL),
                     ]

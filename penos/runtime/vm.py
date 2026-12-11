@@ -254,17 +254,16 @@ def build_vm_procs(
         b.replace_item(vm.vval, cur_var_base + 12, 0)
         b.replace_item(vm.vval, cur_var_base + 13, 0)
         b.replace_item(vm.vval, cur_var_base + 14, 0)
-        with b.if_(
-            (state.wm_ms_busy.eq(0))
-            .and_(state.wm_ms_target.eq(cur_app_name))
-            .and_(va >= 0)
-            .and_(va < vw)
-            .and_(vb >= 0)
-            .and_(vb < vh)
-        ):
+        with b.if_((state.wm_ms_busy.eq(0)).and_(state.wm_ms_target.eq(cur_app_name))):
             with b.if_(state.ms_down.eq(1)):
                 b.replace_item(vm.vval, cur_var_base + 11, 1)
-            with b.if_(state.ms_pressed.eq(1)):
+            with b.if_(
+                (state.ms_pressed.eq(1))
+                .and_(va >= 0)
+                .and_(va < vw)
+                .and_(vb >= 0)
+                .and_(vb < vh)
+            ):
                 with b.if_else(state.kb_shift.eq(1)) as (sh_c, norm_c):
                     with sh_c:
                         b.replace_item(vm.vval, cur_var_base + 14, 1)

@@ -1,4 +1,4 @@
-"""System Settings app for PenOS v0.8.1 built natively on ui.* and sys.*."""
+"""System Settings app for PenOS v0.8.2 built natively on ui.* and sys.*."""
 # @pkg name=Settings icon=gear bin=/bin/settings.ps data=/home/user/.config/settings
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max, round
 
@@ -82,7 +82,7 @@ cursor_blink: int = 1
 default_wm: str = "desktop"
 
 # --- Cached Telemetry ---
-os_ver: str = "0.8.1"
+os_ver: str = "0.8.2"
 cur_wm: str = "desktop"
 info_fps: str = "60"
 info_files: str = "0"
@@ -96,7 +96,11 @@ status_msg: str = ""
 status_t: float = 0.0
 refresh_t: float = 0.0
 scroll_y: float = 0.0
+scroll_target: float = 0.0
 max_scroll: float = 0.0
+sb_drag: int = 0
+sb_hover: int = 0
+sb_off: float = 0.0
 
 # Input tab interactive state
 dbl_last_t: float = -10.0
@@ -380,11 +384,13 @@ def init() -> None:
 
 
 def switch_tab(idx: int) -> None:
-    global active_tab, scroll_y, confirm_del_idx, confirm_del_t, confirm_reset, confirm_reset_t, refresh_t, need_redraw
+    global active_tab, scroll_y, scroll_target, sb_drag, confirm_del_idx, confirm_del_t, confirm_reset, confirm_reset_t, refresh_t, need_redraw
     if active_tab == idx:
         return
     active_tab = idx
     scroll_y = 0.0
+    scroll_target = 0.0
+    sb_drag = 0
     confirm_del_idx = -1
     confirm_del_t = 0.0
     confirm_reset = 0
@@ -400,7 +406,7 @@ def switch_tab(idx: int) -> None:
 
 
 def tick() -> None:
-    global need_redraw, status_msg, status_t, refresh_t, scroll_y
+    global need_redraw, status_msg, status_t, refresh_t, scroll_y, scroll_target, sb_drag, sb_hover, sb_off
     global blink_t, blink_vis, confirm_del_idx, confirm_del_t, confirm_reset, confirm_reset_t
     global pending_app_refresh, prev_mx, prev_my, prev_w, prev_h, prev_focused
 
@@ -477,18 +483,76 @@ def tick() -> None:
             blink_vis = 1
             need_redraw = 1
 
-    # Mouse wheel scrolling in 1-column narrow mode
-    if inp.mwheel != 0 and max_scroll > 0.0:
-        scroll_y = clamp_float(scroll_y - inp.mwheel * 24.0, 0.0, max_scroll)
-        need_redraw = 1
-
+    # Interactive scrollbar & smooth per-pixel scrolling in 1-column narrow mode
     w_now = sys.w
     h_now = sys.h
+    if w_now < 420.0 and max_scroll > 0.0:
+        sb_y = 8.0
+        sb_h = max(100.0, h_now - 16.0)
+        sb_th = max(18.0, sb_h * (sb_h / (sb_h + max_scroll)))
+        if sb_th > sb_h:
+            sb_th = sb_h
+        span = max(1.0, sb_h - sb_th)
+        scroll_y = clamp_float(scroll_y, 0.0, max_scroll)
+        ty = sb_y + (scroll_y / max_scroll) * span
+
+        new_hov = 1 if (inp.mx >= w_now - 12.0 and inp.mx < w_now and inp.my >= sb_y and inp.my < sb_y + sb_h) else 0
+        if new_hov != sb_hover:
+            sb_hover = new_hov
+            need_redraw = 1
+
+        if sb_drag == 1:
+            if inp.mdown == 0 or inp.mrelease == 1:
+                sb_drag = 0
+                need_redraw = 1
+            else:
+                frac = clamp_float((inp.my - sb_off - sb_y) / span, 0.0, 1.0)
+                new_s = frac * max_scroll
+                if new_s != scroll_y or new_s != scroll_target:
+                    scroll_y = new_s
+                    scroll_target = new_s
+                    need_redraw = 1
+        elif inp.mclick == 1 and new_hov == 1:
+            if inp.my >= ty and inp.my <= ty + sb_th:
+                sb_drag = 1
+                sb_off = inp.my - ty
+            else:
+                step_px = max(24.0, sb_h * 0.85)
+                if inp.my < ty:
+                    scroll_target = clamp_float(scroll_target - step_px, 0.0, max_scroll)
+                else:
+                    scroll_target = clamp_float(scroll_target + step_px, 0.0, max_scroll)
+            need_redraw = 1
+    else:
+        sb_drag = 0
+        if sb_hover == 1:
+            sb_hover = 0
+            need_redraw = 1
+        if max_scroll <= 0.0:
+            scroll_y = 0.0
+            scroll_target = 0.0
+
+    if inp.mwheel != 0 and max_scroll > 0.0:
+        scroll_target = clamp_float(scroll_target - inp.mwheel * 36.0, 0.0, max_scroll)
+        need_redraw = 1
+
+    if sb_drag == 0:
+        scroll_target = clamp_float(scroll_target, 0.0, max_scroll)
+        diff = scroll_target - scroll_y
+        if abs(diff) > 0.0001:
+            if abs(diff) < 0.25:
+                scroll_y = scroll_target
+            else:
+                alpha = min(1.0, dt * 14.0)
+                scroll_y += diff * alpha
+            need_redraw = 1
+
     mx_now = inp.mx
     my_now = inp.my
 
     if (
         need_redraw == 1
+        or sb_drag == 1
         or inp.mclick == 1
         or inp.mrelease == 1
         or inp.mdown == 1
@@ -1520,11 +1584,11 @@ def draw() -> None:
     # Right workspace area first (so sidebar stays clean on top)
     pad = 8.0
     gap = 8.0
+    two_col = 1 if w >= 420.0 else 0
     rx = sidebar_w + pad
-    rw = max(80.0, w - sidebar_w - 2.0 * pad)
+    rw = max(80.0, w - sidebar_w - 2.0 * pad - (6.0 if two_col == 0 else 0.0))
     ry = pad
     rh = max(100.0, h - 2.0 * pad)
-    two_col = 1 if w >= 420.0 else 0
 
     if active_tab == 0:
         draw_appearance_tab(rx, ry, rw, rh, two_col, gap)
@@ -1539,11 +1603,16 @@ def draw() -> None:
     else:
         draw_system_tab(rx, ry, rw, rh, two_col, gap, w, h)
 
-    # Scrollbar indicator in 1-column mode when scrollable
+    # Scrollbar indicator in 1-column mode when scrollable (unified pill style)
     if two_col == 0 and max_scroll > 0.0:
         sb_h = max(18.0, rh * (rh / (rh + max_scroll)))
-        sb_y = ry + (rh - sb_h) * (scroll_y / max_scroll)
-        draw_rrect(w - 5.0, sb_y, 3.0, sb_h, 1.5, col_brd)
+        if sb_h > rh:
+            sb_h = rh
+        sb_y = ry + max(0.0, rh - sb_h) * (scroll_y / max_scroll)
+        sb_cx = w - 5.0
+        thumb_col = col_acc if sb_drag == 1 else (col_txt if sb_hover == 1 else col_mut)
+        gfx.line(sb_cx, ry + 2.0, sb_cx, ry + rh - 2.0, 4.0, col_surf)
+        gfx.line(sb_cx, sb_y + 2.0, sb_cx, sb_y + sb_h - 2.0, 4.0, thumb_col)
 
     # Left vertical sidebar
     gfx.rect(0.0, 0.0, sidebar_w, h, col_surf)

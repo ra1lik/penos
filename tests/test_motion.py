@@ -127,7 +127,7 @@ class MotionTests(unittest.TestCase):
         self.assertIsNotNone(sim._find_win(w1))
         self.assertIn(w1, sim.dock_ids)
 
-        sim.step(1.0 + ANIM_CLOSE_DUR * 0.5)
+        sim.step(1.0 + ANIM_CLOSE_DUR * 0.25)
         self.assertGreater(len(sim.live_draws), 0)
         self.assertEqual(sim.live_draws[-1][6], 320 - 2 * DESK_BORDER)
         self.assertIsNotNone(sim._find_win(w1))
@@ -263,17 +263,17 @@ class MotionTests(unittest.TestCase):
 
         sim.minimize_window(1.0, w1)
         sim.step(1.0 + ANIM_MIN_DUR * 0.5)
-        self.assertGreater(sim.wa_ch, 100.0)  # easeInCubic: starts slow (1 - 0.125 = 0.875)
+        self.assertLess(sim.wa_ch, 100.0)  # easeOutCubic: fast initial progress (1 - 0.875 = 0.125)
         sim.step(1.0 + ANIM_MIN_DUR + 0.01)
 
         sim.unminimize_window(2.0, w1)
         sim.step(2.0 + ANIM_UNMIN_DUR * 0.5)
-        self.assertGreater(sim.wa_ch, 100.0)  # easeOutQuart: 0.9375
+        self.assertGreater(sim.wa_ch, 100.0)  # easeOutCubic: 0.875
         sim.step(2.0 + ANIM_UNMIN_DUR + 0.01)
 
         sim.close_window(3.0, w1)
         sim.step(3.0 + ANIM_CLOSE_DUR * 0.5)
-        self.assertGreater(sim.wa_cw, 150.0)  # easeInCubic
+        self.assertLess(sim.wa_cw, 150.0)  # easeOutCubic
         sim.step(3.0 + ANIM_CLOSE_DUR + 0.01)
 
         # 2. Launcher open/close/hover + Export banner + Dock pill (no overshoot outside [90, 502])
@@ -417,7 +417,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.8.1")
+        self.assertEqual(OS_VERSION, "0.8.2")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)

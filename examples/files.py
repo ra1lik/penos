@@ -1,6 +1,6 @@
-"""Graphical File Manager (Files) for PenOS v0.8.1 built on ui.* and vfs.*."""
+"""Graphical File Manager (Files) for PenOS v0.8.2 built on ui.* and vfs.*."""
 # @pkg name=Files icon=files bin=/bin/files.ps
-from penos import app, gfx, inp, sys, ui, vfs, floor, min, max
+from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
 app.window("Files", 384, 236)
 
@@ -13,7 +13,11 @@ file_buf: list[str] = []
 
 cur_dir: str = "/home/user"
 sel_idx: int = 0
-scroll: int = 0
+scroll_y: float = 0.0
+scroll_target: float = 0.0
+sb_drag: int = 0
+sb_hover: int = 0
+sb_off: float = 0.0
 status_msg: str = ""
 cut_path: str = ""
 need_redraw: int = 1
@@ -29,6 +33,14 @@ prev_h: float = 0.0
 prev_foc: int = 1
 prev_mx: float = -1.0
 prev_my: float = -1.0
+
+
+def clamp_float(val: float, lo: float, hi: float) -> float:
+    if val < lo:
+        return lo
+    if val > hi:
+        return hi
+    return val
 
 
 def join_path(base: str, name: str) -> str:
@@ -70,7 +82,7 @@ def ends_with(s: str, suf: str) -> int:
 
 
 def load_dir(path: str) -> None:
-    global cur_dir, sel_idx, scroll, need_redraw
+    global cur_dir, sel_idx, scroll_y, scroll_target, sb_drag, need_redraw
     if vfs.isdir(path) == 0:
         path = "/"
     cur_dir = path
@@ -121,7 +133,9 @@ def load_dir(path: str) -> None:
             sel_idx = 0
     else:
         sel_idx = -1
-    scroll = 0
+    scroll_y = 0.0
+    scroll_target = 0.0
+    sb_drag = 0
     need_redraw = 1
 
 
@@ -282,24 +296,25 @@ def paste_from_clipboard() -> None:
         need_redraw = 1
 
 
-def clamp_scroll(vis: int) -> None:
-    global scroll
-    max_s = max(0, len(names) - vis)
-    if scroll < 0:
-        scroll = 0
-    if scroll > max_s:
-        scroll = max_s
+def clamp_scroll(list_h: float) -> None:
+    global scroll_y, scroll_target
+    max_s = max(0.0, len(names) * 18.0 - list_h)
+    scroll_y = clamp_float(scroll_y, 0.0, max_s)
+    scroll_target = clamp_float(scroll_target, 0.0, max_s)
 
 
-def ensure_sel_visible(vis: int) -> None:
-    global scroll
+def ensure_sel_visible(list_h: float) -> None:
+    global scroll_target
     if sel_idx < 0:
         return
-    if sel_idx < scroll:
-        scroll = sel_idx
-    elif sel_idx >= scroll + vis:
-        scroll = sel_idx - vis + 1
-    clamp_scroll(vis)
+    max_s = max(0.0, len(names) * 18.0 - list_h)
+    y_top = sel_idx * 18.0
+    y_bot = y_top + 18.0
+    if y_top < scroll_target:
+        scroll_target = y_top
+    elif y_bot > scroll_target + list_h:
+        scroll_target = y_bot - list_h
+    scroll_target = clamp_float(scroll_target, 0.0, max_s)
 
 
 def run_pending_action() -> None:
@@ -390,8 +405,14 @@ def init() -> None:
 
 
 def tick() -> None:
-    global pending_refresh, sel_idx, scroll, status_msg, need_redraw
+    global pending_refresh, sel_idx, scroll_y, scroll_target, sb_drag, sb_hover, sb_off, status_msg, need_redraw
     global click_t, click_idx, prev_w, prev_h, prev_foc, prev_mx, prev_my
+
+    dt = sys.dt
+    if dt < 0.0:
+        dt = 0.0
+    if dt > 0.1:
+        dt = 0.1
 
     if pending_refresh == 1:
         pending_refresh = 0
@@ -414,18 +435,85 @@ def tick() -> None:
         if inp.my < 45.0:
             need_redraw = 1
 
-    list_h = max(18.0, sys.h - 47.0 - 18.0)
-    vis = max(1, floor(list_h / 18.0))
+    list_y = 47.0
+    list_h = max(18.0, sys.h - list_y - 18.0)
+    total_h = max(1.0, len(names) * 18.0)
+    max_scr = max(0.0, total_h - list_h)
+    sb_y = list_y + 2.0
+    sb_h = max(12.0, list_h - 4.0)
+    has_sb = 1 if (max_scr > 0.0 and list_h > 16.0) else 0
+    sb_consumed = 0
 
-    if inp.mwheel != 0:
+    if has_sb == 1:
+        th = max(14.0, (list_h / total_h) * sb_h)
+        if th > sb_h:
+            th = sb_h
+        span = max(1.0, sb_h - th)
+        scroll_y = clamp_float(scroll_y, 0.0, max_scr)
+        ty = sb_y + (scroll_y / max_scr) * span
+
+        new_hov = 1 if (inp.mx >= sys.w - 12.0 and inp.mx < sys.w and inp.my >= sb_y and inp.my < sb_y + sb_h) else 0
+        if new_hov != sb_hover:
+            sb_hover = new_hov
+            need_redraw = 1
+
+        if sb_drag == 1:
+            sb_consumed = 1
+            if inp.mdown == 0 or inp.mrelease == 1:
+                sb_drag = 0
+                need_redraw = 1
+            else:
+                frac = clamp_float((inp.my - sb_off - sb_y) / span, 0.0, 1.0)
+                new_s = frac * max_scr
+                if new_s != scroll_y or new_s != scroll_target:
+                    scroll_y = new_s
+                    scroll_target = new_s
+                    need_redraw = 1
+        elif inp.mclick == 1 and new_hov == 1:
+            sb_consumed = 1
+            if inp.my >= ty and inp.my <= ty + th:
+                sb_drag = 1
+                sb_off = inp.my - ty
+            else:
+                step_px = max(18.0, list_h * 0.85)
+                if inp.my < ty:
+                    scroll_target = clamp_float(scroll_target - step_px, 0.0, max_scr)
+                else:
+                    scroll_target = clamp_float(scroll_target + step_px, 0.0, max_scr)
+            need_redraw = 1
+    else:
+        sb_drag = 0
+        if sb_hover == 1:
+            sb_hover = 0
+            need_redraw = 1
+        scroll_y = 0.0
+        scroll_target = 0.0
+
+    if inp.mwheel != 0 and max_scr > 0.0:
         if 0.0 <= inp.mx < sys.w and 0.0 <= inp.my < sys.h:
-            scroll -= inp.mwheel * 2
-            clamp_scroll(vis)
+            scroll_target = clamp_float(scroll_target - inp.mwheel * 36.0, 0.0, max_scr)
+            need_redraw = 1
+
+    if sb_drag == 0:
+        scroll_target = clamp_float(scroll_target, 0.0, max_scr)
+        diff = scroll_target - scroll_y
+        if abs(diff) > 0.0001:
+            if abs(diff) < 0.25:
+                scroll_y = scroll_target
+            else:
+                alpha = min(1.0, dt * 14.0)
+                scroll_y += diff * alpha
             need_redraw = 1
 
     if sys.focused == 1:
-        if inp.mclick == 1 and inp.my >= 47.0 and inp.my < sys.h - 18.0 and 0.0 <= inp.mx < sys.w:
-            idx = scroll + floor((inp.my - 47.0) / 18.0)
+        if (
+            sb_consumed == 0
+            and inp.mclick == 1
+            and inp.my >= list_y
+            and inp.my < sys.h - 18.0
+            and 0.0 <= inp.mx < (sys.w - 12.0 if has_sb == 1 else sys.w)
+        ):
+            idx = floor((inp.my - list_y + scroll_y) / 18.0)
             if 0 <= idx < len(names):
                 if types[idx] != "f" or inp.shift == 1:
                     sel_idx = idx
@@ -456,13 +544,13 @@ def tick() -> None:
         elif k == "up":
             if sel_idx > 0:
                 sel_idx -= 1
-                ensure_sel_visible(vis)
+                ensure_sel_visible(list_h)
                 status_msg = ""
                 need_redraw = 1
         elif k == "down":
             if sel_idx < len(names) - 1:
                 sel_idx += 1
-                ensure_sel_visible(vis)
+                ensure_sel_visible(list_h)
                 status_msg = ""
                 need_redraw = 1
         elif k == "enter":
@@ -474,7 +562,7 @@ def tick() -> None:
         elif k == "c" or k == "C":
             copy_selected_file()
 
-    if need_redraw == 1 or inp.mclick == 1:
+    if need_redraw == 1 or sb_drag == 1 or inp.mclick == 1:
         need_redraw = 0
         app.redraw()
 
@@ -514,6 +602,49 @@ def draw() -> None:
 
     gfx.clear(col_bg)
 
+    # Directory listing (drawn before top/bottom bars so scrolled rows clip cleanly)
+    list_y = 47.0
+    list_h = max(18.0, h - list_y - 18.0)
+    clamp_scroll(list_h)
+
+    total = len(names)
+    total_h = max(1.0, total * 18.0)
+    max_scr = max(0.0, total_h - list_h)
+    has_sb = 1 if (max_scr > 0.0 and list_h > 16.0) else 0
+    row_w = w - (14.0 if has_sb == 1 else 8.0)
+    name_max = max(6, floor((row_w - 76.0) / 6.7))
+
+    idx = max(0, floor(scroll_y / 18.0))
+    while idx < total:
+        ry = list_y + idx * 18.0 - scroll_y
+        if ry >= list_y + list_h:
+            break
+        tp = types[idx]
+        nm = names[idx]
+        if idx == sel_idx:
+            gfx.rect(4.0, ry, row_w, 16.0, col_card)
+            gfx.box(4.0, ry, row_w, 16.0, 1.0, col_acc)
+        draw_row_icon(8.0, ry + 3.0, tp, nm, col_acc, col_txt, col_mut)
+        gfx.text(22.0, ry + 3.0, 10.0, col_txt, trim_str(nm, name_max), 1)
+        if tp == "d":
+            gfx.text(row_w - 28.0, ry + 3.0, 9.0, col_mut, "dir", 1)
+        elif tp == "f":
+            gfx.text(row_w - 44.0, ry + 3.0, 9.0, col_mut, f"{sizes[idx]} B", 1)
+        idx += 1
+
+    # Scrollbar (unified pill style)
+    if has_sb == 1:
+        sb_y = list_y + 2.0
+        sb_h = list_h - 4.0
+        sb_cx = w - 5.0
+        sb_th = max(14.0, sb_h * (list_h / total_h))
+        if sb_th > sb_h:
+            sb_th = sb_h
+        sb_ty = sb_y + max(0.0, sb_h - sb_th) * (scroll_y / max_scr)
+        thumb_col = col_acc if sb_drag == 1 else (col_txt if sb_hover == 1 else col_mut)
+        gfx.line(sb_cx, sb_y + 2.0, sb_cx, sb_y + sb_h - 2.0, 4.0, col_surf)
+        gfx.line(sb_cx, sb_ty + 2.0, sb_cx, sb_ty + sb_th - 2.0, 4.0, thumb_col)
+
     # Top two-row toolbar
     gfx.rect(0.0, 0.0, w, 45.0, col_surf)
     gfx.line(0.0, 45.0, w, 45.0, 1.0, col_brd)
@@ -532,80 +663,41 @@ def draw() -> None:
         load_dir(cur_dir)
         status_msg = "Refreshed"
 
-    # Row 2: New, Copy, Paste, Rename, Delete, Open, Edit
-    s = min(1.0, (w - 32.0) / 330.0)
+    # Row 2: New, Copy, Paste, Rename, Delete, Open, Edit (fractional slots, zero resize jitter)
+    unit = max(140.0, w - 32.0) / 330.0
     bx = 4.0
-    bw0 = floor(38.0 * s)
+    bw0 = 38.0 * unit
     if ui.button(bx, 24.0, bw0, 17.0, "New", 0) == 1:
         pending_act = 1
         need_redraw = 1
     bx += bw0 + 4.0
-    bw1 = floor(44.0 * s)
+    bw1 = 44.0 * unit
     if ui.button(bx, 24.0, bw1, 17.0, "Copy", 0) == 1:
         copy_selected_file()
     bx += bw1 + 4.0
-    bw2 = floor(48.0 * s)
+    bw2 = 48.0 * unit
     if ui.button(bx, 24.0, bw2, 17.0, "Paste", 0) == 1:
         paste_from_clipboard()
     bx += bw2 + 4.0
-    bw3 = floor(56.0 * s)
+    bw3 = 56.0 * unit
     if ui.button(bx, 24.0, bw3, 17.0, "Rename", 0) == 1:
         pending_act = 2
         need_redraw = 1
     bx += bw3 + 4.0
-    bw4 = floor(56.0 * s)
+    bw4 = 56.0 * unit
     if ui.button(bx, 24.0, bw4, 17.0, "Delete", 0) == 1:
         pending_act = 3
         need_redraw = 1
     bx += bw4 + 4.0
-    bw5 = floor(44.0 * s)
+    bw5 = 44.0 * unit
     if ui.button(bx, 24.0, bw5, 17.0, "Open", 1) == 1:
         open_item(sel_idx)
     bx += bw5 + 4.0
-    bw6 = max(24.0, w - bx - 4.0)
+    bw6 = max(20.0, w - bx - 4.0)
     if ui.button(bx, 24.0, bw6, 17.0, "Edit", 0) == 1:
         if 0 <= sel_idx < len(names) and types[sel_idx] == "f":
             sys.open_editor(join_path(cur_dir, names[sel_idx]))
             status_msg = "Edit " + names[sel_idx]
-
-    # Directory listing
-    list_y = 47.0
-    list_h = max(18.0, h - list_y - 18.0)
-    vis = max(1, floor(list_h / 18.0))
-    clamp_scroll(vis)
-
-    total = len(names)
-    has_sb = 1 if total > vis else 0
-    row_w = w - (14.0 if has_sb == 1 else 8.0)
-    name_max = max(6, floor((row_w - 76.0) / 6.7))
-
-    row = 0
-    while row < vis:
-        idx = scroll + row
-        if idx >= total:
-            break
-        ry = list_y + row * 18.0
-        tp = types[idx]
-        nm = names[idx]
-        if idx == sel_idx:
-            gfx.rect(4.0, ry, row_w, 16.0, col_card)
-            gfx.box(4.0, ry, row_w, 16.0, 1.0, col_acc)
-        draw_row_icon(8.0, ry + 3.0, tp, nm, col_acc, col_txt, col_mut)
-        gfx.text(22.0, ry + 3.0, 10.0, col_txt, trim_str(nm, name_max), 1)
-        if tp == "d":
-            gfx.text(row_w - 28.0, ry + 3.0, 9.0, col_mut, "dir", 1)
-        elif tp == "f":
-            gfx.text(row_w - 44.0, ry + 3.0, 9.0, col_mut, f"{sizes[idx]} B", 1)
-        row += 1
-
-    # Scrollbar
-    if has_sb == 1 and list_h > 16.0:
-        sb_x = w - 7.0
-        gfx.rect(sb_x, list_y, 4.0, list_h, col_surf)
-        sb_th = max(12.0, list_h * (vis / total))
-        max_s = max(1, total - vis)
-        sb_ty = list_y + (list_h - sb_th) * (scroll / max_s)
-        gfx.rect(sb_x, sb_ty, 4.0, sb_th, col_acc)
 
     # Bottom status bar
     gfx.rect(0.0, h - 17.0, w, 17.0, col_surf)

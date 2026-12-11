@@ -649,12 +649,7 @@ class MotionSim:
             if t >= 1.0 or win is None:
                 self.finish_wa(now)
             else:
-                if self.wa_kind in (1, 5):
-                    e = ease_out_quart(t)
-                elif self.wa_kind == 2:
-                    e = ease_out_cubic(t)
-                else:
-                    e = ease_in_cubic(t)
+                e = ease_out_cubic(t)
                 self.wa_cx = lerp(self.wa_sx, self.wa_tx, e)
                 self.wa_cy = lerp(self.wa_sy, self.wa_ty, e)
                 self.wa_cw = max(0.0, lerp(self.wa_sw, self.wa_tw, e))
@@ -687,7 +682,7 @@ class MotionSim:
                     self.lnch_ch = max(0.0, lerp(self.lnch_sh, self.lnch_h, e))
                     self.lnch_coff = lerp(self.lnch_soff, 0.0, e)
                 else:
-                    e = ease_in_cubic(t)
+                    e = ease_out_cubic(t)
                     self.lnch_ch = max(0.0, lerp(self.lnch_sh, float(ANIM_LNCH_MIN_H), e))
                     self.lnch_coff = lerp(self.lnch_soff, float(ANIM_LNCH_OFF_Y), e)
                 self.lnch_cy = self.lnch_y + (self.lnch_h - self.lnch_ch) + self.lnch_coff
@@ -727,7 +722,7 @@ class MotionSim:
                 self.exp_cy = self.exp_ey
                 self.exp_anim = 4 if self.exp_anim == 1 else 3
             else:
-                e = ease_out_cubic(t) if self.exp_anim == 1 else ease_in_cubic(t)
+                e = ease_out_cubic(t)
                 self.exp_cy = lerp(self.exp_sy, self.exp_ey, e)
         elif self.exp_anim in (3, 4):
             busy = True

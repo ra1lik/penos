@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.8.1"
+OS_VERSION = "0.8.2"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -239,9 +239,9 @@ ICON_GEAR = 10
 ICON_PLUS = 11
 
 # Unified scrollbar geometry
-SB_W = 6
-SB_R = 3
-SB_PAD_R = 4
+SB_W = 4
+SB_R = 2
+SB_PAD_R = 3
 SB_HIT_W = 12
 
 # Stage 3/6 GUI / WM / Mouse / Files layout & M3 Expressive palette

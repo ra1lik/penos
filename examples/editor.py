@@ -1,4 +1,4 @@
-"""PenOS v0.8.1 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
+"""PenOS v0.8.2 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
 # @pkg name=Editor icon=edit bin=/bin/editor.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
@@ -24,7 +24,11 @@ ord_sc: int = 0
 ord_el: int = 0
 ord_ec: int = 0
 
-scroll_y: int = 0
+scroll_y: float = 0.0
+scroll_target: float = 0.0
+sb_drag: int = 0
+sb_hover: int = 0
+sb_off: float = 0.0
 need_redraw: int = 1
 pending_act: int = 0  # 3=insert_prompt
 
@@ -91,22 +95,29 @@ def clamp_cursor() -> None:
         cur_c = ln_len
 
 
+def clamp_float(val: float, lo: float, hi: float) -> float:
+    if val < lo:
+        return lo
+    if val > hi:
+        return hi
+    return val
+
+
 def ensure_visible() -> None:
-    global scroll_y
-    vis = max(1, floor((sys.h - 42.0) / 15.0))
-    if cur_l < scroll_y:
-        scroll_y = cur_l
-    elif cur_l >= scroll_y + vis:
-        scroll_y = cur_l - vis + 1
-    max_scr = max(0, len(lines) - vis)
-    if scroll_y > max_scr:
-        scroll_y = max_scr
-    if scroll_y < 0:
-        scroll_y = 0
+    global scroll_target
+    view_h = max(15.0, sys.h - 42.0)
+    max_scr = max(0.0, len(lines) * 15.0 - view_h)
+    cy_top = cur_l * 15.0
+    cy_bot = cy_top + 15.0
+    if cy_top < scroll_target:
+        scroll_target = cy_top
+    elif cy_bot > scroll_target + view_h:
+        scroll_target = cy_bot - view_h
+    scroll_target = clamp_float(scroll_target, 0.0, max_scr)
 
 
 def load_text(raw: str) -> None:
-    global cur_l, cur_c, sel_active, scroll_y, modified
+    global cur_l, cur_c, sel_active, scroll_y, scroll_target, sb_drag, modified
     lines.clear()
     n = len(raw)
     if n == 0:
@@ -124,7 +135,9 @@ def load_text(raw: str) -> None:
     cur_l = 0
     cur_c = 0
     sel_active = 0
-    scroll_y = 0
+    scroll_y = 0.0
+    scroll_target = 0.0
+    sb_drag = 0
     modified = 0
 
 
@@ -415,7 +428,7 @@ def init() -> None:
 
 def tick() -> None:
     global status_t, status_msg, need_redraw, pending_act
-    global cur_l, cur_c, sel_active, sel_al, sel_ac, dragging_sel, scroll_y, modified
+    global cur_l, cur_c, sel_active, sel_al, sel_ac, dragging_sel, scroll_y, scroll_target, sb_drag, sb_hover, sb_off, modified
     global last_click_t, last_click_l, last_click_c
     global prompt_mode, prompt_buf, prompt_cur
     global prev_w, prev_h, prev_foc, prev_mx, prev_my
@@ -441,16 +454,80 @@ def tick() -> None:
             status_msg = ""
             need_redraw = 1
 
+    view_h = max(15.0, sys.h - 42.0)
+    total_h = max(1.0, len(lines) * 15.0)
+    max_scr = max(0.0, total_h - view_h)
+    sb_y = 44.0
+    sb_h = max(16.0, sys.h - 48.0)
+    has_sb = 1 if (max_scr > 0.0 and sys.h > 60.0) else 0
+    sb_consumed = 0
+
+    if has_sb == 1:
+        th = max(14.0, (view_h / total_h) * sb_h)
+        if th > sb_h:
+            th = sb_h
+        span = max(1.0, sb_h - th)
+        scroll_y = clamp_float(scroll_y, 0.0, max_scr)
+        ty = sb_y + (scroll_y / max_scr) * span
+
+        new_hov = 1 if (inp.mx >= sys.w - 12.0 and inp.mx < sys.w and inp.my >= sb_y and inp.my < sb_y + sb_h) else 0
+        if new_hov != sb_hover:
+            sb_hover = new_hov
+            need_redraw = 1
+
+        if sb_drag == 1:
+            sb_consumed = 1
+            if inp.mdown == 0 or inp.mrelease == 1:
+                sb_drag = 0
+                need_redraw = 1
+            else:
+                frac = clamp_float((inp.my - sb_off - sb_y) / span, 0.0, 1.0)
+                new_s = frac * max_scr
+                if new_s != scroll_y or new_s != scroll_target:
+                    scroll_y = new_s
+                    scroll_target = new_s
+                    need_redraw = 1
+        elif inp.mclick == 1 and new_hov == 1:
+            sb_consumed = 1
+            dragging_sel = 0
+            if inp.my >= ty and inp.my <= ty + th:
+                sb_drag = 1
+                sb_off = inp.my - ty
+            else:
+                step_px = max(15.0, view_h * 0.85)
+                if inp.my < ty:
+                    scroll_target = clamp_float(scroll_target - step_px, 0.0, max_scr)
+                else:
+                    scroll_target = clamp_float(scroll_target + step_px, 0.0, max_scr)
+            need_redraw = 1
+    else:
+        sb_drag = 0
+        if sb_hover == 1:
+            sb_hover = 0
+            need_redraw = 1
+        scroll_y = 0.0
+        scroll_target = 0.0
+
     # Mouse wheel scrolling
-    if inp.mwheel != 0:
-        vis = max(1, floor((sys.h - 42.0) / 15.0))
-        max_scr = max(0, len(lines) - vis)
-        scroll_y = max(0, min(max_scr, scroll_y - inp.mwheel * 3))
+    if inp.mwheel != 0 and max_scr > 0.0:
+        scroll_target = clamp_float(scroll_target - inp.mwheel * 36.0, 0.0, max_scr)
         need_redraw = 1
 
+    # Smooth exponential scroll easing
+    if sb_drag == 0:
+        scroll_target = clamp_float(scroll_target, 0.0, max_scr)
+        diff = scroll_target - scroll_y
+        if abs(diff) > 0.0001:
+            if abs(diff) < 0.25:
+                scroll_y = scroll_target
+            else:
+                alpha = min(1.0, dt * 14.0)
+                scroll_y += diff * alpha
+            need_redraw = 1
+
     # Mouse click & drag in text area
-    if inp.mclick == 1 and inp.my >= 40.0 and inp.my < sys.h and inp.mx < sys.w - 12.0:
-        row = floor((inp.my - 40.0) / 15.0) + scroll_y
+    if sb_consumed == 0 and inp.mclick == 1 and inp.my >= 40.0 and inp.my < sys.h and inp.mx < sys.w - 12.0:
+        row = floor((inp.my - 41.0 + scroll_y) / 15.0)
         row = max(0, min(len(lines) - 1, row))
         col = floor((inp.mx - 32.0 + 4.0) / 8.0)
         col = max(0, min(len(lines[row]), col))
@@ -471,8 +548,8 @@ def tick() -> None:
             last_click_l = row
             last_click_c = col
             need_redraw = 1
-    elif dragging_sel == 1 and inp.mdown == 1:
-        row = floor((inp.my - 40.0) / 15.0) + scroll_y
+    elif sb_drag == 0 and dragging_sel == 1 and inp.mdown == 1:
+        row = floor((inp.my - 41.0 + scroll_y) / 15.0)
         row = max(0, min(len(lines) - 1, row))
         col = floor((inp.mx - 32.0 + 4.0) / 8.0)
         col = max(0, min(len(lines[row]), col))
@@ -613,6 +690,7 @@ def tick() -> None:
 
     if (
         need_redraw == 1
+        or sb_drag == 1
         or inp.mclick == 1
         or inp.mrelease == 1
         or inp.mx != prev_mx
@@ -645,74 +723,7 @@ def draw() -> None:
 
     gfx.clear(c_bg)
 
-    # 1. Top toolbar (7 adaptive buttons)
-    gfx.rect(0, 0, w, 24, c_surf)
-    gfx.line(0, 24, w, 24, 1, c_brd)
-    bw = max(24.0, floor((w - 12.0 - 18.0) / 7.0))
-    bx = 6.0
-    if ui.button(bx, 3, bw, 18, "Save", 1) == 1:
-        do_save()
-    bx += bw + 3.0
-    if ui.button(bx, 3, bw, 18, "Open", 0) == 1:
-        start_prompt(1)
-    bx += bw + 3.0
-    if ui.button(bx, 3, bw, 18, "All", 0) == 1:
-        select_all()
-    bx += bw + 3.0
-    if ui.button(bx, 3, bw, 18, "Copy", 0) == 1:
-        do_copy()
-    bx += bw + 3.0
-    if ui.button(bx, 3, bw, 18, "Cut", 0) == 1:
-        do_cut()
-        need_redraw = 1
-    bx += bw + 3.0
-    if ui.button(bx, 3, bw, 18, "Paste", 0) == 1:
-        do_paste()
-        need_redraw = 1
-    bx += bw + 3.0
-    if ui.button(bx, 3, bw, 18, "Ins", 0) == 1:
-        pending_act = 3
-
-    # 2. Path & status bar (or inline Open/Save input bar)
-    gfx.rect(0, 25, w, 14, c_card)
-    gfx.line(0, 39, w, 39, 1, c_brd)
-    if prompt_mode != 0:
-        plbl = "Open:" if prompt_mode == 1 else "Save:"
-        gfx.text(6, 28, 9, c_acc, plbl, 1)
-        box_x = 40.0
-        box_w = max(40.0, w - 92.0)
-        gfx.rect(box_x, 26, box_w, 12, c_bg)
-        gfx.box(box_x, 26, box_w, 12, 1, c_acc)
-        max_ch = max(4, floor((box_w - 6.0) / 6.0))
-        plen = len(prompt_buf)
-        start_c = 0
-        if plen > max_ch:
-            start_c = plen - max_ch
-            if prompt_cur < start_c:
-                start_c = prompt_cur
-        pdisp = prompt_buf[start_c : min(plen, start_c + max_ch)]
-        gfx.text(box_x + 3.0, 28, 9, c_txt, pdisp, 1)
-        pcx = box_x + 3.0 + (prompt_cur - start_c) * 6.0
-        if sys.focused == 1:
-            gfx.rect(pcx, 27, 2, 10, c_acc)
-        if ui.button(w - 48.0, 26, 24.0, 12, "OK", 1) == 1:
-            confirm_prompt()
-        if ui.button(w - 22.0, 26, 18.0, 12, "X", 0) == 1:
-            cancel_prompt()
-    else:
-        path_lbl = file_path if file_path != "" else "Untitled"
-        if modified == 1:
-            path_lbl = "*" + path_lbl
-        max_pch = max(8, floor((w - 140.0) / 6.5))
-        if len(path_lbl) > max_pch:
-            path_lbl = ".." + path_lbl[len(path_lbl) - max_pch + 2 :]
-        gfx.text(6, 28, 9, c_txt, path_lbl, 1)
-        if status_msg != "":
-            gfx.text(w - 64, 28, 9, c_acc, status_msg, 1)
-        else:
-            gfx.text(w - 70, 28, 9, c_mut, f"Ln {cur_l + 1}:{cur_c + 1}", 1)
-
-    # 3. Text area & gutter
+    # 1. Text area & gutter (drawn before top bars so scrolled rows clip cleanly at y=40)
     gfx.rect(0, 40, 28, h - 40, c_card)
     gfx.line(28, 40, 28, h, 1, c_brd)
 
@@ -720,12 +731,13 @@ def draw() -> None:
         norm_sel()
 
     n_lines = len(lines)
-    vis = max(1, floor((h - 42.0) / 15.0))
+    view_h = max(15.0, h - 42.0)
+    max_scr = max(0.0, n_lines * 15.0 - view_h)
+    first_l = max(0, floor(scroll_y / 15.0))
     max_cols = max(4, floor((w - 44.0) / 8.0))
-    row = 0
-    while row <= vis and scroll_y + row < n_lines:
-        li = scroll_y + row
-        ry = 41.0 + row * 15.0
+    li = first_l
+    while li < n_lines:
+        ry = 41.0 + li * 15.0 - scroll_y
         if ry >= h:
             break
 
@@ -769,13 +781,80 @@ def draw() -> None:
             else:
                 gfx.box(cx, ry + 1, 2, 12, 1, c_mut)
 
-        row += 1
+        li += 1
 
-    # 4. Vertical scrollbar
-    if n_lines > vis and h > 60:
+    # 2. Vertical scrollbar (unified pill style)
+    if max_scr > 0.0 and h > 60:
+        sb_y = 44.0
         sb_h = h - 48.0
-        th = max(14.0, floor((vis / n_lines) * sb_h))
-        max_scr = max(1, n_lines - vis)
-        ty = 44.0 + floor((scroll_y / max_scr) * (sb_h - th))
-        gfx.rect(w - 8, 44, 5, sb_h, c_card)
-        gfx.rect(w - 8, ty, 5, th, c_mut)
+        sb_cx = w - 5.0
+        th = max(14.0, (view_h / max(1.0, n_lines * 15.0)) * sb_h)
+        if th > sb_h:
+            th = sb_h
+        ty = sb_y + (scroll_y / max_scr) * max(0.0, sb_h - th)
+        thumb_col = c_acc if sb_drag == 1 else (c_txt if sb_hover == 1 else c_mut)
+        gfx.line(sb_cx, sb_y + 2.0, sb_cx, sb_y + sb_h - 2.0, 4.0, c_surf)
+        gfx.line(sb_cx, ty + 2.0, sb_cx, ty + th - 2.0, 4.0, thumb_col)
+
+    # 3. Top toolbar (7 adaptive buttons with fractional slots, zero resize jitter)
+    gfx.rect(0, 0, w, 24, c_surf)
+    gfx.line(0, 24, w, 24, 1, c_brd)
+    pad = 6.0
+    gap = 3.0
+    slot = (w - 2.0 * pad + gap) / 7.0
+    bw = max(16.0, slot - gap)
+    if ui.button(pad + 0.0 * slot, 3, bw, 18, "Save", 1) == 1:
+        do_save()
+    if ui.button(pad + 1.0 * slot, 3, bw, 18, "Open", 0) == 1:
+        start_prompt(1)
+    if ui.button(pad + 2.0 * slot, 3, bw, 18, "All", 0) == 1:
+        select_all()
+    if ui.button(pad + 3.0 * slot, 3, bw, 18, "Copy", 0) == 1:
+        do_copy()
+    if ui.button(pad + 4.0 * slot, 3, bw, 18, "Cut", 0) == 1:
+        do_cut()
+        need_redraw = 1
+    if ui.button(pad + 5.0 * slot, 3, bw, 18, "Paste", 0) == 1:
+        do_paste()
+        need_redraw = 1
+    if ui.button(pad + 6.0 * slot, 3, bw, 18, "Ins", 0) == 1:
+        pending_act = 3
+
+    # 4. Path & status bar (or inline Open/Save input bar)
+    gfx.rect(0, 25, w, 14, c_card)
+    gfx.line(0, 39, w, 39, 1, c_brd)
+    if prompt_mode != 0:
+        plbl = "Open:" if prompt_mode == 1 else "Save:"
+        gfx.text(6, 28, 9, c_acc, plbl, 1)
+        box_x = 40.0
+        box_w = max(40.0, w - 92.0)
+        gfx.rect(box_x, 26, box_w, 12, c_bg)
+        gfx.box(box_x, 26, box_w, 12, 1, c_acc)
+        max_ch = max(4, floor((box_w - 6.0) / 6.0))
+        plen = len(prompt_buf)
+        start_c = 0
+        if plen > max_ch:
+            start_c = plen - max_ch
+            if prompt_cur < start_c:
+                start_c = prompt_cur
+        pdisp = prompt_buf[start_c : min(plen, start_c + max_ch)]
+        gfx.text(box_x + 3.0, 28, 9, c_txt, pdisp, 1)
+        pcx = box_x + 3.0 + (prompt_cur - start_c) * 6.0
+        if sys.focused == 1:
+            gfx.rect(pcx, 27, 2, 10, c_acc)
+        if ui.button(w - 48.0, 26, 24.0, 12, "OK", 1) == 1:
+            confirm_prompt()
+        if ui.button(w - 22.0, 26, 18.0, 12, "X", 0) == 1:
+            cancel_prompt()
+    else:
+        path_lbl = file_path if file_path != "" else "Untitled"
+        if modified == 1:
+            path_lbl = "*" + path_lbl
+        max_pch = max(8, floor((w - 140.0) / 6.5))
+        if len(path_lbl) > max_pch:
+            path_lbl = ".." + path_lbl[len(path_lbl) - max_pch + 2 :]
+        gfx.text(6, 28, 9, c_txt, path_lbl, 1)
+        if status_msg != "":
+            gfx.text(w - 64, 28, 9, c_acc, status_msg, 1)
+        else:
+            gfx.text(w - 70, 28, 9, c_mut, f"Ln {cur_l + 1}:{cur_c + 1}", 1)

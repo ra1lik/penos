@@ -89,6 +89,8 @@ class RefPenScriptVM:
         self.arr: list[Any] = []
         self.prints: list[str] = []
         self.tris: list[tuple[Any, ...]] = []
+        self.draws: list[tuple[Any, ...]] = []
+        self.redraw_count: int = 0
         self.vfs: dict[str, str] = {}
         self.vfs_dirs: set[str] = {"/"}
         self.clipboard: str = ""
@@ -574,14 +576,40 @@ class RefPenScriptVM:
                 self.closed = True
                 break
             elif op == "UI_COLOR":
-                self.vars[ins[2][1]] = 0xFFFFFF
+                role = str(self._ev(ins[1]))
+                role_cols = {
+                    "bg": 0x1A1820,
+                    "surface": 0x2A2735,
+                    "card": 0x201E28,
+                    "text": 0xEAE6F0,
+                    "muted": 0x7E7689,
+                    "accent": 0xCBB7FF,
+                    "accent_text": 0x241645,
+                    "border": 0x343040,
+                }
+                self.vars[ins[2][1]] = role_cols.get(role, 0xEAE6F0)
             elif op == "UI_HIT":
-                self.vars[ins[5][1]] = 0
+                rx, ry, rw, rh = (float(self._ev(ins[1])), float(self._ev(ins[2])), float(self._ev(ins[3])), float(self._ev(ins[4])))
+                mx, my = float(self.vars.get("mx", 0)), float(self.vars.get("my", 0))
+                w, h = float(self.vars.get("w", 0)), float(self.vars.get("h", 0))
+                foc = int(self.vars.get("focused", 0))
+                hit = 1 if (foc == 1 and 0 <= mx < w and 0 <= my < h and rx <= mx < rx + rw and ry <= my < ry + rh) else 0
+                self.vars[ins[5][1]] = hit
             elif op in ("UI_BUTTON", "UI_TAB"):
-                self.vars[ins[6][1]] = 0
+                args = [self._ev(x) for x in ins[1:7]]
+                self.draws.append((op, *args))
+                rx, ry, rw, rh = float(args[0]), float(args[1]), float(args[2]), float(args[3])
+                mx, my = float(self.vars.get("mx", 0)), float(self.vars.get("my", 0))
+                w, h = float(self.vars.get("w", 0)), float(self.vars.get("h", 0))
+                foc = int(self.vars.get("focused", 0))
+                mclick = int(self.vars.get("mclick", 0))
+                hit = (foc == 1 and mclick == 1 and 0 <= mx < w and 0 <= my < h and rx <= mx < rx + rw and ry <= my < ry + rh)
+                self.vars[ins[7][1]] = 1 if hit else 0
             elif op == "UI_TOGGLE":
+                self.draws.append((op, *[self._ev(x) for x in ins[1:5]]))
                 self.vars[ins[5][1]] = self._ev(ins[3])
             elif op == "UI_SLIDER":
+                self.draws.append((op, *[self._ev(x) for x in ins[1:7]]))
                 self.vars[ins[7][1]] = self._ev(ins[4])
             elif op == "CFG_GET":
                 k = str(self._ev(ins[1]))
@@ -598,7 +626,11 @@ class RefPenScriptVM:
                 self.spawns.append("/bin/editor.ps")
                 self.spawn_args.append(str(self._ev(ins[1])))
                 self.vars["err"] = 0
-            elif op in ("CLEAR", "RECT", "BOX", "LINE", "CIRCLE", "RING", "TEXT", "REDRAW", "UI_PANEL", "CFG_RELOAD", "SYS_IMPORT_FILE"):
+            elif op == "REDRAW":
+                self.redraw_count += 1
+            elif op in ("CLEAR", "RECT", "BOX", "LINE", "CIRCLE", "RING", "TEXT", "UI_PANEL"):
+                self.draws.append((op, *[self._ev(x) for x in ins[1:]]))
+            elif op in ("CFG_RELOAD", "SYS_IMPORT_FILE"):
                 pass
             else:
                 raise ValueError(f"Unhandled op: {op}")

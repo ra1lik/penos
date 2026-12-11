@@ -1,4 +1,4 @@
-"""Real Scratch-block & RefPenScriptVM tests for PenOS v0.8.1."""
+"""Real Scratch-block & RefPenScriptVM tests for PenOS v0.8.2."""
 from __future__ import annotations
 
 import os
@@ -191,7 +191,7 @@ class V081ReleaseTests(unittest.TestCase):
         vm = _MiniScratchVM(self.raw_proj_dict)
         vm.boot()
 
-        self.assertEqual(OS_VERSION, "0.8.1")
+        self.assertEqual(OS_VERSION, "0.8.2")
         self.assertNotIn("cfg_tty_mono", vm.stage_vars)
         err, cfg_raw = vm.vfs_read("/etc/settings.cfg")
         self.assertEqual(err, 0)

@@ -792,17 +792,8 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
         t_in, mode = args
         b.set_var(an_t, t_in)
         b.clamp_var(an_t, 0, 1)
-        with b.if_else(mode.eq(0)) as (m_dec3, m_rest):
-            with m_dec3:
-                b.set_var(an_u, 1 - an_t)
-                b.set_var(an_e, 1 - (an_u * an_u * an_u))
-            with m_rest:
-                with b.if_else(mode.eq(1)) as (m_acc3, m_dec4):
-                    with m_acc3:
-                        b.set_var(an_e, an_t * an_t * an_t)
-                    with m_dec4:
-                        b.set_var(an_u, 1 - an_t)
-                        b.set_var(an_e, 1 - (an_u * an_u * an_u * an_u))
+        b.set_var(an_u, 1 - an_t)
+        b.set_var(an_e, 1 - (an_u * an_u * an_u))
 
     with b.def_proc("wm_anim_reset", [], warp=True) as (anim_reset_proc, _):
         b.delete_all(dock_ids)
@@ -2842,15 +2833,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                 with wa_done:
                     b.call(finish_wa_proc)
                 with wa_run:
-                    with b.if_else((wa_kind.eq(1)).or_(wa_kind.eq(5))) as (wa_op, wa_mc):
-                        with wa_op:
-                            b.call(ease_emph_proc, an_t, 2)
-                        with wa_mc:
-                            with b.if_else(wa_kind.eq(2)) as (wa_mp, wa_cl):
-                                with wa_mp:
-                                    b.call(ease_emph_proc, an_t, 0)
-                                with wa_cl:
-                                    b.call(ease_emph_proc, an_t, 1)
+                    b.call(ease_emph_proc, an_t, 0)
                     b.set_vars(
                         [
                             (wa_cx, wa_sx + (wa_tx - wa_sx) * an_e),
@@ -2921,7 +2904,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                                     ]
                                 )
                             with lac_s:
-                                b.call(ease_emph_proc, an_t, 1)
+                                b.call(ease_emph_proc, an_t, 0)
                                 b.set_vars(
                                     [
                                         (lnch_ch, lnch_sh + (ANIM_LNCH_MIN_H - lnch_sh) * an_e),
@@ -2985,11 +2968,7 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                             with ex2:
                                 b.set_var(exp_anim, 3)
                     with exs:
-                        with b.if_else(exp_anim.eq(1)) as (ex_eo, ex_ec):
-                            with ex_eo:
-                                b.call(ease_emph_proc, an_t, 0)
-                            with ex_ec:
-                                b.call(ease_emph_proc, an_t, 1)
+                        b.call(ease_emph_proc, an_t, 0)
                         b.set_var(exp_cy, exp_sy + (exp_ey - exp_sy) * an_e)
             with ex_fin:
                 with b.if_((exp_anim.eq(3)).or_(exp_anim.eq(4))):
