@@ -12,6 +12,10 @@ from penos.config import (
     DL_CLIP_PUSH,
     DL_FILL_RECT,
     DL_FILL_RRECT,
+    DL_ICON,
+    DL_LINE,
+    DL_STROKE_RRECT,
+    DL_TEXT,
     OS_VERSION,
     SCREEN_W,
 )
@@ -46,7 +50,7 @@ class V090ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_ui_scale_runtime_mouse_and_pen_safe(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.0")
+        self.assertEqual(OS_VERSION, "0.9.1")
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
         self.assertLess(usage_pct, 70.0, f"project.json {usage_pct:.2f}% >= 70%")
         validate_project(self.proj_dict)
@@ -308,6 +312,136 @@ class V090ReleaseTests(unittest.TestCase):
         fvm.vars["need_redraw"] = 0
         fvm.run("tick")
         self.assertEqual(int(fvm.vars["need_redraw"]), 0)
+
+    def test_6_v091_morph_color_seamless_and_close(self) -> None:
+        self.assertGreaterEqual(ANIM_CLOSE_DUR, 0.22)
+
+        vm = _TurboWarpPenVM(self.raw_proj_dict)
+        vm.boot()
+        vm.run_shell("pkg install desktop")
+        vm.run_shell("startx desktop")
+        vm.timer_val = 1.0
+        vm.run_shell("files")
+        vm.timer_val = 5.0
+        vm.broadcast("os:draw", targets_filter=("Session",))
+
+        th_surf_low = int(vm.stage_vars["th_surf_low"])
+        th_prim = int(vm.stage_vars["th_primary"])
+        th_prim_cont = int(vm.stage_vars["th_primary_cont"])
+        wx = float(vm.stage_lists["WIN_X"][-1])
+        wy = float(vm.stage_lists["WIN_Y"][-1])
+        ww = float(vm.stage_lists["WIN_W"][-1])
+        init_r = float(vm.target_vars["Session"]["wm_win_r"])
+
+        def clear_dl() -> None:
+            for lst in ("DL_OP", "DL_X", "DL_Y", "DL_W", "DL_H", "DL_P1", "DL_P2", "DL_STR"):
+                vm.stage_lists[lst].clear()
+
+        def dl_items(op_code: int) -> list[tuple[float, float, float, float, float, float, str]]:
+            ops = vm.stage_lists["DL_OP"]
+            out = []
+            for i, op in enumerate(ops):
+                if int(op) == op_code:
+                    out.append((
+                        float(vm.stage_lists["DL_X"][i]),
+                        float(vm.stage_lists["DL_Y"][i]),
+                        float(vm.stage_lists["DL_W"][i]),
+                        float(vm.stage_lists["DL_H"][i]),
+                        float(vm.stage_lists["DL_P1"][i]),
+                        float(vm.stage_lists["DL_P2"][i]),
+                        str(vm.stage_lists["DL_STR"][i]),
+                    ))
+            return out
+
+        # 1. Trigger Minimize via real Minimize button click
+        vm.timer_val = 5.0
+        vm.stage_vars["ms_x"] = wx + ww - 60.0
+        vm.stage_vars["ms_y"] = wy + 8.0
+        vm.stage_vars["ms_pressed"] = 1
+        vm.stage_vars["ms_down"] = 1
+        vm.broadcast("os:wm_tick", targets_filter=("Session",))
+        vm.stage_vars["ms_pressed"] = 0
+        vm.stage_vars["ms_down"] = 0
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 4)
+
+        # Near end of Minimize (wa_alpha == 1.0): morph pill must match static dock pill pixel-for-pixel
+        vm.timer_val = 5.0 + ANIM_MIN_DUR * 0.92
+        clear_dl()
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        self.assertEqual(float(vm.target_vars["Session"]["wa_alpha"]), 1.0)
+        morph_fills = [r for r in dl_items(DL_FILL_RRECT) if r[5] == th_surf_low and r[1] >= 320]
+        self.assertEqual(len(morph_fills), 1, "Minimize must not double-draw dock pill at end of morph")
+        morph_fill = morph_fills[0]
+        morph_icons = [ic for ic in dl_items(DL_ICON) if ic[1] >= 320]
+        morph_texts = [tx for tx in dl_items(DL_TEXT) if tx[6] == "Files" and tx[1] >= 320]
+        morph_lines = [ln for ln in dl_items(DL_LINE) if ln[1] >= 340 and abs(ln[3] - ln[1]) < 0.1]
+        self.assertEqual(len(morph_texts), 1)
+        self.assertEqual(len(morph_lines), 1)
+
+        # Static dock pill right after Minimize completes
+        vm.timer_val = 5.0 + ANIM_MIN_DUR + 0.05
+        clear_dl()
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 0)
+        dock_fills = [r for r in dl_items(DL_FILL_RRECT) if r[5] == th_surf_low and r[1] >= 320]
+        self.assertEqual(len(dock_fills), 1)
+        dock_fill = dock_fills[0]
+        dock_icons = [ic for ic in dl_items(DL_ICON) if ic[1] >= 320]
+        dock_texts = [tx for tx in dl_items(DL_TEXT) if tx[6] == "Files" and tx[1] >= 320]
+        dock_lines = [ln for ln in dl_items(DL_LINE) if ln[1] >= 340 and abs(ln[3] - ln[1]) < 0.1]
+
+        self.assertAlmostEqual(morph_fill[0], dock_fill[0], delta=0.2)
+        self.assertAlmostEqual(morph_fill[1], dock_fill[1], delta=0.2)
+        self.assertAlmostEqual(morph_fill[2], dock_fill[2], delta=0.2)
+        self.assertAlmostEqual(morph_fill[3], dock_fill[3], delta=0.2)
+        self.assertAlmostEqual(morph_fill[4], dock_fill[4], delta=0.2)
+        self.assertAlmostEqual(morph_icons[-1][1], dock_icons[-1][1], delta=0.2)
+        self.assertAlmostEqual(morph_texts[0][1], dock_texts[0][1], delta=0.2)
+        self.assertAlmostEqual(morph_lines[0][1], dock_lines[0][1], delta=0.2)
+
+        # 2. Trigger Unminimize via real dock pill click -> fill must be th_surf_low, NOT accent
+        vm.timer_val = 6.0
+        vm.stage_vars["ms_x"] = dock_fill[0] + dock_fill[2] * 0.5
+        vm.stage_vars["ms_y"] = dock_fill[1] + dock_fill[3] * 0.5
+        vm.stage_vars["ms_pressed"] = 1
+        vm.stage_vars["ms_down"] = 1
+        vm.broadcast("os:wm_tick", targets_filter=("Session",))
+        vm.stage_vars["ms_pressed"] = 0
+        vm.stage_vars["ms_down"] = 0
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 5)
+
+        vm.timer_val = 6.0 + ANIM_UNMIN_DUR * 0.35
+        clear_dl()
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        # Morphing window pill is drawn above dock (y < 320)
+        unmin_fills = [r for r in dl_items(DL_FILL_RRECT) if r[1] < 320]
+        self.assertNotIn(th_prim_cont, [int(r[5]) for r in unmin_fills], "Unminimize must not fill with accent")
+        self.assertIn(th_surf_low, [int(r[5]) for r in unmin_fills])
+        unmin_strokes = [r for r in dl_items(DL_STROKE_RRECT) if r[1] < 320]
+        self.assertIn(th_prim, [int(float(r[6])) for r in unmin_strokes])
+
+        # Finish Unminimize, then trigger Close
+        vm.timer_val = 6.5
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        wx = float(vm.stage_lists["WIN_X"][-1])
+        wy = float(vm.stage_lists["WIN_Y"][-1])
+        ww = float(vm.stage_lists["WIN_W"][-1])
+
+        vm.timer_val = 7.0
+        vm.stage_vars["ms_x"] = wx + ww - 12.0
+        vm.stage_vars["ms_y"] = wy + 8.0
+        vm.stage_vars["ms_pressed"] = 1
+        vm.stage_vars["ms_down"] = 1
+        vm.broadcast("os:wm_tick", targets_filter=("Session",))
+        vm.stage_vars["ms_pressed"] = 0
+        vm.stage_vars["ms_down"] = 0
+        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 3)
+
+        vm.timer_val = 7.0 + ANIM_CLOSE_DUR * 0.5
+        vm.broadcast("os:draw", targets_filter=("Session",))
+        self.assertLess(float(vm.target_vars["Session"]["wa_cw"]), ww * 0.5)
+        self.assertGreater(float(vm.target_vars["Session"]["wa_cy"]), wy)
+        self.assertGreater(float(vm.target_vars["Session"]["wa_cr"]), init_r)
 
 
 if __name__ == "__main__":

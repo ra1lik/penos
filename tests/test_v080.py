@@ -38,7 +38,7 @@ class V080ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_no_native_editor_sprite_and_builtin_editor_ps_on_boot(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.0")
+        self.assertEqual(OS_VERSION, "0.9.1")
         target_names = [t["name"] for t in self.proj_dict["targets"]]
         self.assertNotIn("Editor", target_names)
         self.assertNotIn("Files", target_names)

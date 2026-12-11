@@ -26,9 +26,9 @@ from ..config import (
 ANIM_SPRING_S = 1.15  # Retained for reference/tests; dock pill uses easeOutCubic
 
 ANIM_OPEN_DUR = 0.20
-ANIM_CLOSE_DUR = 0.14
-ANIM_CLOSE_DROP_Y = 12.0
-ANIM_CLOSE_EXTRA_R = 12.0
+ANIM_CLOSE_DUR = 0.24
+ANIM_CLOSE_DROP_Y = 14.0
+ANIM_CLOSE_EXTRA_R = 16.0
 ANIM_MIN_DUR = 0.20
 ANIM_UNMIN_DUR = 0.22
 ANIM_MORPH_DUR = 0.22
@@ -86,6 +86,13 @@ def ease_out_cubic(t: float) -> float:
     t = clamp(t, 0.0, 1.0)
     u = 1.0 - t
     return 1.0 - u * u * u
+
+
+def ease_out_quad(t: float) -> float:
+    """Smooth Decelerate for window close: 1 - (1 - t)^2."""
+    t = clamp(t, 0.0, 1.0)
+    u = 1.0 - t
+    return 1.0 - u * u
 
 
 def ease_in_cubic(t: float) -> float:
@@ -449,7 +456,7 @@ class MotionSim:
             sy + sh * 0.5 + ANIM_CLOSE_DROP_Y,
             0.0,
             0.0,
-            max(sr, 18.0),
+            max(22.0, sr + ANIM_CLOSE_EXTRA_R),
         )
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
         self.wa_alpha = 0.0
@@ -710,16 +717,16 @@ class MotionSim:
             if t >= 1.0 or win is None:
                 self.finish_wa(now)
             else:
-                e = ease_in_cubic(t) if self.wa_kind == 3 else ease_out_cubic(t)
+                e = ease_out_quad(t) if self.wa_kind == 3 else ease_out_cubic(t)
                 self.wa_cx = lerp(self.wa_sx, self.wa_tx, e)
                 self.wa_cy = lerp(self.wa_sy, self.wa_ty, e)
                 self.wa_cw = max(0.0, lerp(self.wa_sw, self.wa_tw, e))
                 self.wa_ch = max(0.0, lerp(self.wa_sh, self.wa_th, e))
                 self.wa_cr = max(0.0, lerp(self.wa_sr, self.wa_er, e))
                 if self.wa_kind == 4:
-                    self.wa_alpha = t
+                    self.wa_alpha = clamp(t * 1.15, 0.0, 1.0)
                 elif self.wa_kind == 5:
-                    self.wa_alpha = 1.0 - t
+                    self.wa_alpha = clamp((1.0 - t) * 1.15, 0.0, 1.0)
                 else:
                     self.wa_alpha = 0.0
                 if self.wa_kind == 2:

@@ -53,6 +53,7 @@ from penos.wm.motion import (
     dock_tab_rect,
     ease_in_cubic,
     ease_out_cubic,
+    ease_out_quad,
     ease_out_quart,
     has_overlap_above,
     is_window_occluded,
@@ -84,7 +85,7 @@ class MotionTests(unittest.TestCase):
         self.assertAlmostEqual(sim30.wa_ch, sim250.wa_ch, places=4)
 
     def test_easing_curves_monotonic_and_nonlinear(self) -> None:
-        for fn in (ease_out_quart, ease_out_cubic, ease_in_cubic):
+        for fn in (ease_out_quart, ease_out_cubic, ease_out_quad, ease_in_cubic):
             self.assertAlmostEqual(fn(0.0), 0.0)
             self.assertAlmostEqual(fn(1.0), 1.0)
             self.assertGreater(abs(fn(0.5) - 0.5), 0.1)
@@ -274,9 +275,10 @@ class MotionTests(unittest.TestCase):
         self.assertGreater(sim.wa_ch, 100.0)  # easeOutCubic: 0.875
         sim.step(2.0 + ANIM_UNMIN_DUR + 0.01)
 
+        self.assertGreaterEqual(ANIM_CLOSE_DUR, 0.22)
         sim.close_window(3.0, w1)
         sim.step(3.0 + ANIM_CLOSE_DUR * 0.5)
-        self.assertGreater(sim.wa_cw, 200.0)  # easeInCubic: accelerates inward
+        self.assertLess(sim.wa_cw, 150.0)  # easeOutQuad: smooth visible shrink (0.75 progress -> 75.0)
         sim.step(3.0 + ANIM_CLOSE_DUR + 0.01)
 
         # 2. Launcher open/close/hover + Export banner + Dock pill (no overshoot outside [90, 502])
@@ -420,7 +422,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.0")
+        self.assertEqual(OS_VERSION, "0.9.1")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)

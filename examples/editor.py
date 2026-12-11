@@ -1,4 +1,4 @@
-"""PenOS v0.9.0 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
+"""PenOS v0.9.1 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
 # @pkg name=Editor icon=edit bin=/bin/editor.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 

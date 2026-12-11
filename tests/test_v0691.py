@@ -76,7 +76,7 @@ def _point_sym_seg(seg: tuple[float, float, float, float, float], cx: float, cy:
 
 class V0691VisualTests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.0")
+        self.assertEqual(OS_VERSION, "0.9.1")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)

@@ -1,4 +1,4 @@
-"""System Settings app for PenOS v0.9.0 built natively on ui.* and sys.*."""
+"""System Settings app for PenOS v0.9.1 built natively on ui.* and sys.*."""
 # @pkg name=Settings icon=gear bin=/bin/settings.ps data=/home/user/.config/settings
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max, round
 
@@ -87,7 +87,7 @@ default_wm: str = "desktop"
 cur_ui_scale: float = 1.0
 
 # --- Cached Telemetry ---
-os_ver: str = "0.9.0"
+os_ver: str = "0.9.1"
 cur_wm: str = "desktop"
 info_fps: str = "60"
 info_files: str = "0"

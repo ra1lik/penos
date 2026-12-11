@@ -1,4 +1,4 @@
-"""Graphical File Manager (Files) for PenOS v0.9.0 built on ui.* and vfs.*."""
+"""Graphical File Manager (Files) for PenOS v0.9.1 built on ui.* and vfs.*."""
 # @pkg name=Files icon=files bin=/bin/files.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
