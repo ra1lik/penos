@@ -1047,6 +1047,18 @@ class BlockBuilder:
         self.target.blocks[bid]["inputs"]["COLOR"] = self._encode_color(color, bid)
         return self._cur().append(bid)
 
+    def pen_transparency(self, val: Any) -> str:
+        bid = self._add_block("pen_setPenColorParamTo")
+        menu_id = self._add_block(
+            "pen_menu_colorParam",
+            fields={"colorParam": ["transparency", None]},
+            shadow=True,
+        )
+        self.target.blocks[menu_id]["parent"] = bid
+        self.target.blocks[bid]["inputs"]["COLOR_PARAM"] = [1, menu_id]
+        self.target.blocks[bid]["inputs"]["VALUE"] = self._encode_num(val, bid, default="0")
+        return self._cur().append(bid)
+
     # --- Convenience Macros ---
 
     def set_vars(self, pairs: list[tuple[VarRef, Any]]) -> None:

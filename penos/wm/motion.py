@@ -27,7 +27,9 @@ ANIM_SPRING_S = 1.15  # Retained for reference/tests; dock pill uses easeOutCubi
 
 ANIM_OPEN_DUR = 0.20
 ANIM_CLOSE_DUR = 0.14
-ANIM_MIN_DUR = 0.18
+ANIM_CLOSE_DROP_Y = 12.0
+ANIM_CLOSE_EXTRA_R = 12.0
+ANIM_MIN_DUR = 0.20
 ANIM_UNMIN_DUR = 0.22
 ANIM_MORPH_DUR = 0.22
 
@@ -36,15 +38,20 @@ ANIM_LNCH_CLOSE_DUR = 0.14
 ANIM_LNCH_HOV_DUR = 0.10
 ANIM_LNCH_MIN_H = 0
 ANIM_LNCH_OFF_Y = 4
+ANIM_LNCH_STAGGER = 0.018
+ANIM_LNCH_ITEM_DUR = 0.14
+ANIM_LNCH_ITEM_OFF_Y = 10.0
 
 ANIM_DOCK_DUR = 0.18
+ANIM_DOCK_TOP = SCREEN_H - DESK_DOCK_MB - DESK_DOCK_H  # 326
+ANIM_DOCK_PILL_H = 20.0
+ANIM_DOCK_PILL_Y = ANIM_DOCK_TOP + 4.0
+ANIM_DOCK_PILL_R = 10.0
 
 ANIM_EXP_DUR = 0.16
 ANIM_EXP_CLOSE_DUR = 0.13
 ANIM_EXP_Y_SHOW = 6
 ANIM_EXP_Y_HIDE = -26
-
-ANIM_DOCK_TOP = SCREEN_H - DESK_DOCK_MB - DESK_DOCK_H  # 326
 
 
 def clamp(val: float, lo: float, hi: float) -> float:
@@ -205,6 +212,10 @@ class MotionSim:
     def __init__(self) -> None:
         self.wins: list[_SimWin] = []
         self.dock_ids: list[int] = []
+        self.dock_f: list[float] = []
+        self.dock_sf: list[float] = []
+        self.dock_t0: list[float] = []
+        self.dock_dir: list[int] = []
         self.focus_id: int = 0
         self.next_id: int = 1
         self.anim_scale: float = 1.0
@@ -229,6 +240,7 @@ class MotionSim:
         self.wa_sx = self.wa_sy = self.wa_sw = self.wa_sh = self.wa_sr = 0.0
         self.wa_tx = self.wa_ty = self.wa_tw = self.wa_th = self.wa_er = 0.0
         self.wa_cx = self.wa_cy = self.wa_cw = self.wa_ch = self.wa_cr = 0.0
+        self.wa_alpha: float = 0.0
 
         # App Launcher + hover slide (0px <-> lnch_h)
         self.lnch_open: int = 0
@@ -236,6 +248,8 @@ class MotionSim:
         self.lnch_y: float = float(SCREEN_H - DESK_BAR_H - 120)
         self.lnch_anim: int = 0  # 0=idle, 1=open, 2=close, 3=finish-erase, 4=finish-draw
         self.lnch_t0: float = 0.0
+        self.lnch_el: float = 0.0
+        self.lnch_items_n: int = 4
         self.lnch_sh: float = float(ANIM_LNCH_MIN_H)
         self.lnch_soff: float = float(ANIM_LNCH_OFF_Y)
         self.lnch_ch: float = 0.0
@@ -285,8 +299,27 @@ class MotionSim:
                 return
         self.focus_id = 0
 
+    def _dock_tab_rect(self, wid: int) -> tuple[float, float] | None:
+        n = len(self.dock_ids)
+        if n <= 0 or wid <= 0 or wid not in self.dock_ids:
+            return None
+        tw = max(44.0, min(80.0, float(int(412 // n) - 4)))
+        cur_x = 90.0
+        for i, did in enumerate(self.dock_ids):
+            f = self.dock_f[i] if i < len(self.dock_f) else 1.0
+            if did == wid:
+                return cur_x, tw * f
+            cur_x += (tw + 4.0) * f
+        return None
+
+    def _dock_anchor_rect(self, wid: int) -> tuple[float, float]:
+        rect = self._dock_tab_rect(wid)
+        if rect is not None:
+            return rect
+        return float(DESK_DOCK_X + 6), 64.0
+
     def sync_dock_pill(self, now: float, animate: bool = True) -> None:
-        rect = dock_tab_rect(self.dock_ids, self.focus_id)
+        rect = self._dock_tab_rect(self.focus_id)
         if rect is None:
             self.dk_has_pill = 0
             self.dk_active = 0
@@ -307,7 +340,13 @@ class MotionSim:
 
     def _finalize_close(self, now: float, wid: int) -> None:
         self.wins = [item for item in self.wins if item.wid != wid]
-        self.dock_ids = [item for item in self.dock_ids if item != wid]
+        if wid in self.dock_ids:
+            idx = self.dock_ids.index(wid)
+            self.dock_ids.pop(idx)
+            self.dock_f.pop(idx)
+            self.dock_sf.pop(idx)
+            self.dock_t0.pop(idx)
+            self.dock_dir.pop(idx)
         self._focus_top_visible()
         self.sync_dock_pill(now, animate=True)
         self.full_dirty = True
@@ -320,6 +359,7 @@ class MotionSim:
         win = self._find_win(wid)
         self.wa_kind = 0
         self.wa_win_id = 0
+        self.wa_alpha = 0.0
         if kind == 3:
             if win is not None:
                 self._finalize_close(now, wid)
@@ -342,8 +382,13 @@ class MotionSim:
         win = _SimWin(wid=wid, x=x, y=y, w=w, h=h, rx=x, ry=y, rw=w, rh=h)
         self.wins.append(win)
         self.dock_ids.append(wid)
+        self.dock_f.append(0.0 if self.anim_scale > 0.0 else 1.0)
+        self.dock_sf.append(0.0 if self.anim_scale > 0.0 else 1.0)
+        self.dock_t0.append(now)
+        self.dock_dir.append(1 if self.anim_scale > 0.0 else 0)
         self.focus_id = wid
         self.sync_dock_pill(now, animate=True)
+        self.wa_alpha = 0.0
 
         cx = x + w * 0.5
         cy = y + h * 0.5
@@ -401,12 +446,18 @@ class MotionSim:
         self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = sx, sy, sw, sh, sr
         self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = (
             sx + sw * 0.5,
-            sy + sh * 0.5,
+            sy + sh * 0.5 + ANIM_CLOSE_DROP_Y,
             0.0,
             0.0,
-            sr,
+            max(sr, 18.0),
         )
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
+        self.wa_alpha = 0.0
+        if wid in self.dock_ids:
+            d_idx = self.dock_ids.index(wid)
+            self.dock_dir[d_idx] = 2
+            self.dock_sf[d_idx] = self.dock_f[d_idx]
+            self.dock_t0[d_idx] = now
 
         # Immediately release focus to next visible window, while win & proc stay alive until t>=1
         self._focus_top_visible(wid)
@@ -429,7 +480,7 @@ class MotionSim:
             sr = 0.0 if win.maxed else float(self.win_radius)
 
         win.minimized = True
-        ax, aw = dock_anchor_rect(self.dock_ids, wid)
+        ax, aw = self._dock_anchor_rect(wid)
         self.wa_kind = 4
         self.wa_win_id = wid
         self.wa_t0 = now
@@ -437,12 +488,13 @@ class MotionSim:
         self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = sx, sy, sw, sh, sr
         self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = (
             ax,
-            float(ANIM_DOCK_TOP),
+            float(ANIM_DOCK_PILL_Y),
             aw,
-            0.0,
-            float(self.win_radius),
+            float(ANIM_DOCK_PILL_H),
+            float(ANIM_DOCK_PILL_R),
         )
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
+        self.wa_alpha = 0.0
 
         self._focus_top_visible(wid)
         self.sync_dock_pill(now, animate=True)
@@ -453,13 +505,21 @@ class MotionSim:
             return
         if self.wa_kind == 4 and self.wa_win_id == wid:
             sx, sy, sw, sh, sr = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr
+            start_a = self.wa_alpha
         else:
             self.finish_wa(now)
             win = self._find_win(wid)
             if win is None:
                 return
-            ax, aw = dock_anchor_rect(self.dock_ids, wid)
-            sx, sy, sw, sh, sr = ax, float(ANIM_DOCK_TOP), aw, 0.0, float(self.win_radius)
+            ax, aw = self._dock_anchor_rect(wid)
+            sx, sy, sw, sh, sr = (
+                ax,
+                float(ANIM_DOCK_PILL_Y),
+                aw,
+                float(ANIM_DOCK_PILL_H),
+                float(ANIM_DOCK_PILL_R),
+            )
+            start_a = 1.0
 
         win.minimized = False
         self.wins = [item for item in self.wins if item.wid != wid] + [win]
@@ -473,6 +533,7 @@ class MotionSim:
         self.wa_sx, self.wa_sy, self.wa_sw, self.wa_sh, self.wa_sr = sx, sy, sw, sh, sr
         self.wa_tx, self.wa_ty, self.wa_tw, self.wa_th, self.wa_er = win.x, win.y, win.w, win.h, er
         self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch, self.wa_cr = sx, sy, sw, sh, sr
+        self.wa_alpha = start_a
         self.sync_dock_pill(now, animate=True)
 
     def click_dock_tab(self, now: float, wid: int) -> None:
@@ -649,43 +710,86 @@ class MotionSim:
             if t >= 1.0 or win is None:
                 self.finish_wa(now)
             else:
-                e = ease_out_cubic(t)
+                e = ease_in_cubic(t) if self.wa_kind == 3 else ease_out_cubic(t)
                 self.wa_cx = lerp(self.wa_sx, self.wa_tx, e)
                 self.wa_cy = lerp(self.wa_sy, self.wa_ty, e)
                 self.wa_cw = max(0.0, lerp(self.wa_sw, self.wa_tw, e))
                 self.wa_ch = max(0.0, lerp(self.wa_sh, self.wa_th, e))
                 self.wa_cr = max(0.0, lerp(self.wa_sr, self.wa_er, e))
+                if self.wa_kind == 4:
+                    self.wa_alpha = t
+                elif self.wa_kind == 5:
+                    self.wa_alpha = 1.0 - t
+                else:
+                    self.wa_alpha = 0.0
                 if self.wa_kind == 2:
                     self.wa_cw = max(float(DESK_MIN_W), self.wa_cw)
                     self.wa_ch = max(float(DESK_MIN_H), self.wa_ch)
                     win.x, win.y, win.w, win.h = self.wa_cx, self.wa_cy, self.wa_cw, self.wa_ch
                 self._record_live_draw(win)
 
+        # Dock pill expand / collapse
+        idx = 0
+        while idx < len(self.dock_ids):
+            d_dir = self.dock_dir[idx]
+            if d_dir == 1:
+                busy = True
+                dt_p = anim_progress(now, self.dock_t0[idx], ANIM_DOCK_DUR, self.anim_scale)
+                if dt_p >= 1.0:
+                    self.dock_f[idx] = 1.0
+                    self.dock_dir[idx] = 0
+                else:
+                    self.dock_f[idx] = lerp(self.dock_sf[idx], 1.0, ease_out_cubic(dt_p))
+                idx += 1
+            elif d_dir == 2:
+                busy = True
+                dt_p = anim_progress(now, self.dock_t0[idx], ANIM_DOCK_DUR, self.anim_scale)
+                if dt_p >= 1.0:
+                    self.dock_ids.pop(idx)
+                    self.dock_f.pop(idx)
+                    self.dock_sf.pop(idx)
+                    self.dock_t0.pop(idx)
+                    self.dock_dir.pop(idx)
+                    continue
+                else:
+                    self.dock_f[idx] = lerp(self.dock_sf[idx], 0.0, ease_out_cubic(dt_p))
+                idx += 1
+            else:
+                idx += 1
+
         if self.lnch_anim in (1, 2):
             busy = True
-            dur = ANIM_LNCH_OPEN_DUR if self.lnch_anim == 1 else ANIM_LNCH_CLOSE_DUR
-            t = anim_progress(now, self.lnch_t0, dur, self.anim_scale)
-            if t >= 1.0:
-                if self.lnch_anim == 1:
+            if self.lnch_anim == 1:
+                if self.anim_scale <= 0.0:
+                    self.lnch_el = 999.0
+                    t = 1.0
+                else:
+                    self.lnch_el = max(0.0, (now - self.lnch_t0) / self.anim_scale)
+                    total_dur = ANIM_LNCH_OPEN_DUR + max(0, self.lnch_items_n - 1) * ANIM_LNCH_STAGGER
+                    t = clamp(self.lnch_el / total_dur, 0.0, 1.0)
+                if t >= 1.0:
                     self.lnch_ch = self.lnch_h
                     self.lnch_coff = 0.0
                     self.lnch_cy = self.lnch_y
                     self.lnch_anim = 4
                 else:
+                    t_cont = clamp(self.lnch_el / ANIM_LNCH_OPEN_DUR, 0.0, 1.0)
+                    e = ease_out_cubic(t_cont)
+                    self.lnch_ch = max(0.0, lerp(self.lnch_sh, self.lnch_h, e))
+                    self.lnch_coff = lerp(self.lnch_soff, 0.0, e)
+                    self.lnch_cy = self.lnch_y + (self.lnch_h - self.lnch_ch) + self.lnch_coff
+            else:
+                t = anim_progress(now, self.lnch_t0, ANIM_LNCH_CLOSE_DUR, self.anim_scale)
+                if t >= 1.0:
                     self.lnch_ch = float(ANIM_LNCH_MIN_H)
                     self.lnch_coff = float(ANIM_LNCH_OFF_Y)
                     self.lnch_cy = self.lnch_y + (self.lnch_h - self.lnch_ch) + self.lnch_coff
                     self.lnch_anim = 3
-            else:
-                if self.lnch_anim == 1:
-                    e = ease_out_cubic(t)
-                    self.lnch_ch = max(0.0, lerp(self.lnch_sh, self.lnch_h, e))
-                    self.lnch_coff = lerp(self.lnch_soff, 0.0, e)
                 else:
                     e = ease_out_cubic(t)
                     self.lnch_ch = max(0.0, lerp(self.lnch_sh, float(ANIM_LNCH_MIN_H), e))
                     self.lnch_coff = lerp(self.lnch_soff, float(ANIM_LNCH_OFF_Y), e)
-                self.lnch_cy = self.lnch_y + (self.lnch_h - self.lnch_ch) + self.lnch_coff
+                    self.lnch_cy = self.lnch_y + (self.lnch_h - self.lnch_ch) + self.lnch_coff
         elif self.lnch_anim in (3, 4):
             busy = True
 
@@ -745,9 +849,13 @@ class MotionSim:
             if not win.minimized and (self.wa_kind == 0 or win.wid != self.wa_win_id):
                 if not is_window_occluded(self.wins, i, self.wa_kind, self.wa_win_id):
                     cmds.append(f"win:{win.wid}")
-        if self.wa_kind > 0 and self._find_win(self.wa_win_id) is not None:
+        if self.wa_kind in (4, 5) and self._find_win(self.wa_win_id) is not None:
+            cmds.append("dock")
             cmds.append(f"win_live:{self.wa_win_id}")
-        cmds.append("dock")
+        else:
+            if self.wa_kind > 0 and self._find_win(self.wa_win_id) is not None:
+                cmds.append(f"win_live:{self.wa_win_id}")
+            cmds.append("dock")
         if self.lnch_open == 1 or self.lnch_anim in (1, 2, 4):
             cmds.append("launcher")
         if self.exp_active == 1 or self.exp_anim in (1, 2, 4):

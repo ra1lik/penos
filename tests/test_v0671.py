@@ -31,6 +31,9 @@ class _TurboWarpPenVM(_PenMiniScratchVM):
     def __init__(self, proj_dict: dict) -> None:
         super().__init__(proj_dict)
         self.raw_pen_sizes: list[float] = []
+        self.pen_transparency: float = 0.0
+        self.transparency_log: list[float] = []
+        self.alpha_strokes: list[tuple[float, float, float, float, float, float]] = []
 
     def _exec_chain(self, tname: str, bid: str | None, params: dict[str, object]) -> None:
         from tests.test_v065 import _StopScript
@@ -55,6 +58,12 @@ class _TurboWarpPenVM(_PenMiniScratchVM):
                 self.strokes.append((px, py, px, py, self.pen_size))
             elif op == "pen_setPenColorToColor":
                 self.pen_color = self._eval(tname, inps["COLOR"], params)
+            elif op == "pen_setPenColorParamTo":
+                pname = str(self._eval(tname, inps["COLOR_PARAM"], params))
+                pval = self._num(self._eval(tname, inps["VALUE"], params))
+                if pname == "transparency":
+                    self.pen_transparency = pval
+                    self.transparency_log.append(pval)
             elif op == "pen_setPenSizeTo":
                 raw = self._num(self._eval(tname, inps["SIZE"], params))
                 self.raw_pen_sizes.append(raw)
@@ -69,6 +78,7 @@ class _TurboWarpPenVM(_PenMiniScratchVM):
                     px1 = nx + off + HALF_W
                     py1 = HALF_H - (ny + off)
                     self.strokes.append((px0, py0, px1, py1, self.pen_size))
+                    self.alpha_strokes.append((px0, py0, px1, py1, self.pen_size, self.pen_transparency))
                 self.pen_x, self.pen_y = nx, ny
             elif op == "looks_switchcostumeto":
                 cname = str(self._eval(tname, inps["COSTUME"], params))
@@ -189,7 +199,7 @@ def _strokes_envelope(strokes: list[tuple[float, float, float, float, float]]) -
 
 class V0671Tests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.8.2")
+        self.assertEqual(OS_VERSION, "0.9.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)

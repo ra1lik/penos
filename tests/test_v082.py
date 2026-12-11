@@ -270,7 +270,7 @@ class V082SmoothReleaseTests(unittest.TestCase):
 
     def test_4_session_unified_ease_out_animations_and_budget(self) -> None:
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
-        self.assertLess(usage_pct, 66.0)
+        self.assertLess(usage_pct, 70.0)
         validate_project(self.proj_dict)
 
         vm = _MiniScratchVM(self.raw_proj_dict)

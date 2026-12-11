@@ -46,6 +46,8 @@ class _PenMiniScratchVM(_MiniScratchVM):
         flds = blk.get("fields", {})
         if op == "looks_costume":
             return flds.get("COSTUME", [""])[0]
+        if op == "pen_menu_colorParam":
+            return flds.get("colorParam", [""])[0]
         if op == "looks_costumenumbername":
             if flds.get("NUMBER_NAME", ["number"])[0] == "number":
                 return self.costume_idx.get(tname, 1)
@@ -190,7 +192,7 @@ def _clear_dl(vm: _MiniScratchVM) -> None:
 
 class V0652SmoothRenderTests(unittest.TestCase):
     def test_version_and_terminal_bottom_anchor_on_non_multiple_resize(self) -> None:
-        self.assertEqual(OS_VERSION, "0.8.2")
+        self.assertEqual(OS_VERSION, "0.9.0")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, _ = build_penos(out_path, optimize=False)

@@ -191,6 +191,7 @@ STANDARD_SCRATCH_OPCODES: frozenset[str] = frozenset(
         "pen_setPenColorToColor",
         "pen_changePenColorParamBy",
         "pen_setPenColorParamTo",
+        "pen_menu_colorParam",
         "pen_changePenSizeBy",
         "pen_setPenSizeTo",
     }

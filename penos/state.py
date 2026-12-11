@@ -36,6 +36,7 @@ from .config import (
     DL_FILL_RRECT,
     DL_FILL_TRI,
     DL_ICON,
+    DL_ALPHA,
     DL_LINE,
     DL_STROKE_CIRCLE,
     DL_STROKE_RECT,
@@ -241,6 +242,7 @@ class OSState:
     cfg_dblclick_ms: VarRef
     cfg_cursor_blink: VarRef
     cfg_default_wm: VarRef
+    cfg_ui_scale: VarRef
     cfg_req_op: VarRef
     cfg_req_key: VarRef
     cfg_req_val: VarRef
@@ -442,6 +444,7 @@ class OSState:
             cfg_dblclick_ms=stage.add_var("cfg_dblclick_ms", 400),
             cfg_cursor_blink=stage.add_var("cfg_cursor_blink", 1),
             cfg_default_wm=stage.add_var("cfg_default_wm", "desktop"),
+            cfg_ui_scale=stage.add_var("cfg_ui_scale", 1),
             cfg_req_op=stage.add_var("cfg_req_op", ""),
             cfg_req_key=stage.add_var("cfg_req_key", ""),
             cfg_req_val=stage.add_var("cfg_req_val", ""),
@@ -585,6 +588,9 @@ class DisplayListWriter:
 
     def icon(self, icon_id: Any, x: Any, y: Any, size: Any, color: Any) -> None:
         self.b.call(self._push_proc, DL_ICON, x, y, size, 0, icon_id, color, "")
+
+    def set_alpha(self, alpha: Any) -> None:
+        self.b.call(self._push_proc, DL_ALPHA, 0, 0, 0, 0, alpha, 0, "")
 
 
 class ConsoleWriter:

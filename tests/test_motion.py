@@ -29,8 +29,11 @@ from penos.config import (
     SCREEN_W,
 )
 from penos.wm.motion import (
+    ANIM_CLOSE_DROP_Y,
     ANIM_CLOSE_DUR,
     ANIM_DOCK_DUR,
+    ANIM_DOCK_PILL_H,
+    ANIM_DOCK_PILL_Y,
     ANIM_DOCK_TOP,
     ANIM_EXP_CLOSE_DUR,
     ANIM_EXP_DUR,
@@ -120,7 +123,7 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(sim.wa_kind, 3)
         self.assertEqual(sim.wa_dur, ANIM_CLOSE_DUR)
         self.assertEqual(sim.wa_tx, 40 + 160.0)
-        self.assertEqual(sim.wa_ty, 30 + 105.0)
+        self.assertEqual(sim.wa_ty, 30 + 105.0 + ANIM_CLOSE_DROP_Y)
         self.assertEqual(sim.wa_tw, 0.0)
         self.assertEqual(sim.wa_th, 0.0)
         self.assertFalse(sim.can_receive_input(w1))
@@ -157,9 +160,9 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(sim.wa_kind, 4)
         self.assertEqual(sim.wa_dur, ANIM_MIN_DUR)
         self.assertEqual(sim.wa_tx, ax2)
-        self.assertEqual(sim.wa_ty, float(ANIM_DOCK_TOP))
+        self.assertEqual(sim.wa_ty, float(ANIM_DOCK_PILL_Y))
         self.assertEqual(sim.wa_tw, aw2)
-        self.assertEqual(sim.wa_th, 0.0)
+        self.assertEqual(sim.wa_th, float(ANIM_DOCK_PILL_H))
         self.assertTrue(sim._find_win(w2).minimized)
         self.assertFalse(sim.can_receive_input(w2))
         self.assertTrue(sim.can_receive_input(w1))
@@ -196,8 +199,8 @@ class MotionTests(unittest.TestCase):
 
         sim.click_dock_tab(3.0, w2)
         self.assertEqual(sim.wa_kind, 5)
-        self.assertEqual(sim.wa_sy, float(ANIM_DOCK_TOP))
-        self.assertEqual(sim.wa_sh, 0.0)
+        self.assertEqual(sim.wa_sy, float(ANIM_DOCK_PILL_Y))
+        self.assertEqual(sim.wa_sh, float(ANIM_DOCK_PILL_H))
         sim.step(3.0 + ANIM_UNMIN_DUR + 0.01)
         self.assertEqual(sim.wa_kind, 0)
         self.assertEqual(sim.focus_id, w2)
@@ -273,7 +276,7 @@ class MotionTests(unittest.TestCase):
 
         sim.close_window(3.0, w1)
         sim.step(3.0 + ANIM_CLOSE_DUR * 0.5)
-        self.assertLess(sim.wa_cw, 150.0)  # easeOutCubic
+        self.assertGreater(sim.wa_cw, 200.0)  # easeInCubic: accelerates inward
         sim.step(3.0 + ANIM_CLOSE_DUR + 0.01)
 
         # 2. Launcher open/close/hover + Export banner + Dock pill (no overshoot outside [90, 502])
@@ -379,7 +382,7 @@ class MotionTests(unittest.TestCase):
         # Minimize w2 -> w2 no longer occludes w1 during/after minimize
         sim.minimize_window(1.4, w2)
         cmds_min = sim.render_frame(1.4 + ANIM_MIN_DUR * 0.5)
-        self.assertEqual(cmds_min, ["wallpaper", f"win:{w1}", f"win_live:{w2}", "dock"])
+        self.assertEqual(cmds_min, ["wallpaper", f"win:{w1}", "dock", f"win_live:{w2}"])
         sim.render_frame(1.4 + ANIM_MIN_DUR + 0.02)
         self.assertFalse(is_window_occluded(sim.wins, 0))
 
@@ -417,7 +420,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.8.2")
+        self.assertEqual(OS_VERSION, "0.9.0")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)

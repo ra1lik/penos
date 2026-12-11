@@ -80,6 +80,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     tty_scroll_prev = sp.add_var("tty_scroll_prev", 0)
     sh_sb_alpha = sp.add_var("sh_sb_alpha", 0)
     sh_sb_diff = sp.add_var("sh_sb_diff", 0)
+    sh_sc = sp.add_var("sh_sc", 1)
 
     tty_draw_proc = build_tty_procs(
         sp,
@@ -204,6 +205,10 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
             b.set_vars([(state.os_dirty, DIRTY_FULL), (state.app_dirty_term, DIRTY_FULL)])
             b.stop_this_script()
 
+        b.set_var(sh_sc, state.cfg_ui_scale)
+        with b.if_(sh_sc <= 0):
+            b.set_var(sh_sc, 1)
+
         # Mouse wheel scroll (works in TTY or GUI when hovered/focused)
         with b.if_(
             (state.ms_wheel.ne(0))
@@ -217,7 +222,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                             b.set_var(
                                 max_scr,
                                 state.tty_lines.length()
-                                - (floor((state.win_ch[bs_k] - 2 * TTY_PAD_Y) / TTY_LINE_H) - 1),
+                                - (floor((state.win_ch[bs_k] - 2 * round_(TTY_PAD_Y * sh_sc)) / round_(TTY_LINE_H * sh_sc)) - 1),
                             )
                         with no_ts:
                             b.set_var(max_scr, state.tty_lines.length() - (state.tty_rows - 1))
@@ -232,7 +237,7 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         # Smooth exponential scroll easing
         with b.if_(tty_scroll_tgt.ne(state.tty_scroll)):
             b.set_var(sh_sb_diff, tty_scroll_tgt - state.tty_scroll)
-            with b.if_else(abs_(sh_sb_diff) * TTY_LINE_H < 0.25) as (sh_snap, sh_ease):
+            with b.if_else(abs_(sh_sb_diff) * round_(TTY_LINE_H * sh_sc) < 0.25) as (sh_snap, sh_ease):
                 with sh_snap:
                     b.set_var(state.tty_scroll, tty_scroll_tgt)
                 with sh_ease:

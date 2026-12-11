@@ -626,11 +626,28 @@ class RefPenScriptVM:
                 self.spawns.append("/bin/editor.ps")
                 self.spawn_args.append(str(self._ev(ins[1])))
                 self.vars["err"] = 0
+            elif op == "SYS_INFO":
+                key_s = str(self._ev(ins[1]))
+                if key_s == "version":
+                    from penos.config import OS_VERSION
+                    self.vars[ins[2][1]] = OS_VERSION
+                elif key_s == "wm":
+                    self.vars[ins[2][1]] = "desktop"
+                elif key_s == "procs":
+                    self.vars[ins[2][1]] = "1"
+                elif key_s == "vfs":
+                    self.vars[ins[2][1]] = str(len(self.vfs))
+                else:
+                    self.vars[ins[2][1]] = "0"
+                self.vars["err"] = 0
+            elif op == "SYS_SNAP_SAVE":
+                self.vars[ins[1][1]] = "PENOS_SNAP1|"
+                self.vars["err"] = 0
             elif op == "REDRAW":
                 self.redraw_count += 1
             elif op in ("CLEAR", "RECT", "BOX", "LINE", "CIRCLE", "RING", "TEXT", "UI_PANEL"):
                 self.draws.append((op, *[self._ev(x) for x in ins[1:]]))
-            elif op in ("CFG_RELOAD", "SYS_IMPORT_FILE"):
+            elif op in ("CFG_RELOAD", "SYS_IMPORT_FILE", "SYS_SET_WM", "SYS_APP_INSTALL"):
                 pass
             else:
                 raise ValueError(f"Unhandled op: {op}")

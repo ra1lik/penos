@@ -8,6 +8,7 @@ from sb3gen import (
     ListRef,
     ProcHandle,
     Sprite,
+    abs_,
     costume_number,
     floor,
     letter_of,
@@ -23,6 +24,7 @@ from ..assets.font_data import (
 from ..config import HALF_H, HALF_W
 from ..state import OSState
 from .clip import ClipProcs
+from .primitives import PrimProcs
 
 FALLBACK_Q_GLYPH = GLYPH_CHARS.index("?") + 1
 
@@ -36,7 +38,7 @@ class TextProcs:
 
 
 def build_text_procs(
-    sp: Sprite, b: BlockBuilder, state: OSState, clip: ClipProcs
+    sp: Sprite, b: BlockBuilder, state: OSState, clip: ClipProcs, prim: PrimProcs
 ) -> TextProcs:
     b.set_column("text", header_note="ASCII VECTOR FONT UNPACKER & TEXT ENGINE")
 
@@ -165,8 +167,10 @@ def build_text_procs(
 
         b.set_var(tx_sc, size / state.font_unit_h)
         b.set_var(tx_pw, size * 0.115)
-        with b.if_(tx_pw < 1):
-            b.set_var(tx_pw, 1)
+        with b.if_(tx_pw <= 1.00005):
+            b.set_var(tx_pw, 1.0001)
+        with b.if_(abs_(tx_pw - 3) < 0.001):
+            b.set_var(tx_pw, 2.9999)
         b.set_var(tx_r, tx_pw * 0.5)
 
         # Whole-string vertical clip reject + precomputed Y fast-path flag
@@ -181,7 +185,7 @@ def build_text_procs(
                 b.set_var(tx_y_ok, 0)
 
         b.pen_up()
-        b.pen_color(color)
+        b.call(prim.set_color, color)
         b.pen_size(tx_pw)
         b.set_vars([(tx_gx, x), (tx_i, 1)])
 

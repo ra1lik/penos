@@ -1,0 +1,314 @@
+"""Real Scratch-block, Gfx transparency & RefPenScriptVM tests for PenOS v0.9.0."""
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+
+from build import build_penos
+from penos.config import (
+    DL_ALPHA,
+    DL_CLIP_POP,
+    DL_CLIP_PUSH,
+    DL_FILL_RECT,
+    DL_FILL_RRECT,
+    OS_VERSION,
+    SCREEN_W,
+)
+from penos.wm.motion import (
+    ANIM_CLOSE_DROP_Y,
+    ANIM_CLOSE_DUR,
+    ANIM_DOCK_PILL_H,
+    ANIM_DOCK_PILL_R,
+    ANIM_DOCK_PILL_Y,
+    ANIM_MIN_DUR,
+    ANIM_UNMIN_DUR,
+    MotionSim,
+)
+from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
+from tests.test_py2ps import RefPenScriptVM
+from tests.test_v0671 import _TurboWarpPenVM
+from tools.py2ps import compile_file
+
+
+class V090ReleaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.out_path = os.path.join(cls._tmp.name, f"penos-v{OS_VERSION}.sb3")
+        cls.proj_dict, cls.report = build_penos(cls.out_path, optimize=True, strip_comments=True)
+        cls.raw_proj_dict, _ = build_penos(
+            os.path.join(cls._tmp.name, "penos-raw.sb3"), optimize=False, strip_comments=False
+        )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmp.cleanup()
+
+    def test_1_ui_scale_runtime_mouse_and_pen_safe(self) -> None:
+        self.assertEqual(OS_VERSION, "0.9.0")
+        usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
+        self.assertLess(usage_pct, 70.0, f"project.json {usage_pct:.2f}% >= 70%")
+        validate_project(self.proj_dict)
+
+        vm = _TurboWarpPenVM(self.raw_proj_dict)
+        vm.boot()
+        self.assertEqual(float(vm.stage_vars["cfg_ui_scale"]), 1.0)
+
+        vm.run_shell("pkg install desktop")
+        vm.run_shell("startx desktop")
+        vm.run_shell("cfg set ui_scale 0.75")
+        self.assertAlmostEqual(float(vm.stage_vars["cfg_ui_scale"]), 0.75, places=3)
+
+        vm.run_shell("files")
+        slot = vm.stage_lists["WIN_APP"].index("app1")
+        phys_x = float(vm.stage_lists["WIN_CX"][slot])
+        phys_y = float(vm.stage_lists["WIN_CY"][slot])
+        phys_w = float(vm.stage_lists["WIN_CW"][slot])
+        phys_h = float(vm.stage_lists["WIN_CH"][slot])
+        vm.stage_vars["vp_app"] = "app1"
+        vm.stage_vars["vp_x"] = phys_x
+        vm.stage_vars["vp_y"] = phys_y
+        vm.stage_vars["vp_w"] = phys_w
+        vm.stage_vars["vp_h"] = phys_h
+        vm.stage_vars["vp_focused"] = 1
+        vm.stage_vars["os_dt"] = 0.016
+
+        vm.broadcast("os:tick", targets_filter=("Runtime",))
+        for lst in ("DL_OP", "DL_X", "DL_Y", "DL_W", "DL_H", "DL_P1", "DL_P2", "DL_STR"):
+            vm.stage_lists[lst].clear()
+        vm.broadcast("app:draw", targets_filter=("Runtime",))
+
+        vm_vw = float(vm.target_vars["Runtime"]["vm_vw"])
+        vm_vh = float(vm.target_vars["Runtime"]["vm_vh"])
+        self.assertGreater(vm_vw, phys_w)
+        self.assertGreater(vm_vh, phys_h)
+        self.assertAlmostEqual(vm_vw, phys_w / 0.75, places=1)
+        self.assertAlmostEqual(vm_vh, phys_h / 0.75, places=1)
+
+        vm.raw_pen_sizes.clear()
+        vm.broadcast("gfx:flush", targets_filter=("Gfx",))
+        self.assertGreater(len(vm.raw_pen_sizes), 0)
+        for ps in vm.raw_pen_sizes:
+            self.assertFalse(abs(ps - 1.0) < 1e-5, f"Unsafe pen size {ps} at ui_scale=0.75")
+            self.assertFalse(abs(ps - 3.0) < 1e-5, f"Unsafe pen size {ps} at ui_scale=0.75")
+
+        # Test 0.85 scale & inverse mouse transform
+        vm.run_shell("cfg set ui_scale 0.85")
+        self.assertAlmostEqual(float(vm.stage_vars["cfg_ui_scale"]), 0.85, places=3)
+        phys_w_85 = float(vm.stage_lists["WIN_CW"][slot])
+        phys_h_85 = float(vm.stage_lists["WIN_CH"][slot])
+        vm.stage_vars["vp_x"] = float(vm.stage_lists["WIN_CX"][slot])
+        vm.stage_vars["vp_y"] = float(vm.stage_lists["WIN_CY"][slot])
+        vm.stage_vars["vp_w"] = phys_w_85
+        vm.stage_vars["vp_h"] = phys_h_85
+        vm.stage_vars["ms_x"] = float(vm.stage_vars["vp_x"]) + 85.0
+        vm.stage_vars["ms_y"] = float(vm.stage_vars["vp_y"]) + 85.0
+        vm.stage_vars["ms_click"] = 1
+        vm.broadcast("os:tick", targets_filter=("Runtime",))
+
+        vm_vw_85 = float(vm.target_vars["Runtime"]["vm_vw"])
+        vm_vh_85 = float(vm.target_vars["Runtime"]["vm_vh"])
+        self.assertAlmostEqual(vm_vw_85, phys_w_85 / 0.85, places=1)
+        self.assertAlmostEqual(vm_vh_85, phys_h_85 / 0.85, places=1)
+
+        vbase = int(vm.target_vars["Runtime"]["vm_cur_vbase"])
+        vval = vm.target_lists["Runtime"]["VM_VVAL"]
+        self.assertAlmostEqual(float(vval[vbase + 8]), 100.0, places=1)
+        self.assertAlmostEqual(float(vval[vbase + 9]), 100.0, places=1)
+
+    def test_2_tty_scrollbar_not_overlapped_by_input_bar(self) -> None:
+        vm = _TurboWarpPenVM(self.raw_proj_dict)
+        vm.boot()
+        for i in range(32):
+            vm.run_shell(f"echo line_{i}")
+
+        for sc in (1.0, 0.75):
+            vm.stage_vars["cfg_ui_scale"] = sc
+            vm.stage_vars["os_mode"] = "tty"
+            vm.stage_vars["os_dirty"] = 2
+            for lst in ("DL_OP", "DL_X", "DL_Y", "DL_W", "DL_H", "DL_P1", "DL_P2", "DL_STR"):
+                vm.stage_lists[lst].clear()
+            vm.broadcast("os:draw", targets_filter=("Shell",))
+
+            ops = list(vm.stage_lists["DL_OP"])
+            xs = list(vm.stage_lists["DL_X"])
+            ws = list(vm.stage_lists["DL_W"])
+
+            sb_indices = [
+                i for i, op in enumerate(ops)
+                if int(op) in (DL_FILL_RECT, DL_FILL_RRECT) and float(xs[i]) >= SCREEN_W - 20
+            ]
+            self.assertGreater(len(sb_indices), 0, f"Expected scrollbar draw ops at ui_scale={sc}")
+            sb_x = min(float(xs[i]) for i in sb_indices)
+
+            in_bar_clips = [
+                i for i, op in enumerate(ops)
+                if int(op) == DL_CLIP_PUSH and float(xs[i]) <= 5 and float(ws[i]) > 100
+            ]
+            self.assertGreater(len(in_bar_clips), 0, f"Expected input bar clip_push at ui_scale={sc}")
+            last_in_clip = in_bar_clips[-1]
+            self.assertLessEqual(float(xs[last_in_clip]) + float(ws[last_in_clip]), sb_x + 0.5)
+            self.assertGreater(sb_indices[-1], last_in_clip, "Scrollbar must be drawn after input bar")
+
+    def test_3_settings_pill_cascade_and_ui_scale(self) -> None:
+        settings_ps, _ = compile_file("examples/settings.py", minify=False)
+        svm = RefPenScriptVM(settings_ps)
+        svm.vars["w"] = 480
+        svm.vars["h"] = 270
+        svm.vars["focused"] = 1
+        svm.vars["dt"] = 0.016
+        svm.run("init")
+        svm.run("tick")
+        svm.run("draw")
+
+        ind_start = float(svm.vars["ind_y"])
+        # Click tab 2 (Desktop): tabs start at y=28, tab_h=25, gap=4 -> tab 2 is y=86..111
+        svm.vars["mx"] = 30
+        svm.vars["my"] = 96
+        svm.vars["mclick"] = 1
+        svm.run("draw")
+        svm.vars["mclick"] = 0
+        self.assertEqual(int(svm.vars["active_tab"]), 2)
+        self.assertEqual(float(svm.vars["tab_t"]), 0.0)
+
+        ys: list[float] = []
+        card_ys_by_frame: list[list[float]] = []
+        for _ in range(30):
+            svm.vars["dt"] = 0.016
+            svm.run("tick")
+            svm.draws.clear()
+            svm.run("draw")
+            ys.append(float(svm.vars["ind_y"]))
+            panels = [float(d[2]) for d in svm.draws if d[0] == "UI_PANEL"]
+            if panels:
+                card_ys_by_frame.append(panels)
+
+        self.assertGreater(ys[-1], ind_start + 30.0)
+        self.assertLess(ys[0], ys[-1], "ind_y must ease over multiple ticks")
+        self.assertAlmostEqual(ys[-1], float(svm.vars["ind_target_y"]), places=1)
+        self.assertEqual(float(svm.vars["tab_t"]), 1.0)
+        self.assertGreater(len(card_ys_by_frame), 2)
+        self.assertGreater(card_ys_by_frame[0][0], card_ys_by_frame[-1][0], "Cards must slide up during cascade")
+
+        # Switch back to tab 0 (Appearance) and click 75% UI Scale button
+        svm.vars["mx"] = 30
+        svm.vars["my"] = 35
+        svm.vars["mclick"] = 1
+        svm.run("draw")
+        svm.vars["mclick"] = 0
+        for _ in range(30):
+            svm.vars["dt"] = 0.016
+            svm.run("tick")
+        svm.draws.clear()
+        svm.run("draw")
+
+        scale_panel = [d for d in svm.draws if d[0] == "UI_PANEL" and d[5] == "UI Scale"]
+        self.assertEqual(len(scale_panel), 1)
+        _, sx, sy, sw, sh, _ = scale_panel[0]
+        svm.vars["mx"] = float(sx) + 16.0
+        svm.vars["my"] = float(sy) + 32.0
+        svm.vars["mclick"] = 1
+        svm.run("draw")
+        svm.vars["mclick"] = 0
+        self.assertEqual(svm.cfg.get("ui_scale"), "0.75")
+
+    def test_4_session_motion_translucent_morph_and_close(self) -> None:
+        # 1. MotionSim: Minimize/Unminimize dock pill morph + alpha, Close drop + easeInCubic, Launcher & Dock
+        sim = MotionSim()
+        w1 = sim.open_window(0.0, 40, 30, 300, 200)
+        sim.step(0.5)
+
+        sim.minimize_window(1.0, w1)
+        sim.step(1.0 + ANIM_MIN_DUR * 0.5)
+        self.assertGreater(sim.wa_alpha, 0.0)
+        self.assertLess(sim.wa_alpha, 1.0)
+        self.assertAlmostEqual(sim.wa_ty, float(ANIM_DOCK_PILL_Y), places=2)
+        self.assertAlmostEqual(sim.wa_th, float(ANIM_DOCK_PILL_H), places=2)
+        self.assertAlmostEqual(sim.wa_er, float(ANIM_DOCK_PILL_R), places=2)
+        sim.step(1.0 + ANIM_MIN_DUR + 0.02)
+        self.assertEqual(sim.wa_alpha, 0.0)
+
+        sim.unminimize_window(2.0, w1)
+        sim.step(2.0 + ANIM_UNMIN_DUR * 0.5)
+        self.assertGreater(sim.wa_alpha, 0.0)
+        self.assertLess(sim.wa_alpha, 1.0)
+        sim.step(2.0 + ANIM_UNMIN_DUR + 0.02)
+        self.assertEqual(sim.wa_alpha, 0.0)
+
+        sim.close_window(3.0, w1)
+        self.assertAlmostEqual(sim.wa_ty, 30 + 100.0 + ANIM_CLOSE_DROP_Y, places=2)
+        sim.step(3.0 + ANIM_CLOSE_DUR * 0.5)
+        self.assertGreater(sim.wa_cy, 30.0)
+        sim.step(3.0 + ANIM_CLOSE_DUR + 0.02)
+        self.assertIsNone(sim._find_win(w1))
+
+        # 2. Real Scratch Gfx translucent fill_rrect: DL_ALPHA + non-overlapping 2px chords when clipped
+        vm = _TurboWarpPenVM(self.raw_proj_dict)
+        vm.boot()
+        for lst in ("DL_OP", "DL_X", "DL_Y", "DL_W", "DL_H", "DL_P1", "DL_P2", "DL_STR"):
+            vm.stage_lists[lst].clear()
+
+        def emit(op: int, x=0, y=0, w=0, h=0, p1=0, p2=0, s="") -> None:
+            vm.stage_lists["DL_OP"].append(op)
+            vm.stage_lists["DL_X"].append(x)
+            vm.stage_lists["DL_Y"].append(y)
+            vm.stage_lists["DL_W"].append(w)
+            vm.stage_lists["DL_H"].append(h)
+            vm.stage_lists["DL_P1"].append(p1)
+            vm.stage_lists["DL_P2"].append(p2)
+            vm.stage_lists["DL_STR"].append(s)
+
+        emit(DL_CLIP_PUSH, 90, 90, 100, 40)
+        emit(DL_ALPHA, p1=0.5)
+        emit(DL_FILL_RRECT, 100, 100, 80, 20, 6, 0x3366CC)
+        emit(DL_ALPHA, p1=1.0)
+        emit(DL_CLIP_POP)
+
+        vm.alpha_strokes.clear()
+        vm.transparency_log.clear()
+        vm.broadcast("gfx:flush", targets_filter=("Gfx",))
+
+        self.assertIn(50.0, [round(t, 1) for t in vm.transparency_log])
+        self.assertEqual(float(vm.target_vars["Gfx"]["pr_tr"]), 0.0)
+        trans_strokes = [s for s in vm.alpha_strokes if s[5] > 0.0]
+        self.assertGreater(len(trans_strokes), 1)
+        ys = sorted({round(s[1], 3) for s in trans_strokes})
+        for y0, y1 in zip(ys, ys[1:]):
+            self.assertGreaterEqual(y1 - y0, 1.99, f"Overlapping translucent chords at y={y0}, {y1}")
+
+    def test_5_files_directory_change_cascade(self) -> None:
+        files_ps, _ = compile_file("examples/files.py", minify=False)
+        fvm = RefPenScriptVM(files_ps)
+        fvm.vars["w"] = 384
+        fvm.vars["h"] = 236
+        fvm.vars["focused"] = 1
+        fvm.vfs_dirs.update({"/home", "/home/user", "/home/user/sub"})
+        fvm.vfs["/home/user/sub/a.txt"] = "ok"
+        fvm.run("init")
+
+        # Navigate down to 'sub' (row 0='..', row 1='sub') and press Enter
+        fvm.vars["key"] = "down"
+        fvm.run("tick")
+        fvm.vars["key"] = "enter"
+        fvm.vars["dt"] = 0.016
+        fvm.run("tick")
+        fvm.vars["key"] = ""
+
+        self.assertEqual(fvm.vars["cur_dir"], "/home/user/sub")
+        self.assertEqual(int(fvm.vars["list_anim"]), 1)
+        fvm.vars["dt"] = 0.016
+        fvm.run("tick")
+        self.assertGreater(float(fvm.vars["list_anim_t"]), 0.0)
+        for _ in range(30):
+            fvm.vars["dt"] = 0.016
+            fvm.run("tick")
+        self.assertEqual(int(fvm.vars["list_anim"]), 0)
+        self.assertEqual(float(fvm.vars["list_anim_t"]), 1.0)
+        fvm.vars["need_redraw"] = 0
+        fvm.run("tick")
+        self.assertEqual(int(fvm.vars["need_redraw"]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -175,6 +175,14 @@ def build_vm_procs(
     ui_t = sp.add_var("ui_t", 0)
     ui_out = sp.add_var("ui_out", 0)
     ui_tx = sp.add_var("ui_tx", 0)
+    vm_sc = sp.add_var("vm_sc", 1)
+    vm_vw = sp.add_var("vm_vw", 300)
+    vm_vh = sp.add_var("vm_vh", 200)
+    ui_x = sp.add_var("ui_x", 0)
+    ui_y = sp.add_var("ui_y", 0)
+    ui_rw = sp.add_var("ui_rw", 0)
+    ui_rh = sp.add_var("ui_rh", 0)
+    ui_rad = sp.add_var("ui_rad", 0)
 
     with b.def_proc("rt_bind_proc", ["pid"], warp=True) as (bind_proc, args):
         (pid_arg,) = args
@@ -239,15 +247,19 @@ def build_vm_procs(
         args,
     ):
         vx, vy, vw, vh, vfoc, vkey = args
+        b.set_var(vm_sc, state.cfg_ui_scale)
+        with b.if_((cur_pid <= 0).or_(vm_sc <= 0)):
+            b.set_var(vm_sc, 1)
+        b.set_vars([(vm_vw, vw / vm_sc), (vm_vh, vh / vm_sc)])
         b.replace_item(vm.vval, cur_var_base + 1, state.os_dt)
         b.replace_item(vm.vval, cur_var_base + 2, state.os_now)
         b.replace_item(vm.vval, cur_var_base + 3, state.os_fps)
-        b.replace_item(vm.vval, cur_var_base + 4, vw)
-        b.replace_item(vm.vval, cur_var_base + 5, vh)
+        b.replace_item(vm.vval, cur_var_base + 4, vm_vw)
+        b.replace_item(vm.vval, cur_var_base + 5, vm_vh)
         b.replace_item(vm.vval, cur_var_base + 6, vfoc)
         b.replace_item(vm.vval, cur_var_base + 7, state.wm_env)
         b.replace_item(vm.vval, cur_var_base + 8, state.sh_cwd_path)
-        b.set_vars([(va, state.ms_x - vx), (vb, state.ms_y - vy)])
+        b.set_vars([(va, (state.ms_x - vx) / vm_sc), (vb, (state.ms_y - vy) / vm_sc)])
         b.replace_item(vm.vval, cur_var_base + 9, va)
         b.replace_item(vm.vval, cur_var_base + 10, vb)
         b.replace_item(vm.vval, cur_var_base + 11, 0)
@@ -260,9 +272,9 @@ def build_vm_procs(
             with b.if_(
                 (state.ms_pressed.eq(1))
                 .and_(va >= 0)
-                .and_(va < vw)
+                .and_(va < vm_vw)
                 .and_(vb >= 0)
-                .and_(vb < vh)
+                .and_(vb < vm_vh)
             ):
                 with b.if_else(state.kb_shift.eq(1)) as (sh_c, norm_c):
                     with sh_c:
@@ -325,7 +337,7 @@ def build_vm_procs(
         b.set_var(ui_tx, rx + (rw - str_length(txt) * 6.67) * 0.5)
         with b.if_(ui_tx < rx + 4):
             b.set_var(ui_tx, rx + 4)
-        dl.text(txt, state.vp_x + ui_tx, state.vp_y + ry + (rh - 10) * 0.5, 10, col, 1)
+        dl.text(txt, state.vp_x + ui_tx * vm_sc, state.vp_y + (ry + (rh - 10) * 0.5) * vm_sc, 10 * vm_sc, col, 1)
 
     with b.def_proc("vm_step", [], warp=True) as (step_proc, _):
         b.set_vars([(vm_op_cur, vm.op[vm_pc]), (vm_m, vm.mode[vm_pc]), (vm_next_pc, vm_pc + 1)])
@@ -639,7 +651,7 @@ def build_vm_procs(
             b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
             b.set_var(vd, vm_ev)
             b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
-            dl.fill_rect(state.vp_x + va, state.vp_y + vb, vc, vd, vm_ev)
+            dl.fill_rect(state.vp_x + va * vm_sc, state.vp_y + vb * vm_sc, vc * vm_sc, vd * vm_sc, vm_ev)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_BOX)):
@@ -654,7 +666,7 @@ def build_vm_procs(
             b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
             b.set_var(ve, vm_ev)
             b.call(eval_proc, vm.f[vm_pc], letter_of(6, vm_m))
-            dl.stroke_rect(state.vp_x + va, state.vp_y + vb, vc, vd, ve, vm_ev)
+            dl.stroke_rect(state.vp_x + va * vm_sc, state.vp_y + vb * vm_sc, vc * vm_sc, vd * vm_sc, ve * vm_sc, vm_ev)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_LINE)):
@@ -669,7 +681,7 @@ def build_vm_procs(
             b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
             b.set_var(ve, vm_ev)
             b.call(eval_proc, vm.f[vm_pc], letter_of(6, vm_m))
-            dl.line(state.vp_x + va, state.vp_y + vb, state.vp_x + vc, state.vp_y + vd, ve, vm_ev)
+            dl.line(state.vp_x + va * vm_sc, state.vp_y + vb * vm_sc, state.vp_x + vc * vm_sc, state.vp_y + vd * vm_sc, ve * vm_sc, vm_ev)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_CIRCLE)):
@@ -680,7 +692,7 @@ def build_vm_procs(
             b.call(eval_proc, vm.c[vm_pc], letter_of(3, vm_m))
             b.set_var(vc, vm_ev)
             b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
-            dl.fill_circle(state.vp_x + va, state.vp_y + vb, vc, vm_ev)
+            dl.fill_circle(state.vp_x + va * vm_sc, state.vp_y + vb * vm_sc, vc * vm_sc, vm_ev)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_RING)):
@@ -693,7 +705,7 @@ def build_vm_procs(
             b.call(eval_proc, vm.d[vm_pc], letter_of(4, vm_m))
             b.set_var(vd, vm_ev)
             b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
-            dl.stroke_circle(state.vp_x + va, state.vp_y + vb, vc, vd, vm_ev)
+            dl.stroke_circle(state.vp_x + va * vm_sc, state.vp_y + vb * vm_sc, vc * vm_sc, vd * vm_sc, vm_ev)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_TEXT)):
@@ -708,7 +720,7 @@ def build_vm_procs(
             b.call(eval_proc, vm.e[vm_pc], letter_of(5, vm_m))
             b.set_var(ve, vm_ev)
             b.call(eval_proc, vm.f[vm_pc], letter_of(6, vm_m))
-            dl.text(ve, state.vp_x + va, state.vp_y + vb, vc, vd, vm_ev)
+            dl.text(ve, state.vp_x + va * vm_sc, state.vp_y + vb * vm_sc, vc * vm_sc, vd, vm_ev)
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_TRI)):
@@ -726,12 +738,12 @@ def build_vm_procs(
             b.set_var(vf, vm_ev)
             b.call(eval_proc, vm.g[vm_pc], letter_of(7, vm_m))
             dl.fill_tri(
-                state.vp_x + va,
-                state.vp_y + vb,
-                state.vp_x + vc,
-                state.vp_y + vd,
-                state.vp_x + ve,
-                state.vp_y + vf,
+                state.vp_x + va * vm_sc,
+                state.vp_y + vb * vm_sc,
+                state.vp_x + vc * vm_sc,
+                state.vp_y + vd * vm_sc,
+                state.vp_x + ve * vm_sc,
+                state.vp_y + vf * vm_sc,
                 vm_ev,
             )
             b.stop_this_script()
@@ -1251,17 +1263,45 @@ def build_vm_procs(
 
         with b.if_(vm_op_cur.eq(VM_OP_UI_PANEL)):
             b.call(eval_args_proc, 5)
-            dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, state.th_surf_def)
-            dl.stroke_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, 1, state.th_outline_var)
+            b.set_vars([
+                (ui_x, state.vp_x + va * vm_sc),
+                (ui_y, state.vp_y + vb * vm_sc),
+                (ui_rw, vc * vm_sc),
+                (ui_rh, vd * vm_sc),
+                (ui_rad, state.cfg_win_radius * vm_sc),
+            ])
+            dl.fill_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, state.th_surf_def)
+            dl.stroke_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, vm_sc, state.th_outline_var)
             with b.if_(join("a", ve).ne("a")):
-                dl.text(ve, state.vp_x + va + 8, state.vp_y + vb + 5, 10, state.th_on_surface, 1)
+                dl.text(
+                    ve,
+                    ui_x + 8 * vm_sc,
+                    ui_y + 5 * vm_sc,
+                    10 * vm_sc,
+                    state.th_on_surface,
+                    1,
+                )
                 with b.if_((vd >= 24).and_(vc > 12)):
-                    dl.line(state.vp_x + va + 6, state.vp_y + vb + 19, state.vp_x + va + vc - 6, state.vp_y + vb + 19, 1, state.th_outline_var)
+                    dl.line(
+                        ui_x + 6 * vm_sc,
+                        ui_y + 19 * vm_sc,
+                        ui_x + (vc - 6) * vm_sc,
+                        ui_y + 19 * vm_sc,
+                        vm_sc,
+                        state.th_outline_var,
+                    )
             b.stop_this_script()
 
         with b.if_(vm_op_cur.eq(VM_OP_UI_BUTTON)):
             b.call(eval_args_proc, 6)
             b.call(ui_hit_proc, va, vb, vc, vd)
+            b.set_vars([
+                (ui_x, state.vp_x + va * vm_sc),
+                (ui_y, state.vp_y + vb * vm_sc),
+                (ui_rw, vc * vm_sc),
+                (ui_rh, vd * vm_sc),
+                (ui_rad, state.cfg_win_radius * vm_sc),
+            ])
             with b.if_else(vf.ne(0)) as (btn_p, btn_s):
                 with btn_p:
                     with b.if_else(ui_hit_v.eq(1)) as (bp_h, bp_n):
@@ -1270,7 +1310,7 @@ def build_vm_procs(
                         with bp_n:
                             b.set_var(ui_bg, state.th_primary)
                     b.set_var(ui_fg, state.th_on_primary)
-                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, ui_bg)
+                    dl.fill_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, ui_bg)
                 with btn_s:
                     with b.if_else(ui_hit_v.eq(1)) as (bs_h, bs_n):
                         with bs_h:
@@ -1278,8 +1318,8 @@ def build_vm_procs(
                         with bs_n:
                             b.set_vars([(ui_bg, state.th_surf_high), (ui_bd, state.th_outline_var)])
                     b.set_var(ui_fg, state.th_on_surface)
-                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, ui_bg)
-                    dl.stroke_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, state.cfg_win_radius, 1, ui_bd)
+                    dl.fill_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, ui_bg)
+                    dl.stroke_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, vm_sc, ui_bd)
             b.call(ui_ctext_proc, va, vb, vc, vd, ve, ui_fg)
             with b.if_else((ui_hit_v.eq(1)).and_(vm.vval[cur_var_base + 12].eq(1))) as (bc_y, bc_n):
                 with bc_y:
@@ -1303,9 +1343,15 @@ def build_vm_procs(
                         b.set_var(ui_out, 1)
             with b.if_else(state.cfg_win_radius > 0) as (tr_y, tr_n):
                 with tr_y:
-                    b.set_var(ui_r, 8)
+                    b.set_var(ui_rad, 8 * vm_sc)
                 with tr_n:
-                    b.set_var(ui_r, 0)
+                    b.set_var(ui_rad, 0)
+            b.set_vars([
+                (ui_x, state.vp_x + va * vm_sc),
+                (ui_y, state.vp_y + vb * vm_sc),
+                (ui_rw, 32 * vm_sc),
+                (ui_rh, 16 * vm_sc),
+            ])
             with b.if_else(ui_out.ne(0)) as (to_on, to_off):
                 with to_on:
                     with b.if_else(ui_hit_v.eq(1)) as (ton_h, ton_n):
@@ -1313,19 +1359,19 @@ def build_vm_procs(
                             b.set_var(ui_bg, state.th_primary_hov)
                         with ton_n:
                             b.set_var(ui_bg, state.th_primary)
-                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, 32, 16, ui_r, ui_bg)
-                    dl.fill_circle(state.vp_x + va + 24, state.vp_y + vb + 8, 5.5, state.th_on_primary)
+                    dl.fill_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, ui_bg)
+                    dl.fill_circle(ui_x + 24 * vm_sc, ui_y + 8 * vm_sc, 5.5 * vm_sc, state.th_on_primary)
                 with to_off:
                     with b.if_else(ui_hit_v.eq(1)) as (toff_h, toff_n):
                         with toff_h:
                             b.set_var(ui_bg, state.th_surf_hover)
                         with toff_n:
                             b.set_var(ui_bg, state.th_surf_high)
-                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, 32, 16, ui_r, ui_bg)
-                    dl.stroke_rrect(state.vp_x + va, state.vp_y + vb, 32, 16, ui_r, 1, state.th_outline)
-                    dl.fill_circle(state.vp_x + va + 8, state.vp_y + vb + 8, 4.5, state.th_muted)
+                    dl.fill_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, ui_bg)
+                    dl.stroke_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, vm_sc, state.th_outline)
+                    dl.fill_circle(ui_x + 8 * vm_sc, ui_y + 8 * vm_sc, 4.5 * vm_sc, state.th_muted)
             with b.if_(join("a", vd).ne("a")):
-                dl.text(vd, state.vp_x + va + 38, state.vp_y + vb + 3, 10, state.th_on_surface, 1)
+                dl.text(vd, ui_x + 38 * vm_sc, ui_y + 3 * vm_sc, 10 * vm_sc, state.th_on_surface, 1)
             b.replace_item(vm.vval, vm.e[vm_pc], ui_out)
             b.stop_this_script()
 
@@ -1348,15 +1394,34 @@ def build_vm_procs(
                     b.set_var(ui_t, 0)
             b.clamp_var(ui_t, 0, 1)
             b.set_var(ui_w, ui_t * vc)
-            dl.fill_rrect(state.vp_x + va, state.vp_y + vb + 6, vc, 4, 2, state.th_surf_high)
+            dl.fill_rrect(
+                state.vp_x + va * vm_sc,
+                state.vp_y + (vb + 6) * vm_sc,
+                vc * vm_sc,
+                4 * vm_sc,
+                2 * vm_sc,
+                state.th_surf_high,
+            )
             with b.if_(ui_w >= 1):
-                dl.fill_rrect(state.vp_x + va, state.vp_y + vb + 6, ui_w, 4, 2, state.th_primary)
+                dl.fill_rrect(
+                    state.vp_x + va * vm_sc,
+                    state.vp_y + (vb + 6) * vm_sc,
+                    ui_w * vm_sc,
+                    4 * vm_sc,
+                    2 * vm_sc,
+                    state.th_primary,
+                )
             with b.if_else(ui_hit_v.eq(1)) as (sl_h, sl_n):
                 with sl_h:
                     b.set_var(ui_bg, state.th_primary_hov)
                 with sl_n:
                     b.set_var(ui_bg, state.th_primary)
-            dl.fill_circle(state.vp_x + va + ui_w, state.vp_y + vb + 8, 5.5, ui_bg)
+            dl.fill_circle(
+                state.vp_x + (va + ui_w) * vm_sc,
+                state.vp_y + (vb + 8) * vm_sc,
+                5.5 * vm_sc,
+                ui_bg,
+            )
             b.replace_item(vm.vval, vm.g[vm_pc], ui_out)
             b.stop_this_script()
 
@@ -1365,9 +1430,15 @@ def build_vm_procs(
             b.call(ui_hit_proc, va, vb, vc, vd)
             with b.if_else(state.cfg_win_radius > 0) as (tbr_y, tbr_n):
                 with tbr_y:
-                    b.set_var(ui_r, vd * 0.5)
+                    b.set_var(ui_rad, vd * 0.5 * vm_sc)
                 with tbr_n:
-                    b.set_var(ui_r, 0)
+                    b.set_var(ui_rad, 0)
+            b.set_vars([
+                (ui_x, state.vp_x + va * vm_sc),
+                (ui_y, state.vp_y + vb * vm_sc),
+                (ui_rw, vc * vm_sc),
+                (ui_rh, vd * vm_sc),
+            ])
             with b.if_else(vf.ne(0)) as (tb_on, tb_off):
                 with tb_on:
                     with b.if_else(ui_hit_v.eq(1)) as (tbon_h, tbon_n):
@@ -1376,15 +1447,15 @@ def build_vm_procs(
                         with tbon_n:
                             b.set_var(ui_bg, state.th_primary)
                     b.set_var(ui_fg, state.th_on_primary)
-                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, ui_r, ui_bg)
+                    dl.fill_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, ui_bg)
                 with tb_off:
                     with b.if_else(ui_hit_v.eq(1)) as (tboff_h, tboff_n):
                         with tboff_h:
                             b.set_vars([(ui_bg, state.th_surf_hover), (ui_fg, state.th_on_surface)])
                         with tboff_n:
                             b.set_vars([(ui_bg, state.th_surf_def), (ui_fg, state.th_muted)])
-                    dl.fill_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, ui_r, ui_bg)
-                    dl.stroke_rrect(state.vp_x + va, state.vp_y + vb, vc, vd, ui_r, 1, state.th_outline_var)
+                    dl.fill_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, ui_bg)
+                    dl.stroke_rrect(ui_x, ui_y, ui_rw, ui_rh, ui_rad, vm_sc, state.th_outline_var)
             b.call(ui_ctext_proc, va, vb, vc, vd, ve, ui_fg)
             with b.if_else((ui_hit_v.eq(1)).and_(vm.vval[cur_var_base + 12].eq(1))) as (tc_y, tc_n):
                 with tc_y:

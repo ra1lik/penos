@@ -129,7 +129,7 @@ def build_icon_procs(
             b.set_var(ic_sc, 0)
         b.set_vars([(ic_x0, x + ic_r), (ic_y0, y + ic_r)])
         b.pen_up()
-        b.pen_color(color)
+        b.call(prim.set_color, color)
         b.set_vars([(ic_s, ic_off[icon_id]), (ic_e, ic_end[icon_id]), (ic_k, ic_s)])
         with b.if_else(
             (x >= state.clip_x0)

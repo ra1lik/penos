@@ -1,4 +1,4 @@
-"""Graphical File Manager (Files) for PenOS v0.8.2 built on ui.* and vfs.*."""
+"""Graphical File Manager (Files) for PenOS v0.9.0 built on ui.* and vfs.*."""
 # @pkg name=Files icon=files bin=/bin/files.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
@@ -23,6 +23,10 @@ cut_path: str = ""
 need_redraw: int = 1
 pending_act: int = 0
 pending_refresh: int = 0
+list_anim: int = 0
+list_anim_t: float = 1.0
+anim_scale: float = 1.0
+dir_loaded: int = 0
 
 click_t: float = -10.0
 click_idx: int = -1
@@ -41,6 +45,15 @@ def clamp_float(val: float, lo: float, hi: float) -> float:
     if val > hi:
         return hi
     return val
+
+
+def row_offset_y(vis_row: int) -> float:
+    if list_anim == 0 or anim_scale <= 0.01:
+        return 0.0
+    r_idx = vis_row if vis_row < 6 else 6
+    t = clamp_float((list_anim_t - r_idx * 0.012) / 0.15, 0.0, 1.0)
+    u = 1.0 - t
+    return 7.0 * (u * u * u)
 
 
 def join_path(base: str, name: str) -> str:
@@ -82,7 +95,8 @@ def ends_with(s: str, suf: str) -> int:
 
 
 def load_dir(path: str) -> None:
-    global cur_dir, sel_idx, scroll_y, scroll_target, sb_drag, need_redraw
+    global cur_dir, sel_idx, scroll_y, scroll_target, sb_drag, need_redraw, list_anim, list_anim_t
+    old_dir = cur_dir
     if vfs.isdir(path) == 0:
         path = "/"
     cur_dir = path
@@ -136,6 +150,12 @@ def load_dir(path: str) -> None:
     scroll_y = 0.0
     scroll_target = 0.0
     sb_drag = 0
+    if dir_loaded == 1 and cur_dir != old_dir and anim_scale > 0.01:
+        list_anim = 1
+        list_anim_t = 0.0
+    else:
+        list_anim = 0
+        list_anim_t = 1.0
     need_redraw = 1
 
 
@@ -390,16 +410,20 @@ def run_pending_action() -> None:
 
 
 def init() -> None:
-    global dbl_ms, need_redraw
+    global dbl_ms, anim_scale, dir_loaded, need_redraw
     d_cfg = sys.cfg_get("dblclick_ms")
     if d_cfg != "":
         v = int(d_cfg)
         if 150 <= v <= 1000:
             dbl_ms = v
+    a_cfg = sys.cfg_get("anim_scale")
+    if a_cfg != "":
+        anim_scale = clamp_float(float(a_cfg), 0.0, 3.0)
     if vfs.isdir("/home/user") == 1:
         load_dir("/home/user")
     else:
         load_dir("/")
+    dir_loaded = 1
     need_redraw = 1
     app.redraw()
 
@@ -407,12 +431,24 @@ def init() -> None:
 def tick() -> None:
     global pending_refresh, sel_idx, scroll_y, scroll_target, sb_drag, sb_hover, sb_off, status_msg, need_redraw
     global click_t, click_idx, prev_w, prev_h, prev_foc, prev_mx, prev_my
+    global list_anim, list_anim_t, anim_scale
 
     dt = sys.dt
     if dt < 0.0:
         dt = 0.0
     if dt > 0.1:
         dt = 0.1
+
+    if list_anim == 1:
+        if anim_scale <= 0.01:
+            list_anim = 0
+            list_anim_t = 1.0
+        else:
+            list_anim_t += dt / max(0.25, anim_scale)
+            if list_anim_t >= 0.24:
+                list_anim = 0
+                list_anim_t = 1.0
+        need_redraw = 1
 
     if pending_refresh == 1:
         pending_refresh = 0
@@ -424,6 +460,10 @@ def tick() -> None:
         run_pending_action()
 
     if sys.w != prev_w or sys.h != prev_h or sys.focused != prev_foc:
+        if sys.focused == 1 and prev_foc == 0:
+            a_cfg = sys.cfg_get("anim_scale")
+            if a_cfg != "":
+                anim_scale = clamp_float(float(a_cfg), 0.0, 3.0)
         prev_w = sys.w
         prev_h = sys.h
         prev_foc = sys.focused
@@ -615,8 +655,9 @@ def draw() -> None:
     name_max = max(6, floor((row_w - 76.0) / 6.7))
 
     idx = max(0, floor(scroll_y / 18.0))
+    vis_row = 0
     while idx < total:
-        ry = list_y + idx * 18.0 - scroll_y
+        ry = list_y + idx * 18.0 - scroll_y + row_offset_y(vis_row)
         if ry >= list_y + list_h:
             break
         tp = types[idx]
@@ -631,6 +672,7 @@ def draw() -> None:
         elif tp == "f":
             gfx.text(row_w - 44.0, ry + 3.0, 9.0, col_mut, f"{sizes[idx]} B", 1)
         idx += 1
+        vis_row += 1
 
     # Scrollbar (unified pill style)
     if has_sb == 1:

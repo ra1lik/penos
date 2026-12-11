@@ -817,6 +817,7 @@ def build_shell_procs(
                     ("dblclick_ms", state.cfg_dblclick_ms),
                     ("cursor_blink", state.cfg_cursor_blink),
                     ("default_wm", state.cfg_default_wm),
+                    ("ui_scale", state.cfg_ui_scale),
                 ):
                     cw.write(join(f"{k_name}=", st_var), COL_TERM_TEXT)
                 b.stop_this_script()

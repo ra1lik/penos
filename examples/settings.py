@@ -1,4 +1,4 @@
-"""System Settings app for PenOS v0.8.2 built natively on ui.* and sys.*."""
+"""System Settings app for PenOS v0.9.0 built natively on ui.* and sys.*."""
 # @pkg name=Settings icon=gear bin=/bin/settings.ps data=/home/user/.config/settings
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max, round
 
@@ -34,6 +34,10 @@ ACCENT_HEX: list[str] = [
 WALL_IDS: list[str] = ["default", "minimal", "solid"]
 WALL_LABELS: list[str] = ["Default", "Minimal", "Solid"]
 WALL_SHORT: list[str] = ["Def", "Min", "Sol"]
+
+SCALE_VALS: list[float] = [0.75, 0.85, 1.0]
+SCALE_STRS: list[str] = ["0.75", "0.85", "1.0"]
+SCALE_LABELS: list[str] = ["75%", "85%", "100%"]
 
 WALL_SWATCH_COLS: list[int] = [
     0x0F172A,
@@ -80,9 +84,10 @@ show_tty: int = 1
 dblclick_ms: int = 350
 cursor_blink: int = 1
 default_wm: str = "desktop"
+cur_ui_scale: float = 1.0
 
 # --- Cached Telemetry ---
-os_ver: str = "0.8.2"
+os_ver: str = "0.9.0"
 cur_wm: str = "desktop"
 info_fps: str = "60"
 info_files: str = "0"
@@ -91,6 +96,21 @@ info_uptime: str = "0"
 
 # --- UI State ---
 active_tab: int = 0
+prev_tab: int = 0
+ind_y: float = 28.0
+ind_start_y: float = 28.0
+ind_target_y: float = 28.0
+tab_t: float = 1.0
+tab_anim: int = 0
+wall_seg_pos: float = 0.0
+wall_seg_tgt: float = 0.0
+scale_seg_pos: float = 2.0
+scale_seg_tgt: float = 2.0
+acc_col_f: float = 0.0
+acc_row_f: float = 0.0
+acc_col_tgt: float = 0.0
+acc_row_tgt: float = 0.0
+acc_has_ring: int = 0
 need_redraw: int = 1
 status_msg: str = ""
 status_t: float = 0.0
@@ -147,6 +167,54 @@ def clamp_float(val: float, lo: float, hi: float) -> float:
     return val
 
 
+def ease_out_3(t: float) -> float:
+    u = 1.0 - clamp_float(t, 0.0, 1.0)
+    return 1.0 - u * u * u
+
+
+def calc_tab_h(h: float) -> float:
+    avail = max(90.0, h - 28.0 - 44.0)
+    return min(25.0, max(16.0, floor((avail - 20.0) / 6.0)))
+
+
+def tab_y_for(idx: int, tab_h: float) -> float:
+    return 28.0 + idx * (tab_h + 4.0)
+
+
+def card_offset_y(card_idx: int) -> float:
+    if tab_anim == 0 or anim_scale <= 0.01:
+        return 0.0
+    t = clamp_float((tab_t - card_idx * 0.025) / 0.18, 0.0, 1.0)
+    return 12.0 * (1.0 - ease_out_3(t))
+
+
+def sync_indicator_targets() -> None:
+    global wall_seg_tgt, scale_seg_tgt, acc_col_tgt, acc_row_tgt, acc_has_ring
+    w_idx = 0
+    for i in range(3):
+        if cur_wall == WALL_IDS[i]:
+            w_idx = i
+    wall_seg_tgt = float(w_idx)
+
+    s_idx = 2
+    if cur_ui_scale < 0.80:
+        s_idx = 0
+    elif cur_ui_scale < 0.92:
+        s_idx = 1
+    scale_seg_tgt = float(s_idx)
+
+    found_acc = -1
+    for i in range(8):
+        if cur_accent == ACCENT_HEX[i]:
+            found_acc = i
+    if found_acc >= 0:
+        acc_has_ring = 1
+        acc_col_tgt = float(found_acc)
+        acc_row_tgt = float(found_acc // 4)
+    else:
+        acc_has_ring = 0
+
+
 def hex_to_int(s: str, fallback: int) -> int:
     if len(s) != 7 or s[0] != "#":
         return fallback
@@ -184,7 +252,7 @@ def draw_rrect(x: float, y: float, w: float, h: float, r: float, col: int) -> No
 
 def load_config() -> None:
     global cur_theme, cur_accent, cur_wall, anim_scale, show_fps, win_radius
-    global win_shadow, bg_grid, dock_compact, show_tty, dblclick_ms, cursor_blink, default_wm
+    global win_shadow, bg_grid, dock_compact, show_tty, dblclick_ms, cursor_blink, default_wm, cur_ui_scale
 
     t = sys.cfg_get("theme")
     cur_theme = t if t != "" else "dark"
@@ -237,6 +305,15 @@ def load_config() -> None:
 
     dwm = sys.cfg_get("default_wm")
     default_wm = "tilewm" if dwm == "tilewm" else "desktop"
+
+    raw_sc = sys.cfg_get("ui_scale")
+    if raw_sc == "0.75":
+        cur_ui_scale = 0.75
+    elif raw_sc == "0.85":
+        cur_ui_scale = 0.85
+    else:
+        cur_ui_scale = 1.0
+    sync_indicator_targets()
 
 
 def refresh_info() -> None:
@@ -349,6 +426,7 @@ def apply_preset(idx: int) -> None:
         sys.cfg_set("bg_grid", 1)
         sys.cfg_set("dock_compact", 1)
         set_status("Sharp Retro")
+    sync_indicator_targets()
     need_redraw = 1
 
 
@@ -367,27 +445,52 @@ def reset_all_defaults() -> None:
     sys.cfg_set("dblclick_ms", 350)
     sys.cfg_set("cursor_blink", 1)
     sys.cfg_set("default_wm", "desktop")
+    sys.cfg_set("ui_scale", "1.0")
     load_config()
     set_status("Saved")
     need_redraw = 1
 
 
 def init() -> None:
-    global prev_w, prev_h, prev_focused
+    global prev_w, prev_h, prev_focused, ind_y, ind_start_y, ind_target_y, prev_tab
+    global wall_seg_pos, scale_seg_pos, acc_col_f, acc_row_f, tab_t, tab_anim
     load_config()
+    wall_seg_pos = wall_seg_tgt
+    scale_seg_pos = scale_seg_tgt
+    acc_col_f = acc_col_tgt
+    acc_row_f = acc_row_tgt
     refresh_info()
     refresh_apps()
     prev_w = sys.w
     prev_h = sys.h
     prev_focused = sys.focused
+    th = calc_tab_h(max(160.0, sys.h))
+    ind_y = tab_y_for(active_tab, th)
+    ind_start_y = ind_y
+    ind_target_y = ind_y
+    prev_tab = active_tab
+    tab_t = 1.0
+    tab_anim = 0
     app.redraw()
 
 
 def switch_tab(idx: int) -> None:
-    global active_tab, scroll_y, scroll_target, sb_drag, confirm_del_idx, confirm_del_t, confirm_reset, confirm_reset_t, refresh_t, need_redraw
+    global active_tab, prev_tab, ind_y, ind_start_y, ind_target_y, tab_t, tab_anim
+    global scroll_y, scroll_target, sb_drag, confirm_del_idx, confirm_del_t, confirm_reset, confirm_reset_t, refresh_t, need_redraw
     if active_tab == idx:
         return
+    prev_tab = active_tab
     active_tab = idx
+    th = calc_tab_h(max(160.0, sys.h))
+    ind_start_y = ind_y
+    ind_target_y = tab_y_for(idx, th)
+    if anim_scale <= 0.01:
+        ind_y = ind_target_y
+        tab_t = 1.0
+        tab_anim = 0
+    else:
+        tab_t = 0.0
+        tab_anim = 1
     scroll_y = 0.0
     scroll_target = 0.0
     sb_drag = 0
@@ -409,6 +512,8 @@ def tick() -> None:
     global need_redraw, status_msg, status_t, refresh_t, scroll_y, scroll_target, sb_drag, sb_hover, sb_off
     global blink_t, blink_vis, confirm_del_idx, confirm_del_t, confirm_reset, confirm_reset_t
     global pending_app_refresh, prev_mx, prev_my, prev_w, prev_h, prev_focused
+    global ind_y, ind_target_y, tab_t, tab_anim
+    global wall_seg_pos, scale_seg_pos, acc_col_f, acc_row_f
 
     if pending_app_refresh == 1:
         pending_app_refresh = 0
@@ -550,6 +655,61 @@ def tick() -> None:
     mx_now = inp.mx
     my_now = inp.my
 
+    # Settings UI animations (sidebar pill, right-panel card cascade, segmented pills, accent ring)
+    sp_mul = 1.0 / max(0.25, anim_scale) if anim_scale > 0.01 else 100.0
+    ind_target_y = tab_y_for(active_tab, calc_tab_h(max(160.0, h_now)))
+    d_ind = ind_target_y - ind_y
+    if anim_scale <= 0.01 or abs(d_ind) < 0.25:
+        if ind_y != ind_target_y:
+            ind_y = ind_target_y
+            need_redraw = 1
+    else:
+        ind_y += d_ind * min(1.0, dt * 18.0 * sp_mul)
+        need_redraw = 1
+
+    if tab_anim == 1:
+        if anim_scale <= 0.01:
+            tab_t = 1.0
+            tab_anim = 0
+        else:
+            tab_t += dt * sp_mul
+            if tab_t >= 0.32:
+                tab_t = 1.0
+                tab_anim = 0
+        need_redraw = 1
+
+    d_wall = wall_seg_tgt - wall_seg_pos
+    if anim_scale <= 0.01 or abs(d_wall) < 0.005:
+        if wall_seg_pos != wall_seg_tgt:
+            wall_seg_pos = wall_seg_tgt
+            need_redraw = 1
+    else:
+        wall_seg_pos += d_wall * min(1.0, dt * 18.0 * sp_mul)
+        need_redraw = 1
+
+    d_scale = scale_seg_tgt - scale_seg_pos
+    if anim_scale <= 0.01 or abs(d_scale) < 0.005:
+        if scale_seg_pos != scale_seg_tgt:
+            scale_seg_pos = scale_seg_tgt
+            need_redraw = 1
+    else:
+        scale_seg_pos += d_scale * min(1.0, dt * 18.0 * sp_mul)
+        need_redraw = 1
+
+    if acc_has_ring == 1:
+        d_ac = acc_col_tgt - acc_col_f
+        d_ar = acc_row_tgt - acc_row_f
+        if anim_scale <= 0.01 or (abs(d_ac) < 0.005 and abs(d_ar) < 0.005):
+            if acc_col_f != acc_col_tgt or acc_row_f != acc_row_tgt:
+                acc_col_f = acc_col_tgt
+                acc_row_f = acc_row_tgt
+                need_redraw = 1
+        else:
+            alpha_a = min(1.0, dt * 18.0 * sp_mul)
+            acc_col_f += d_ac * alpha_a
+            acc_row_f += d_ar * alpha_a
+            need_redraw = 1
+
     if (
         need_redraw == 1
         or sb_drag == 1
@@ -655,11 +815,16 @@ def draw_live_preview(px: float, py: float, pw: float, ph: float) -> None:
 
 
 def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap: float) -> None:
-    global cur_theme, cur_accent, cur_wall, need_redraw, max_scroll
+    global cur_theme, cur_accent, cur_wall, cur_ui_scale, need_redraw, max_scroll
+    global acc_col_f, acc_row_f, acc_has_ring
 
     col_txt = ui.color("text")
     col_mut = ui.color("muted")
+    col_acc = ui.color("accent")
     col_acc_txt = ui.color("accent_text")
+    col_card = ui.color("card")
+    col_surf = ui.color("surface")
+    col_brd = ui.color("border")
 
     if two_col == 1:
         lw = floor((rw - gap) * 0.54)
@@ -669,13 +834,15 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
         h_theme = floor((rh - 2.0 * gap) * 0.32)
         h_acc = floor((rh - 2.0 * gap) * 0.29)
         h_wall = rh - 2.0 * gap - h_theme - h_acc
-        h_prev = floor((rh - gap) * 0.60)
-        h_pres = rh - gap - h_prev
-        y_theme = ry
-        y_acc = y_theme + h_theme + gap
-        y_wall = y_acc + h_acc + gap
-        y_prev = ry
-        y_pres = y_prev + h_prev + gap
+        h_scale = 54.0
+        h_prev = floor((rh - 2.0 * gap - h_scale) * 0.58)
+        h_pres = rh - 2.0 * gap - h_prev - h_scale
+        y_theme = ry + card_offset_y(0)
+        y_acc = ry + h_theme + gap + card_offset_y(1)
+        y_wall = ry + h_theme + h_acc + 2.0 * gap + card_offset_y(2)
+        y_prev = ry + card_offset_y(1)
+        y_scale = ry + h_prev + gap + card_offset_y(2)
+        y_pres = ry + h_prev + h_scale + 2.0 * gap + card_offset_y(3)
         max_scroll = 0.0
     else:
         lw = rw
@@ -686,13 +853,15 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
         h_acc = 72.0
         h_wall = 92.0
         h_prev = 136.0
+        h_scale = 58.0
         h_pres = 84.0
-        y_theme = ry - scroll_y
-        y_acc = y_theme + h_theme + gap
-        y_wall = y_acc + h_acc + gap
-        y_prev = y_wall + h_wall + gap
-        y_pres = y_prev + h_prev + gap
-        max_scroll = max(0.0, (h_theme + h_acc + h_wall + h_prev + h_pres + 4.0 * gap) - rh)
+        y_theme = ry - scroll_y + card_offset_y(0)
+        y_acc = ry - scroll_y + h_theme + gap + card_offset_y(1)
+        y_wall = ry - scroll_y + h_theme + h_acc + 2.0 * gap + card_offset_y(2)
+        y_prev = ry - scroll_y + h_theme + h_acc + h_wall + 3.0 * gap + card_offset_y(3)
+        y_scale = ry - scroll_y + h_theme + h_acc + h_wall + h_prev + 4.0 * gap + card_offset_y(4)
+        y_pres = ry - scroll_y + h_theme + h_acc + h_wall + h_prev + h_scale + 5.0 * gap + card_offset_y(5)
+        max_scroll = max(0.0, (h_theme + h_acc + h_wall + h_prev + h_scale + h_pres + 5.0 * gap) - rh)
 
     # 1. Theme card (2x2 grid)
     if y_theme + h_theme > 0.0 and y_theme < sys.h:
@@ -714,7 +883,7 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
                     set_status("Saved")
                     need_redraw = 1
 
-    # 2. Accent Color card (8 circles + Default)
+    # 2. Accent Color card (8 circles + Default + smooth sliding selection ring)
     if y_acc + h_acc > 0.0 and y_acc < sys.h:
         ui.panel(lx, y_acc, lw, h_acc, "Accent Color")
         def_w = 58.0
@@ -723,6 +892,7 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
             if cur_accent != "":
                 cur_accent = ""
                 sys.cfg_set("accent", "")
+                sync_indicator_targets()
                 set_status("Saved")
                 need_redraw = 1
 
@@ -737,20 +907,25 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
                 hx = ACCENT_HEX[i]
                 hp = sr + 3.0
                 hov = ui.hit(sx - hp, sy - hp, hp * 2.0, hp * 2.0)
-                sel = 1 if cur_accent == hx else 0
-                if sel == 1:
-                    gfx.ring(sx, sy, sr + 2.2, 1.8, col_txt)
-                elif hov == 1:
+                if hov == 1 and cur_accent != hx:
                     gfx.ring(sx, sy, sr + 2.0, 1.3, col_mut)
                 gfx.circle(sx, sy, sr, ACCENT_COLS[i])
-                if sel == 1:
+                if cur_accent == hx:
                     gfx.circle(sx, sy, 2.2, col_acc_txt)
                 if hov == 1 and inp.mclick == 1:
                     if cur_accent != hx:
+                        was_none = acc_has_ring
                         cur_accent = hx
                         sys.cfg_set("accent", hx)
+                        sync_indicator_targets()
+                        if was_none == 0 or anim_scale <= 0.01:
+                            acc_col_f = acc_col_tgt
+                            acc_row_f = acc_row_tgt
                         set_status("Saved")
                         need_redraw = 1
+            if acc_has_ring == 1:
+                ring_x = sx0 + acc_col_f * step
+                gfx.ring(ring_x, sy, sr + 2.2, 1.8, col_txt)
         else:
             step = (lw - 16.0) / 4.0
             sr = min(6.5, max(4.5, step * 0.28))
@@ -762,44 +937,63 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
                 hx = ACCENT_HEX[i]
                 hp = sr + 2.5
                 hov = ui.hit(sx - hp, sy - hp, hp * 2.0, hp * 2.0)
-                sel = 1 if cur_accent == hx else 0
-                if sel == 1:
-                    gfx.ring(sx, sy, sr + 2.0, 1.6, col_txt)
-                elif hov == 1:
+                if hov == 1 and cur_accent != hx:
                     gfx.ring(sx, sy, sr + 1.8, 1.2, col_mut)
                 gfx.circle(sx, sy, sr, ACCENT_COLS[i])
-                if sel == 1:
+                if cur_accent == hx:
                     gfx.circle(sx, sy, 2.0, col_acc_txt)
                 if hov == 1 and inp.mclick == 1:
                     if cur_accent != hx:
+                        was_none = acc_has_ring
                         cur_accent = hx
                         sys.cfg_set("accent", hx)
+                        sync_indicator_targets()
+                        if was_none == 0 or anim_scale <= 0.01:
+                            acc_col_f = acc_col_tgt
+                            acc_row_f = acc_row_tgt
                         set_status("Saved")
                         need_redraw = 1
+            if acc_has_ring == 1:
+                col_pos = acc_col_f - floor(acc_col_f / 4.0) * 4.0
+                ring_x = sx0 + col_pos * step
+                ring_y = sy0 + acc_row_f * 20.0
+                gfx.ring(ring_x, ring_y, sr + 2.0, 1.6, col_txt)
 
-    # 3. Wallpaper card (3 modes + 6 hex swatches)
+    # 3. Wallpaper card (sliding segmented control + 6 hex swatches)
     if y_wall + h_wall > 0.0 and y_wall < sys.h:
         ui.panel(lx, y_wall, lw, h_wall, "Wallpaper")
         wbw = (lw - 16.0 - 8.0) / 3.0
         wbh = min(22.0, max(16.0, floor(h_wall * 0.25)))
         wby = y_wall + 22.0
         short_w = 1 if wbw < 48.0 else 0
+        seg_r = min(float(win_radius), wbh * 0.5)
         for i in range(3):
             wbx = lx + 8.0 + i * (wbw + 4.0)
-            wid = WALL_IDS[i]
-            w_act = 1 if cur_wall == wid else 0
-            wlbl = WALL_SHORT[i] if short_w == 1 else WALL_LABELS[i]
-            if ui.button(wbx, wby, wbw, wbh, wlbl, w_act) == 1:
+            hov_w = ui.hit(wbx, wby, wbw, wbh)
+            draw_rrect(wbx, wby, wbw, wbh, seg_r, col_surf if hov_w == 1 else col_card)
+            gfx.box(wbx, wby, wbw, wbh, 1.0, col_brd)
+            if hov_w == 1 and inp.mclick == 1:
+                wid = WALL_IDS[i]
                 if cur_wall != wid:
                     cur_wall = wid
                     sys.cfg_set("wallpaper", wid)
+                    sync_indicator_targets()
                     set_status("Saved")
                     need_redraw = 1
+        if cur_wall == "default" or cur_wall == "minimal" or cur_wall == "solid":
+            draw_rrect(lx + 8.0 + wall_seg_pos * (wbw + 4.0), wby, wbw, wbh, seg_r, col_acc)
+        for i in range(3):
+            wbx = lx + 8.0 + i * (wbw + 4.0)
+            wlbl: str = WALL_SHORT[i] if short_w == 1 else WALL_LABELS[i]
+            is_wsel = 1 if (cur_wall == WALL_IDS[i] and abs(wall_seg_pos - float(i)) < 0.5) else 0
+            w_tc = col_acc_txt if is_wsel == 1 else col_txt
+            w_tx = wbx + max(2.0, (wbw - len(wlbl) * 6.0) * 0.5)
+            gfx.text(w_tx, wby + (wbh - 9.0) * 0.5, 9.0, w_tc, wlbl, 1)
 
         lbl_y = wby + wbh + 6.0
         gfx.text(lx + 8.0, lbl_y, 8.0, col_mut, "Hex Background", 0)
         if len(cur_wall) == 7 and cur_wall[0] == "#":
-            gfx.text(lx + lw - 50.0, lbl_y, 8.0, ui.color("accent"), cur_wall, 0)
+            gfx.text(lx + lw - 50.0, lbl_y, 8.0, col_acc, cur_wall, 0)
 
         wstep = (lw - 16.0) / 6.0
         wr = min(7.0, max(5.0, wstep * 0.30))
@@ -816,11 +1010,12 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
             elif whov == 1:
                 gfx.ring(wsx, wsy, wr + 2.0, 1.2, col_mut)
             gfx.circle(wsx, wsy, wr, WALL_SWATCH_COLS[i])
-            gfx.ring(wsx, wsy, wr, 1.0, ui.color("border"))
+            gfx.ring(wsx, wsy, wr, 1.0, col_brd)
             if whov == 1 and inp.mclick == 1:
                 if cur_wall != whx:
                     cur_wall = whx
                     sys.cfg_set("wallpaper", whx)
+                    sync_indicator_targets()
                     set_status("Saved")
                     need_redraw = 1
 
@@ -828,15 +1023,43 @@ def draw_appearance_tab(rx: float, ry: float, rw: float, rh: float, two_col: int
     if y_prev + h_prev > 0.0 and y_prev < sys.h:
         ui.panel(rx2, y_prev, rw2, h_prev, "Live Preview")
         pv_w = rw2 - 16.0
-        pv_h = min(h_prev - 38.0, max(54.0, floor(pv_w * 0.56)))
+        pv_h = min(h_prev - 36.0, max(44.0, floor(pv_w * 0.54)))
         pv_x = rx2 + 8.0
         pv_y = y_prev + 22.0
         draw_live_preview(pv_x, pv_y, pv_w, pv_h)
-        meta_y = pv_y + pv_h + 4.0
-        if meta_y + 10.0 <= y_prev + h_prev:
-            gfx.text(rx2 + 8.0, meta_y, 8.0, col_mut, trim_clip(f"{cur_theme} / {cur_wall} / R:{win_radius}", 26), 0)
+        meta_y = pv_y + pv_h + 3.0
+        if meta_y + 9.0 <= y_prev + h_prev:
+            gfx.text(rx2 + 8.0, meta_y, 8.0, col_mut, trim_clip(f"{cur_theme} / {cur_wall} / {int(round(cur_ui_scale * 100))}%", 26), 0)
 
-    # 5. Quick Presets card (2x2 grid)
+    # 5. UI Scale card (75% / 85% / 100% sliding segmented control)
+    if y_scale + h_scale > 0.0 and y_scale < sys.h:
+        ui.panel(rx2, y_scale, rw2, h_scale, "UI Scale")
+        sbw = (rw2 - 16.0 - 8.0) / 3.0
+        sbh = min(22.0, max(16.0, h_scale - 28.0))
+        sby = y_scale + 23.0
+        s_r = min(float(win_radius), sbh * 0.5)
+        for i in range(3):
+            sbx = rx2 + 8.0 + i * (sbw + 4.0)
+            hov_s = ui.hit(sbx, sby, sbw, sbh)
+            draw_rrect(sbx, sby, sbw, sbh, s_r, col_surf if hov_s == 1 else col_card)
+            gfx.box(sbx, sby, sbw, sbh, 1.0, col_brd)
+            if hov_s == 1 and inp.mclick == 1:
+                if abs(cur_ui_scale - SCALE_VALS[i]) > 0.01:
+                    cur_ui_scale = SCALE_VALS[i]
+                    sys.cfg_set("ui_scale", SCALE_STRS[i])
+                    sync_indicator_targets()
+                    set_status("Saved")
+                    need_redraw = 1
+        draw_rrect(rx2 + 8.0 + scale_seg_pos * (sbw + 4.0), sby, sbw, sbh, s_r, col_acc)
+        for i in range(3):
+            sbx = rx2 + 8.0 + i * (sbw + 4.0)
+            slbl: str = SCALE_LABELS[i]
+            is_ssel = 1 if abs(scale_seg_pos - float(i)) < 0.5 else 0
+            s_tc = col_acc_txt if is_ssel == 1 else col_txt
+            s_tx = sbx + max(2.0, (sbw - len(slbl) * 6.0) * 0.5)
+            gfx.text(s_tx, sby + (sbh - 9.0) * 0.5, 9.0, s_tc, slbl, 1)
+
+    # 6. Quick Presets card (2x2 grid)
     if y_pres + h_pres > 0.0 and y_pres < sys.h:
         ui.panel(rx2, y_pres, rw2, h_pres, "Quick Presets")
         pbw = (rw2 - 16.0 - 6.0) * 0.5
@@ -942,10 +1165,10 @@ def draw_desktop_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, g
         h_wm = rh - gap - h_win
         h_dock = floor((rh - gap) * 0.46)
         h_prev = rh - gap - h_dock
-        y_win = ry
-        y_wm = y_win + h_win + gap
-        y_dock = ry
-        y_prev = y_dock + h_dock + gap
+        y_win = ry + card_offset_y(0)
+        y_wm = ry + h_win + gap + card_offset_y(1)
+        y_dock = ry + card_offset_y(1)
+        y_prev = ry + h_dock + gap + card_offset_y(2)
         max_scroll = 0.0
     else:
         lw = rw
@@ -956,10 +1179,10 @@ def draw_desktop_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, g
         h_wm = 122.0
         h_dock = 110.0
         h_prev = 114.0
-        y_win = ry - scroll_y
-        y_wm = y_win + h_win + gap
-        y_dock = y_wm + h_wm + gap
-        y_prev = y_dock + h_dock + gap
+        y_win = ry - scroll_y + card_offset_y(0)
+        y_wm = ry - scroll_y + h_win + gap + card_offset_y(1)
+        y_dock = ry - scroll_y + h_win + h_wm + 2.0 * gap + card_offset_y(2)
+        y_prev = ry - scroll_y + h_win + h_wm + h_dock + 3.0 * gap + card_offset_y(3)
         max_scroll = max(0.0, (h_win + h_wm + h_dock + h_prev + 3.0 * gap) - rh)
 
     # 1. Windows card
@@ -1078,8 +1301,8 @@ def draw_motion_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
         rx2 = rx + lw + gap
         h_anim = rh
         h_perf = rh
-        y_anim = ry
-        y_perf = ry
+        y_anim = ry + card_offset_y(0)
+        y_perf = ry + card_offset_y(1)
         max_scroll = 0.0
     else:
         lw = rw
@@ -1088,8 +1311,8 @@ def draw_motion_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
         rx2 = rx
         h_anim = 166.0
         h_perf = 176.0
-        y_anim = ry - scroll_y
-        y_perf = y_anim + h_anim + gap
+        y_anim = ry - scroll_y + card_offset_y(0)
+        y_perf = ry - scroll_y + h_anim + gap + card_offset_y(1)
         max_scroll = max(0.0, (h_anim + h_perf + gap) - rh)
 
     # 1. Animation Speed card
@@ -1205,9 +1428,9 @@ def draw_input_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap
         h_mouse = floor((rh - gap) * 0.56)
         h_curs = rh - gap - h_mouse
         h_test = rh
-        y_mouse = ry
-        y_curs = y_mouse + h_mouse + gap
-        y_test = ry
+        y_mouse = ry + card_offset_y(0)
+        y_curs = ry + h_mouse + gap + card_offset_y(1)
+        y_test = ry + card_offset_y(1)
         max_scroll = 0.0
     else:
         lw = rw
@@ -1217,9 +1440,9 @@ def draw_input_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap
         h_mouse = 136.0
         h_curs = 96.0
         h_test = 164.0
-        y_mouse = ry - scroll_y
-        y_curs = y_mouse + h_mouse + gap
-        y_test = y_curs + h_curs + gap
+        y_mouse = ry - scroll_y + card_offset_y(0)
+        y_curs = ry - scroll_y + h_mouse + gap + card_offset_y(1)
+        y_test = ry - scroll_y + h_mouse + h_curs + 2.0 * gap + card_offset_y(2)
         max_scroll = max(0.0, (h_mouse + h_curs + h_test + 2.0 * gap) - rh)
 
     # 1. Mouse card
@@ -1331,8 +1554,8 @@ def draw_apps_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap:
         rx2 = rx + lw + gap
         h_bin = rh
         h_assoc = rh
-        y_bin = ry
-        y_assoc = ry
+        y_bin = ry + card_offset_y(0)
+        y_assoc = ry + card_offset_y(1)
         max_scroll = 0.0
     else:
         lw = rw
@@ -1341,8 +1564,8 @@ def draw_apps_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, gap:
         rx2 = rx
         h_bin = 228.0
         h_assoc = 186.0
-        y_bin = ry - scroll_y
-        y_assoc = y_bin + h_bin + gap
+        y_bin = ry - scroll_y + card_offset_y(0)
+        y_assoc = ry - scroll_y + h_bin + gap + card_offset_y(1)
         max_scroll = max(0.0, (h_bin + h_assoc + gap) - rh)
 
     # 1. Installed /bin card
@@ -1456,8 +1679,8 @@ def draw_system_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
         rx2 = rx + lw + gap
         h_info = rh
         h_act = rh
-        y_info = ry
-        y_act = ry
+        y_info = ry + card_offset_y(0)
+        y_act = ry + card_offset_y(1)
         max_scroll = 0.0
     else:
         lw = rw
@@ -1466,8 +1689,8 @@ def draw_system_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
         rx2 = rx
         h_info = 198.0
         h_act = 196.0
-        y_info = ry - scroll_y
-        y_act = y_info + h_info + gap
+        y_info = ry - scroll_y + card_offset_y(0)
+        y_act = ry - scroll_y + h_info + gap + card_offset_y(1)
         max_scroll = max(0.0, (h_info + h_act + gap) - rh)
 
     # 1. System Info card
@@ -1614,21 +1837,43 @@ def draw() -> None:
         gfx.line(sb_cx, ry + 2.0, sb_cx, ry + rh - 2.0, 4.0, col_surf)
         gfx.line(sb_cx, sb_y + 2.0, sb_cx, sb_y + sb_h - 2.0, 4.0, thumb_col)
 
-    # Left vertical sidebar
+    # Left vertical sidebar (3 layers: inactive pills -> sliding active pill -> labels)
     gfx.rect(0.0, 0.0, sidebar_w, h, col_surf)
     gfx.line(sidebar_w, 0.0, sidebar_w, h, 1.0, col_brd)
 
     gfx.text(10.0, 9.0, 10.0, col_txt, "Settings", 0)
 
-    tab_gap = 4.0
-    avail_tab_h = max(90.0, h - 28.0 - 44.0)
-    tab_h = min(25.0, max(16.0, floor((avail_tab_h - 5.0 * tab_gap) / 6.0)))
-    ty0 = 28.0
+    col_card = ui.color("card")
+    col_acc_txt = ui.color("accent_text")
+    tab_w = sidebar_w - 16.0
+    tab_h = calc_tab_h(h)
+    tab_r = tab_h * 0.5 if win_radius > 0 else 0.0
+
+    # Layer 1: inactive tab pills & click detection
     for i in range(6):
-        ty = ty0 + i * (tab_h + tab_gap)
-        is_act = 1 if active_tab == i else 0
-        if ui.tab(8.0, ty, sidebar_w - 16.0, tab_h, TAB_LABELS[i], is_act) == 1:
+        ty = tab_y_for(i, tab_h)
+        hov_t = ui.hit(8.0, ty, tab_w, tab_h)
+        bg_t = col_brd if hov_t == 1 else col_card
+        draw_rrect(8.0, ty, tab_w, tab_h, tab_r, bg_t)
+        gfx.box(8.0, ty, tab_w, tab_h, 1.0, col_brd)
+        if hov_t == 1 and inp.mclick == 1:
             switch_tab(i)
+
+    # Layer 2: single sliding accent pill at floating ind_y
+    draw_rrect(8.0, ind_y, tab_w, tab_h, tab_r, col_acc)
+
+    # Layer 3: tab labels with midpoint contrast switch
+    tot_d = abs(ind_target_y - ind_start_y)
+    past_half = 1 if (tot_d < 0.5 or abs(ind_y - ind_target_y) <= tot_d * 0.5 + 0.01) else 0
+    for i in range(6):
+        ty = tab_y_for(i, tab_h)
+        lbl: str = TAB_LABELS[i]
+        is_hi = 1 if ((past_half == 1 and i == active_tab) or (past_half == 0 and i == prev_tab)) else 0
+        tcol = col_acc_txt if is_hi == 1 else (col_txt if ui.hit(8.0, ty, tab_w, tab_h) == 1 else col_mut)
+        tx = 8.0 + (tab_w - len(lbl) * 6.67) * 0.5
+        if tx < 12.0:
+            tx = 12.0
+        gfx.text(tx, ty + (tab_h - 10.0) * 0.5, 10.0, tcol, lbl, 1)
 
     # Bottom status & PenOS version in sidebar
     gfx.line(8.0, h - 40.0, sidebar_w - 8.0, h - 40.0, 1.0, col_brd)

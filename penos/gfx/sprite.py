@@ -15,6 +15,7 @@ from ..config import (
     DL_FILL_RRECT,
     DL_FILL_TRI,
     DL_ICON,
+    DL_ALPHA,
     DL_LINE,
     DL_STROKE_CIRCLE,
     DL_STROKE_RECT,
@@ -36,7 +37,7 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
     b = BlockBuilder(sp, project)
     clip = build_clip_procs(sp, b, state)
     prim = build_primitive_procs(sp, b, state, clip)
-    text = build_text_procs(sp, b, state, clip)
+    text = build_text_procs(sp, b, state, clip, prim)
     icons = build_icon_procs(sp, b, state, clip, prim, text)
 
     b.set_column("flush", header_note="DISPLAY-LIST DISPATCHER & FLUSH LOOP")
@@ -202,6 +203,10 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
             b.call(prim.clear, state.dl_p1[idx])
             b.stop_this_script()
 
+        with b.if_(fl_op.eq(DL_ALPHA)):
+            b.call(prim.set_alpha, state.dl_p1[idx])
+            b.stop_this_script()
+
     with b.def_proc(
         "gfx_flush",
         [],
@@ -212,10 +217,12 @@ def build_gfx_sprite(project: Project, state: OSState) -> Sprite:
         with b.if_(fl_n <= 0):
             b.stop_this_script()
         b.call(clip.clip_reset)
+        b.call(prim.set_alpha, 1)
         b.set_var(fl_i, 1)
         with b.repeat_until(fl_i > fl_n):
             b.call(dispatch_proc, fl_i)
             b.change_var(fl_i, 1)
+        b.call(prim.set_alpha, 1)
         b.pen_up()
 
     with b.when_broadcast_received("os:init_core"):

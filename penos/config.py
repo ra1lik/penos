@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.8.2"
+OS_VERSION = "0.9.0"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -224,6 +224,7 @@ DL_FILL_TRI = 17       # x=x0, y=y0, w=x1, h=y1, p1=x2, p2=y2, s=color
 DL_FILL_RRECT = 18     # x, y, w, h, p1 = radius, p2 = color
 DL_STROKE_RRECT = 19   # x, y, w, h, p1 = radius, p2 = thickness, s = color
 DL_ICON = 20           # x, y, w = size, p1 = icon_id, p2 = color
+DL_ALPHA = 21          # p1 = alpha in 0..1 (1 = opaque, 0 = transparent)
 
 # Unified vector micro-icon IDs (rendered by Gfx gfx_draw_icon)
 ICON_TERM = 1
