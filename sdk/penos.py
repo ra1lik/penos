@@ -75,7 +75,7 @@ class _GfxAPI:
         y2: float,
         color: int | str,
     ) -> None:
-        """Draw a clip-safe filled triangle."""
+        """Draw a clip-safe vector filled triangle (incenter concentric fill + incircle)."""
 
     def rgb(self, r: int, g: int, b: int) -> str:
         """Clamp r, g, b to 0..255 and format as '#rrggbb' hex string."""

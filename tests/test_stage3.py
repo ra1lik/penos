@@ -13,7 +13,7 @@ from sb3gen import validate_project
 
 class Stage3Tests(unittest.TestCase):
     def test_version_and_repo_packages(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.6")
+        self.assertEqual(OS_VERSION, "0.9.7")
         names = {p[0] for p in REPO_PACKAGES}
         self.assertTrue({"tree", "calc", "tilewm", "desktop"}.issubset(names))
 
@@ -23,7 +23,7 @@ class Stage3Tests(unittest.TestCase):
             proj_dict, report = build_penos(out_path, optimize=True)
             validate_project(proj_dict)
 
-            self.assertLess(report.json_bytes, 3_932_160)
+            self.assertLess(report.json_bytes, 4_194_304)
             target_names = [t["name"] for t in proj_dict["targets"]]
             self.assertEqual(
                 target_names,

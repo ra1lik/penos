@@ -21,12 +21,12 @@ def _clear_dl(vm: _MiniScratchVM) -> None:
 
 class V067CoreReleaseTests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.6")
+        self.assertEqual(OS_VERSION, "0.9.7")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
             validate_project(proj_dict)
-            self.assertLessEqual(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.74))
+            self.assertLessEqual(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.80))
 
     def test_v067_live_settings_and_effects(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

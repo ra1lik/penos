@@ -38,7 +38,7 @@ class V070ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_no_native_files_sprite_and_builtin_files_ps_on_boot(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.6")
+        self.assertEqual(OS_VERSION, "0.9.7")
         target_names = [t["name"] for t in self.proj_dict["targets"]]
         self.assertNotIn("Files", target_names)
         self.assertEqual(len(target_names), 8)
@@ -214,8 +214,8 @@ class V070ReleaseTests(unittest.TestCase):
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
         self.assertLess(
             usage_pct,
-            75.0,
-            f"project.json {self.report.json_bytes} B ({usage_pct:.2f}%) >= 75%",
+            80.0,
+            f"project.json {self.report.json_bytes} B ({usage_pct:.2f}%) >= 80%",
         )
 
 

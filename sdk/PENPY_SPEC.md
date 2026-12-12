@@ -62,7 +62,7 @@ Each running PenOS process has an isolated segment in the VM:
   - `gfx.clear(col)`, `gfx.rect(x, y, w, h, col)`, `gfx.box(x, y, w, h, thick, col)`
   - `gfx.line(x0, y0, x1, y1, thick, col)`, `gfx.circle(cx, cy, r, col)`, `gfx.ring(cx, cy, r, thick, col)`
   - `gfx.text(x, y, size, col, text, mono=1)`
-  - `gfx.tri(x0, y0, x1, y1, x2, y2, col)`
+  - `gfx.tri(x0, y0, x1, y1, x2, y2, col)` — native vector filled triangle (incenter concentric fill + incircle)
   - `gfx.rgb(r, g, b)` / `rgb(r, g, b)` — clamps `0..255` and returns `"#rrggbb"` hex string
 - **Input & Clipboard**:
   - `inp.kdown(key)` — `1` while key is held (focus-gated in GUI); supports `"w"`, `"space"`, `"up"`/`"down"`/`"left"`/`"right"`, etc.

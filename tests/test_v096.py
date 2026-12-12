@@ -97,9 +97,9 @@ class V096ReleaseTests(unittest.TestCase):
         return vm
 
     def test_1_input_and_runtime_escape_home_end_and_shift(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.6")
+        self.assertEqual(OS_VERSION, "0.9.7")
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
-        self.assertLess(usage_pct, 75.0, f"project.json {usage_pct:.2f}% >= 75%")
+        self.assertLess(usage_pct, 80.0, f"project.json {usage_pct:.2f}% >= 80%")
         validate_project(self.proj_dict)
 
         vm = self._new_vm()

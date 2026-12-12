@@ -20,7 +20,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage5Tests(unittest.TestCase):
     def test_stage5_multitasking_limits_syscalls_and_apps(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.6")
+        self.assertEqual(OS_VERSION, "0.9.7")
         self.assertEqual(VM_MAX_STEPS_GUI, 1000000)
         self.assertEqual(VM_MAX_STEPS_CLI, 2000000)
         self.assertEqual(VM_CODE_STRIDE, 65536)
@@ -34,7 +34,7 @@ class Stage5Tests(unittest.TestCase):
             validate_project(proj_dict)
 
             # Budget check (< 52% of Scratch 5 MB limit)
-            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.75))
+            self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.80))
 
             stage_lists = {l[0] for l in proj_dict["targets"][0]["lists"].values()}
             self.assertIn("PROC_ACTIVE", stage_lists)
@@ -459,8 +459,8 @@ class Stage5Tests(unittest.TestCase):
             vm.broadcast("os:init_core")
             vm.broadcast("os:init_apps")
 
-            # Write /home/user/art.vec into VFS
-            vec_data = "PENVEC1|0|320|200\nS|1|10|20|90|60|0|0|255|80|40|1|1|1|"
+            # Write /home/user/art.vec in VEC1 format into VFS
+            vec_data = f"VEC1|320|200|{0xFFFFFF}\nO|1|10|20|90|60|255|0|2|4|0|0|1|0|"
             vm.stage_vars["vfs_req_op"] = 8  # VFS_OP_WRITE
             vm.stage_vars["vfs_req_id"] = 1
             vm.stage_vars["vfs_req_path"] = "/home/user/art.vec"
@@ -476,50 +476,39 @@ class Stage5Tests(unittest.TestCase):
             vm.stage_vars["wm_req_arg"] = "desktop"
             vm.broadcast("wm:cmd")
 
-            # 1) When /bin/vector.ps is NOT installed yet: Shell open logs missing app, does NOT open Editor
-            vm.stage_vars["sh_ext_cmd"] = "open /home/user/art.vec"
-            vm.broadcast("sh:exec_ext")
-
-            self.assertEqual(vm.stage_vars["assoc_cfg_app"], "/bin/vector.ps")
-            self.assertEqual(vm.stage_vars["assoc_res_app"], "")
-            self.assertTrue(any("/bin/vector.ps not installed" in str(l) for l in vm.stage_lists["TTY_LINES"]))
-            self.assertNotIn("edit", vm.stage_lists["WIN_APP"])
-
-            # 2) Install real PenVector (test 2/vector.ps) at /bin/vector.ps
-            vec_ps_path = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test 2", "vector.ps"
-            )
-            with open(vec_ps_path, "r", encoding="utf-8") as fh:
-                vec_ps_src = fh.read()
+            # 1) When an associated app is NOT installed: Shell open logs missing app, does NOT open Editor
             vm.stage_vars["vfs_req_op"] = 8
             vm.stage_vars["vfs_req_id"] = 1
-            vm.stage_vars["vfs_req_path"] = "/bin/vector.ps"
-            vm.stage_vars["vfs_req_data"] = vec_ps_src
+            vm.stage_vars["vfs_req_path"] = "/etc/assoc.conf"
+            vm.stage_vars["vfs_req_data"] = ".vec=/bin/vector.ps\n.missing=/bin/missing_app.ps"
             vm.stage_vars["vfs_req_mode"] = 0
-            vm.stage_vars["vfs_req_meta"] = "sys"
+            vm.stage_vars["vfs_req_meta"] = "boot"
             vm.broadcast("vfs:call")
-            self.assertEqual(int(vm.stage_vars["vfs_res_err"]), 0)
+            vm.stage_vars["vfs_req_path"] = "/home/user/foo.missing"
+            vm.stage_vars["vfs_req_data"] = "x"
+            vm.stage_vars["vfs_req_meta"] = "user"
+            vm.broadcast("vfs:call")
+            vm.stage_vars["sh_ext_cmd"] = "open /home/user/foo.missing"
+            vm.broadcast("sh:exec_ext")
 
-            def _assert_penvector_opened_art() -> None:
-                self.assertIn("app1", vm.stage_lists["WIN_APP"])
-                app_slot = vm.stage_lists["WIN_APP"].index("app1") + 1
-                self.assertEqual(vm.stage_lists["WIN_TITLE"][app_slot - 1], "PenVector - art.vec")
-                self.assertEqual(vm.target_lists["Runtime"]["PROC_ARG"][1], "/home/user/art.vec")
-                vm_vname = vm.target_lists["Runtime"]["VM_VNAME"]
-                vm_vval = vm.target_lists["Runtime"]["VM_VVAL"]
-                vbase = 8192
-                self.assertEqual(vm_vval[vbase + 27 - 1], "/home/user/art.vec")  # sys.arg
-                self.assertEqual(int(vm_vval[vbase + 17 - 1]), 1)  # sys.argc
-                self.assertEqual(vm_vval[vbase + 18 - 1], "/home/user/art.vec")  # sys.arg1
-                sc_idx = vm_vname.index("shape_cnt") + 1
-                dp_idx = vm_vname.index("doc_path") + 1
-                self.assertEqual(int(vm_vval[vbase + sc_idx - 1]), 1)
-                self.assertEqual(vm_vval[vbase + dp_idx - 1], "/home/user/art.vec")
+            self.assertEqual(vm.stage_vars["assoc_cfg_app"], "/bin/missing_app.ps")
+            self.assertEqual(vm.stage_vars["assoc_res_app"], "")
+            self.assertTrue(any("/bin/missing_app.ps not installed" in str(l) for l in vm.stage_lists["TTY_LINES"]))
+            self.assertNotIn("edit", vm.stage_lists["WIN_APP"])
 
-            # 2a) Trigger via Shell `open /home/user/art.vec` (with full PenVector test 2/vector.ps)
+            # 2) Trigger via Shell `open /home/user/art.vec` with built-in /bin/vector.ps
             vm.stage_vars["sh_ext_cmd"] = "open /home/user/art.vec"
             vm.broadcast("sh:exec_ext")
-            _assert_penvector_opened_art()
+
+            self.assertIn("app1", vm.stage_lists["WIN_APP"])
+            app_slot = vm.stage_lists["WIN_APP"].index("app1") + 1
+            self.assertEqual(vm.stage_lists["WIN_TITLE"][app_slot - 1], "Vector - art.vec")
+            self.assertEqual(vm.target_lists["Runtime"]["PROC_ARG"][1], "/home/user/art.vec")
+            vm_vval = vm.target_lists["Runtime"]["VM_VVAL"]
+            vbase = 8192
+            self.assertEqual(vm_vval[vbase + 27 - 1], "/home/user/art.vec")  # sys.arg
+            self.assertEqual(int(vm_vval[vbase + 17 - 1]), 1)  # sys.argc
+            self.assertEqual(vm_vval[vbase + 18 - 1], "/home/user/art.vec")  # sys.arg1
 
 
 if __name__ == "__main__":

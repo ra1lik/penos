@@ -1976,6 +1976,11 @@ def build_session_sprite(project: Project, state: OSState) -> Sprite:
                         b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, "/bin/editor.ps"), (state.vm_req_arg, "")])
                         b.broadcast_and_wait("vm:cmd")
                         b.stop_this_script()
+                    with b.if_((wm_ev_t.eq(KB_CHAR)).and_(wm_ev_v.eq("v"))):
+                        b.delete_all(state.vm_args)
+                        b.set_vars([(state.vm_req_op, "run_file"), (state.vm_req_path, "/bin/vector.ps"), (state.vm_req_arg, "")])
+                        b.broadcast_and_wait("vm:cmd")
+                        b.stop_this_script()
                     with b.if_((state.wm_env.eq("desktop")).and_(wm_ev_t.eq(KB_CHAR)).and_(wm_ev_v.eq("a"))):
                         with b.if_else(lnch_open.eq(1)) as (la_cl, la_op):
                             with la_cl:

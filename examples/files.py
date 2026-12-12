@@ -1,4 +1,4 @@
-"""Graphical File Manager (Files) for PenOS v0.9.6 built on ui.* and vfs.*."""
+"""Graphical File Manager (Files) for PenOS v0.9.7 built on ui.* and vfs.*."""
 # @pkg name=Files icon=files bin=/bin/files.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
@@ -346,6 +346,11 @@ def open_item(idx: int) -> None:
             status_msg = "Opened " + nm
         else:
             status_msg = "Missing: " + assoc_app
+        need_redraw = 1
+        return
+    if ends_with(nm, ".vec") == 1 and vfs.exists("/bin/vector.ps") == 1:
+        sys.spawn("/bin/vector.ps", fp)
+        status_msg = "Opened " + nm
         need_redraw = 1
         return
     sys.open_editor(fp)

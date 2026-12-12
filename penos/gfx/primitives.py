@@ -86,6 +86,27 @@ def build_primitive_procs(
     tr_dy10 = sp.add_var("pr_tdy10", 0)
     tr_dy21 = sp.add_var("pr_tdy21", 0)
 
+    tr_a = sp.add_var("pr_ta", 0)
+    tr_b = sp.add_var("pr_tb", 0)
+    tr_c = sp.add_var("pr_tc", 0)
+    tr_p = sp.add_var("pr_tp", 0)
+    tr_area2 = sp.add_var("pr_tarea2", 0)
+    tr_r = sp.add_var("pr_tr_r", 0)
+    tr_ix = sp.add_var("pr_tix", 0)
+    tr_iy = sp.add_var("pr_tiy", 0)
+    tr_dmax = sp.add_var("pr_tdmax", 0)
+    tr_u = sp.add_var("pr_tu", 0)
+    tr_t = sp.add_var("pr_tt", 0)
+    tr_w = sp.add_var("pr_tw", 0)
+    tr_du = sp.add_var("pr_tdu", 0)
+    tr_unclip = sp.add_var("pr_tunclip", 0)
+    tr_px0 = sp.add_var("pr_tpx0", 0)
+    tr_py0 = sp.add_var("pr_tpy0", 0)
+    tr_px1 = sp.add_var("pr_tpx1", 0)
+    tr_py1 = sp.add_var("pr_tpy1", 0)
+    tr_px2 = sp.add_var("pr_tpx2", 0)
+    tr_py2 = sp.add_var("pr_tpy2", 0)
+
     pr_rr = sp.add_var("pr_rr", 0)
     pr_in = sp.add_var("pr_in", 0)
     pr_alx = sp.add_var("pr_alx", 0)
@@ -337,7 +358,7 @@ def build_primitive_procs(
                     b.pen_up()
             with b.if_else(c_y < c_end) as (more_y, done_y):
                 with more_y:
-                    b.change_var(c_y, 0.8)
+                    b.change_var(c_y, 0.5)
                     with b.if_(c_y > c_end):
                         b.set_var(c_y, c_end)
                 with done_y:
@@ -397,10 +418,10 @@ def build_primitive_procs(
         "gfx_fill_tri",
         ["x0", "y0", "x1", "y1", "x2", "y2", "color"],
         warp=True,
-        comment="Clip-safe filled triangle via Y-sorted scanline chords inset by 0.5px.",
+        comment="Clip-safe vector filled triangle via incenter concentric triangles + incircle.",
     ) as (fill_tri, args):
         vx0, vy0, vx1, vy1, vx2, vy2, color = args
-        with b.if_(state.clip_empty.eq(1)):
+        with b.if_((state.clip_empty.eq(1)).or_(pr_tr >= 99.5)):
             b.stop_this_script()
 
         b.min_to(tr_minx, vx0, vx1)
@@ -421,73 +442,158 @@ def build_primitive_procs(
 
         b.set_vars(
             [
-                (tx0, vx0),
-                (ty0, vy0),
-                (tx1, vx1),
-                (ty1, vy1),
-                (tx2, vx2),
-                (ty2, vy2),
+                (tr_a, sqrt((vx2 - vx1) * (vx2 - vx1) + (vy2 - vy1) * (vy2 - vy1))),
+                (tr_b, sqrt((vx0 - vx2) * (vx0 - vx2) + (vy0 - vy2) * (vy0 - vy2))),
+                (tr_c, sqrt((vx1 - vx0) * (vx1 - vx0) + (vy1 - vy0) * (vy1 - vy0))),
+                (tr_area2, abs_((vx1 - vx0) * (vy2 - vy0) - (vx2 - vx0) * (vy1 - vy0))),
             ]
         )
-        with b.if_(ty0 > ty1):
-            _swap_tri_v(tx0, ty0, tx1, ty1)
-        with b.if_(ty1 > ty2):
-            _swap_tri_v(tx1, ty1, tx2, ty2)
-        with b.if_(ty0 > ty1):
-            _swap_tri_v(tx0, ty0, tx1, ty1)
+        b.set_var(tr_p, tr_a + tr_b + tr_c)
+        b.set_var(tr_r, 0)
+        with b.if_(tr_p >= 0.001):
+            b.set_var(tr_r, tr_area2 / tr_p)
 
-        with b.if_(ty2 - ty0 < 0.25):
+        with b.if_((tr_p < 0.001).or_(tr_r < 0.5)):
+            b.call(set_color_proc, color)
+            b.call(pen_safe_proc, 1)
+            b.set_var(pr_r, pr_ps * 0.5)
+            b.call(clip.clip_line_raw, vx0, vy0, vx1, vy1, pr_r)
+            b.call(clip.clip_line_raw, vx1, vy1, vx2, vy2, pr_r)
+            b.call(clip.clip_line_raw, vx2, vy2, vx0, vy0, pr_r)
             b.stop_this_script()
 
-        b.set_var(tr_inv02, (tx2 - tx0) / (ty2 - ty0))
-        b.set_var(tr_dy10, ty1 - ty0)
-        with b.if_else(tr_dy10 > 0.001) as (has_10, no_10):
-            with has_10:
-                b.set_var(tr_inv01, (tx1 - tx0) / tr_dy10)
-            with no_10:
-                b.set_var(tr_inv01, 0)
-        b.set_var(tr_dy21, ty2 - ty1)
-        with b.if_else(tr_dy21 > 0.001) as (has_21, no_21):
-            with has_21:
-                b.set_var(tr_inv12, (tx2 - tx1) / tr_dy21)
-            with no_21:
-                b.set_var(tr_inv12, 0)
+        # Translucent mode: non-overlapping 2px chords so alpha never double-blends
+        with b.if_(pr_tr > 0):
+            b.set_vars([(tx0, vx0), (ty0, vy0), (tx1, vx1), (ty1, vy1), (tx2, vx2), (ty2, vy2)])
+            with b.if_(ty0 > ty1):
+                _swap_tri_v(tx0, ty0, tx1, ty1)
+            with b.if_(ty1 > ty2):
+                _swap_tri_v(tx1, ty1, tx2, ty2)
+            with b.if_(ty0 > ty1):
+                _swap_tri_v(tx0, ty0, tx1, ty1)
+            with b.if_(ty2 - ty0 < 2):
+                b.stop_this_script()
+            b.set_var(tr_inv02, (tx2 - tx0) / (ty2 - ty0))
+            b.set_var(tr_dy10, ty1 - ty0)
+            with b.if_else(tr_dy10 > 0.001) as (has_10, no_10):
+                with has_10:
+                    b.set_var(tr_inv01, (tx1 - tx0) / tr_dy10)
+                with no_10:
+                    b.set_var(tr_inv01, 0)
+            b.set_var(tr_dy21, ty2 - ty1)
+            with b.if_else(tr_dy21 > 0.001) as (has_21, no_21):
+                with has_21:
+                    b.set_var(tr_inv12, (tx2 - tx1) / tr_dy21)
+                with no_21:
+                    b.set_var(tr_inv12, 0)
+            b.call(set_color_proc, color)
+            b.pen_size(2)
+            b.set_var(pr_r, 1)
+            b.max_to(tr_cy, state.clip_y0 + 1, ty0 + 1)
+            b.min_to(tr_cy_end, state.clip_y1 - 1, ty2 - 1)
+            with b.repeat_until(tr_cy > tr_cy_end):
+                b.set_var(tr_xa, tx0 + (tr_cy - ty0) * tr_inv02)
+                with b.if_else((tr_cy < ty1).and_(tr_dy10 > 0.001)) as (top_half, bot_half):
+                    with top_half:
+                        b.set_var(tr_xb, tx0 + (tr_cy - ty0) * tr_inv01)
+                    with bot_half:
+                        with b.if_else(tr_dy21 > 0.001) as (has_bot, flat_bot):
+                            with has_bot:
+                                b.set_var(tr_xb, tx1 + (tr_cy - ty1) * tr_inv12)
+                            with flat_bot:
+                                b.set_var(tr_xb, tx1)
+                b.min_to(tr_lx, tr_xa, tr_xb)
+                b.max_to(tr_rx, tr_xa, tr_xb)
+                b.max_to(tr_lx, state.clip_x0 + 1, tr_lx + 1)
+                b.min_to(tr_rx, state.clip_x1 - 1, tr_rx - 1)
+                with b.if_(tr_lx <= tr_rx):
+                    b.goto(tr_lx - HALF_W, HALF_H - tr_cy)
+                    b.pen_down()
+                    b.goto(tr_rx - HALF_W, HALF_H - tr_cy)
+                    b.pen_up()
+                b.change_var(tr_cy, 2)
+            b.stop_this_script()
+
+        # Opaque vector fill: incenter concentric shrinking triangles + final incircle dot
+        b.set_vars(
+            [
+                (tr_ix, (tr_a * vx0 + tr_b * vx1 + tr_c * vx2) / tr_p),
+                (tr_iy, (tr_a * vy0 + tr_b * vy1 + tr_c * vy2) / tr_p),
+            ]
+        )
+        b.set_var(tr_dmax, sqrt((vx0 - tr_ix) * (vx0 - tr_ix) + (vy0 - tr_iy) * (vy0 - tr_iy)))
+        b.set_var(tr_tmp, sqrt((vx1 - tr_ix) * (vx1 - tr_ix) + (vy1 - tr_iy) * (vy1 - tr_iy)))
+        b.max_to(tr_dmax, tr_dmax, tr_tmp)
+        b.set_var(tr_tmp, sqrt((vx2 - tr_ix) * (vx2 - tr_ix) + (vy2 - tr_iy) * (vy2 - tr_iy)))
+        b.max_to(tr_dmax, tr_dmax, tr_tmp)
+        with b.if_(tr_dmax < 0.001):
+            b.stop_this_script()
+
+        b.set_var(tr_unclip, 0)
+        with b.if_(
+            (tr_minx >= state.clip_x0 + 0.55)
+            .and_(tr_maxx <= state.clip_x1 - 0.55)
+            .and_(tr_miny >= state.clip_y0 + 0.55)
+            .and_(tr_maxy <= state.clip_y1 - 0.55)
+        ):
+            b.set_var(tr_unclip, 1)
 
         b.call(set_color_proc, color)
-        b.call(pen_safe_proc, 1)
-        b.set_var(pr_r, pr_ps * 0.5)
-        b.max_to(tr_cy, state.clip_y0 + pr_r, ty0 + pr_r)
-        b.min_to(tr_cy_end, state.clip_y1 - pr_r, ty2 - pr_r)
-        with b.if_(tr_cy > tr_cy_end):
-            b.stop_this_script()
+        b.set_var(tr_u, 0)
+        with b.repeat_until(tr_u >= 1):
+            b.set_var(tr_t, 1 - tr_u)
+            b.set_var(tr_w, 2 * tr_u * tr_r)
+            with b.if_(tr_w < 1):
+                b.set_var(tr_w, 1)
+            b.call(pen_safe_proc, tr_w)
+            b.set_vars(
+                [
+                    (tr_px0, tr_ix + tr_t * (vx0 - tr_ix)),
+                    (tr_py0, tr_iy + tr_t * (vy0 - tr_iy)),
+                    (tr_px1, tr_ix + tr_t * (vx1 - tr_ix)),
+                    (tr_py1, tr_iy + tr_t * (vy1 - tr_iy)),
+                    (tr_px2, tr_ix + tr_t * (vx2 - tr_ix)),
+                    (tr_py2, tr_iy + tr_t * (vy2 - tr_iy)),
+                ]
+            )
+            with b.if_else(tr_unclip.eq(1)) as (tu_y, tu_n):
+                with tu_y:
+                    b.goto(tr_px0 - HALF_W, HALF_H - tr_py0)
+                    b.pen_down()
+                    b.goto(tr_px1 - HALF_W, HALF_H - tr_py1)
+                    b.goto(tr_px2 - HALF_W, HALF_H - tr_py2)
+                    b.goto(tr_px0 - HALF_W, HALF_H - tr_py0)
+                    b.pen_up()
+                with tu_n:
+                    b.set_var(pr_r, pr_ps * 0.5)
+                    b.call(clip.clip_line_raw, tr_px0, tr_py0, tr_px1, tr_py1, pr_r)
+                    b.call(clip.clip_line_raw, tr_px1, tr_py1, tr_px2, tr_py2, pr_r)
+                    b.call(clip.clip_line_raw, tr_px2, tr_py2, tr_px0, tr_py0, pr_r)
+            b.set_vars(
+                [
+                    (tr_du, 0.65 * tr_w / tr_dmax),
+                    (tr_tmp, 0.7 / tr_dmax),
+                ]
+            )
+            with b.if_(tr_du < tr_tmp):
+                b.set_var(tr_du, tr_tmp)
+            b.change_var(tr_u, tr_du)
 
-        with b.repeat_until(tr_cy > tr_cy_end):
-            b.set_var(tr_xa, tx0 + (tr_cy - ty0) * tr_inv02)
-            with b.if_else((tr_cy < ty1).and_(tr_dy10 > 0.001)) as (top_half, bot_half):
-                with top_half:
-                    b.set_var(tr_xb, tx0 + (tr_cy - ty0) * tr_inv01)
-                with bot_half:
-                    with b.if_else(tr_dy21 > 0.001) as (has_bot, flat_bot):
-                        with has_bot:
-                            b.set_var(tr_xb, tx1 + (tr_cy - ty1) * tr_inv12)
-                        with flat_bot:
-                            b.set_var(tr_xb, tx1)
-            b.min_to(tr_lx, tr_xa, tr_xb)
-            b.max_to(tr_rx, tr_xa, tr_xb)
-            b.max_to(tr_lx, state.clip_x0 + pr_r, tr_lx + pr_r)
-            b.min_to(tr_rx, state.clip_x1 - pr_r, tr_rx - pr_r)
-            with b.if_(tr_lx <= tr_rx):
-                b.goto(tr_lx - HALF_W, HALF_H - tr_cy)
+        with b.if_else(
+            (tr_unclip.eq(1)).or_(
+                (tr_ix - tr_r >= state.clip_x0)
+                .and_(tr_ix + tr_r <= state.clip_x1)
+                .and_(tr_iy - tr_r >= state.clip_y0)
+                .and_(tr_iy + tr_r <= state.clip_y1)
+            )
+        ) as (ic_fast, ic_clip):
+            with ic_fast:
+                b.call(pen_safe_proc, 2 * tr_r)
+                b.goto(tr_ix - HALF_W, HALF_H - tr_iy)
                 b.pen_down()
-                b.goto(tr_rx - HALF_W, HALF_H - tr_cy)
                 b.pen_up()
-            with b.if_else(tr_cy < tr_cy_end) as (more_ty, done_ty):
-                with more_ty:
-                    b.change_var(tr_cy, 0.85)
-                    with b.if_(tr_cy > tr_cy_end):
-                        b.set_var(tr_cy, tr_cy_end)
-                with done_ty:
-                    b.set_var(tr_cy, tr_cy_end + 1)
+            with ic_clip:
+                b.call(fill_circle, tr_ix, tr_iy, tr_r, color)
 
     with b.def_proc(
         "gfx_fill_rrect",
@@ -704,7 +810,7 @@ def build_primitive_procs(
                     b.pen_up()
             with b.if_else(c_dy < pr_dy_max) as (more_dy, done_dy):
                 with more_dy:
-                    b.change_var(c_dy, 0.8)
+                    b.change_var(c_dy, 0.5)
                     with b.if_(c_dy > pr_dy_max):
                         b.set_var(c_dy, pr_dy_max)
                 with done_dy:

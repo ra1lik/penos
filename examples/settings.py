@@ -1,4 +1,4 @@
-"""System Settings app for PenOS v0.9.6 built natively on ui.* and sys.*."""
+"""System Settings app for PenOS v0.9.7 built natively on ui.* and sys.*."""
 # @pkg name=Settings icon=gear bin=/bin/settings.ps data=/home/user/.config/settings
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max, round
 

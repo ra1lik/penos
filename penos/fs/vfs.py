@@ -165,6 +165,23 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         str(Path(__file__).resolve().parents[2] / "examples" / "settings.py"),
         minify=True,
     )
+    _vector_src, _ = compile_file(
+        str(Path(__file__).resolve().parents[2] / "examples" / "vector.py"),
+        minify=True,
+    )
+    _poster_vec = "\n".join(
+        [
+            f"VEC1|320|200|{0x0F172A}",
+            f"O|1|16|14|288|172|{0x1E293B}|{0x334155}|1.5|14|0|0|1|0|",
+            f"O|2|34|34|88|88|{0x3B82F6}|{0xFFFFFF}|2|0|0|0|1|0|",
+            f"O|2|74|58|64|64|{0xEC4899}|-1|1|0|0|0|1|0|",
+            f"O|4|210|30|74|74|{0xEAB308}|{0xFFFFFF}|1.5|0|5|1|1|0|",
+            f"O|4|148|112|56|56|{0x22C55E}|{0xFFFFFF}|1.5|15|6|0|1|0|",
+            f"O|5|28|146|110|32|-1|{0x06B6D4}|3|0|0|5|1|0|28,158;64,126;100,158;134,182;166,144",
+            f"O|3|136|44|62|14|-1|{0xFFFFFF}|2|0|1|0|1|0|",
+            f"O|7|154|84|120|20|{0xFFFFFF}|-1|1|16|0|0|1|0|PenOS Vector",
+        ]
+    )
     with b.def_proc("vfs_init", [], warp=True, comment="Initialize default PenOS directory tree.") as (
         init_proc,
         _,
@@ -205,7 +222,7 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
         )
         b.call(alloc_proc, "f", 3, "hostname", "penos", "boot")
         b.call(alloc_proc, "f", 3, "pkg.db", "", "boot")
-        b.call(alloc_proc, "f", 3, "apps.conf", "/bin/files.ps|Files|files\n/bin/editor.ps|Editor|edit\n/bin/settings.ps|Settings|gear", "boot")
+        b.call(alloc_proc, "f", 3, "apps.conf", "/bin/files.ps|Files|files\n/bin/editor.ps|Editor|edit\n/bin/vector.ps|Vector|vector\n/bin/settings.ps|Settings|gear", "boot")
         b.call(alloc_proc, "f", 3, "assoc.conf", ".vec=/bin/vector.ps", "boot")
         b.call(
             alloc_proc,
@@ -404,7 +421,9 @@ def build_vfs_sprite(project: Project, state: OSState) -> Sprite:
 
         b.call(alloc_proc, "f", 2, "files.ps", _files_src, "boot")
         b.call(alloc_proc, "f", 2, "editor.ps", _editor_src, "boot")
+        b.call(alloc_proc, "f", 2, "vector.ps", _vector_src, "boot")
         b.call(alloc_proc, "f", 2, "settings.ps", _settings_src, "boot")
+        b.call(alloc_proc, "f", 6, "poster.vec", _poster_vec, "boot")
         b.call(alloc_proc, "f", 7, "bounce.ps", bounce_src, "boot")
         b.call(alloc_proc, "f", 7, "sysreport.ps", sysreport_src, "boot")
         b.set_var(state.vfs_res_err, VFS_OK)

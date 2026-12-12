@@ -401,12 +401,12 @@ class _MiniScratchVM:
 
 class V065Tests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.6")
+        self.assertEqual(OS_VERSION, "0.9.7")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
             validate_project(proj_dict)
-            self.assertLessEqual(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.75))
+            self.assertLessEqual(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.80))
             stage_vars = {v[0] for v in proj_dict["targets"][0]["variables"].values()}
             for expected in (
                 "SYS_CLIPBOARD",

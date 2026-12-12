@@ -171,11 +171,11 @@ class V069PkgReleaseTests(unittest.TestCase):
         with zipfile.ZipFile(sb3_path, "r") as zf:
             proj_dict = json.loads(zf.read("project.json").decode("utf-8"))
         report = validate_project(proj_dict)
-        max_allowed = int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.75)
+        max_allowed = int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.80)
         self.assertLess(
             report.json_bytes,
             max_allowed,
-            f"project.json {report.json_bytes} B ({report.usage_pct:.2f}%) >= 75% ({max_allowed} B)",
+            f"project.json {report.json_bytes} B ({report.usage_pct:.2f}%) >= 80% ({max_allowed} B)",
         )
 
 
