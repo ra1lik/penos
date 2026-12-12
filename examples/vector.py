@@ -1,4 +1,4 @@
-"""PenOS v0.9.7 Vector Editor built natively on PenPy (gfx.tri, ui.*, vfs.*)."""
+"""PenOS v0.9.8 Vector Editor built natively on PenPy (gfx.tri, ui.*, vfs.*)."""
 # @pkg name=Vector icon=vector bin=/bin/vector.ps assoc=.vec
 from penos import app, clip, gfx, inp, sys, ui, vfs, abs, cos, floor, max, min, round, sin, sqrt
 

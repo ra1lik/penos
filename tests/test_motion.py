@@ -44,6 +44,7 @@ from penos.wm.motion import (
     ANIM_LNCH_MIN_H,
     ANIM_LNCH_OPEN_DUR,
     ANIM_MIN_DUR,
+    ANIM_MIN_REV_DUR,
     ANIM_MORPH_DUR,
     ANIM_OPEN_DUR,
     ANIM_UNMIN_DUR,
@@ -81,8 +82,11 @@ class MotionTests(unittest.TestCase):
             t_fast += 1.0 / 250.0
             sim250.step(t_fast)
 
-        self.assertAlmostEqual(sim30.wa_cw, sim250.wa_cw, places=4)
-        self.assertAlmostEqual(sim30.wa_ch, sim250.wa_ch, places=4)
+        wa30 = sim30.get_wa(1)
+        wa250 = sim250.get_wa(1)
+        assert wa30 is not None and wa250 is not None
+        self.assertAlmostEqual(wa30.cw, wa250.cw, places=4)
+        self.assertAlmostEqual(wa30.ch, wa250.ch, places=4)
 
     def test_easing_curves_monotonic_and_nonlinear(self) -> None:
         for fn in (ease_out_quart, ease_out_cubic, ease_out_quad, ease_in_cubic):
@@ -98,12 +102,14 @@ class MotionTests(unittest.TestCase):
     def test_open_and_close_from_to_own_center_and_deferred_free(self) -> None:
         sim = MotionSim()
         w1 = sim.open_window(0.0, 40, 30, 320, 210)
-        self.assertEqual(sim.wa_kind, 1)
-        self.assertEqual(sim.wa_dur, ANIM_OPEN_DUR)
-        self.assertEqual(sim.wa_sx, 40 + 160.0)
-        self.assertEqual(sim.wa_sy, 30 + 105.0)
-        self.assertEqual(sim.wa_sw, 0.0)
-        self.assertEqual(sim.wa_sh, 0.0)
+        wa1 = sim.get_wa(w1)
+        assert wa1 is not None
+        self.assertEqual(wa1.kind, 1)
+        self.assertEqual(wa1.dur, ANIM_OPEN_DUR)
+        self.assertEqual(wa1.sx, 40 + 160.0)
+        self.assertEqual(wa1.sy, 30 + 105.0)
+        self.assertEqual(wa1.sw, 0.0)
+        self.assertEqual(wa1.sh, 0.0)
 
         # Intermediate frame draws live content with intact logical cw/ch
         sim.step(ANIM_OPEN_DUR * 0.5)
@@ -115,18 +121,20 @@ class MotionTests(unittest.TestCase):
         self.assertGreaterEqual(last[5], 0.0)
 
         sim.step(ANIM_OPEN_DUR + 0.01)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertIsNone(sim.get_wa(w1))
         self.assertFalse(sim.step(0.5))
 
         # Close shrinks to OWN center (sx+sw/2, sy+sh/2, 0x0), NOT dock, and keeps proc alive until t>=1
         sim.live_draws.clear()
         sim.close_window(1.0, w1)
-        self.assertEqual(sim.wa_kind, 3)
-        self.assertEqual(sim.wa_dur, ANIM_CLOSE_DUR)
-        self.assertEqual(sim.wa_tx, 40 + 160.0)
-        self.assertEqual(sim.wa_ty, 30 + 105.0 + ANIM_CLOSE_DROP_Y)
-        self.assertEqual(sim.wa_tw, 0.0)
-        self.assertEqual(sim.wa_th, 0.0)
+        wa1 = sim.get_wa(w1)
+        assert wa1 is not None
+        self.assertEqual(wa1.kind, 3)
+        self.assertEqual(wa1.dur, ANIM_CLOSE_DUR)
+        self.assertEqual(wa1.tx, 40 + 160.0)
+        self.assertEqual(wa1.ty, 30 + 105.0 + ANIM_CLOSE_DROP_Y)
+        self.assertEqual(wa1.tw, 0.0)
+        self.assertEqual(wa1.th, 0.0)
         self.assertFalse(sim.can_receive_input(w1))
         self.assertIsNotNone(sim._find_win(w1))
         self.assertIn(w1, sim.dock_ids)
@@ -138,11 +146,13 @@ class MotionTests(unittest.TestCase):
 
         # Near end, radius clamps cleanly without going negative
         sim.step(1.0 + ANIM_CLOSE_DUR * 0.96)
-        self.assertGreaterEqual(sim.wa_cr, 0.0)
+        wa1 = sim.get_wa(w1)
+        assert wa1 is not None
+        self.assertGreaterEqual(wa1.cr, 0.0)
 
         # At t >= 1, deferred finalize deletes window & frees dock slot
         sim.step(1.0 + ANIM_CLOSE_DUR + 0.01)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertIsNone(sim.get_wa(w1))
         self.assertIsNone(sim._find_win(w1))
         self.assertNotIn(w1, sim.dock_ids)
         self.assertFalse(sim.step(2.0))
@@ -158,12 +168,14 @@ class MotionTests(unittest.TestCase):
         # Minimize w2 -> folds to dock tab, keeps w2 in wins & dock_ids, shifts focus to w1
         ax2, aw2 = dock_anchor_rect(sim.dock_ids, w2)
         sim.minimize_window(1.2, w2)
-        self.assertEqual(sim.wa_kind, 4)
-        self.assertEqual(sim.wa_dur, ANIM_MIN_DUR)
-        self.assertEqual(sim.wa_tx, ax2)
-        self.assertEqual(sim.wa_ty, float(ANIM_DOCK_PILL_Y))
-        self.assertEqual(sim.wa_tw, aw2)
-        self.assertEqual(sim.wa_th, float(ANIM_DOCK_PILL_H))
+        wa2 = sim.get_wa(w2)
+        assert wa2 is not None
+        self.assertEqual(wa2.kind, 4)
+        self.assertEqual(wa2.dur, ANIM_MIN_DUR)
+        self.assertEqual(wa2.tx, ax2)
+        self.assertEqual(wa2.ty, float(ANIM_DOCK_PILL_Y))
+        self.assertEqual(wa2.tw, aw2)
+        self.assertEqual(wa2.th, float(ANIM_DOCK_PILL_H))
         self.assertTrue(sim._find_win(w2).minimized)
         self.assertFalse(sim.can_receive_input(w2))
         self.assertTrue(sim.can_receive_input(w1))
@@ -172,41 +184,45 @@ class MotionTests(unittest.TestCase):
 
         # Interrupt mid-Minimize with dock tab click -> Unminimize from current rect back to (80, 40, 280, 190)
         sim.step(1.2 + ANIM_MIN_DUR * 0.5)
-        mid_h = sim.wa_ch
-        mid_a = sim.wa_alpha
+        mid_h = wa2.ch
+        mid_a = wa2.alpha
         self.assertGreater(mid_h, 0.0)
         self.assertLess(mid_h, 190.0)
         sim.click_dock_tab(1.2 + ANIM_MIN_DUR * 0.5, w2)
-        self.assertEqual(sim.wa_kind, 5)
-        self.assertGreaterEqual(sim.wa_dur, 0.08)
-        self.assertLess(sim.wa_dur, ANIM_UNMIN_DUR)
-        self.assertAlmostEqual(sim.wa_sh, mid_h)
-        self.assertAlmostEqual(sim.wa_alpha, mid_a)
-        self.assertEqual(sim.wa_tx, 80.0)
-        self.assertEqual(sim.wa_ty, 40.0)
-        self.assertEqual(sim.wa_tw, 280.0)
-        self.assertEqual(sim.wa_th, 190.0)
+        wa2 = sim.get_wa(w2)
+        assert wa2 is not None
+        self.assertEqual(wa2.kind, 5)
+        self.assertGreaterEqual(wa2.dur, ANIM_MIN_REV_DUR)
+        self.assertLess(wa2.dur, ANIM_UNMIN_DUR)
+        self.assertAlmostEqual(wa2.sh, mid_h)
+        self.assertAlmostEqual(wa2.alpha, mid_a)
+        self.assertEqual(wa2.tx, 80.0)
+        self.assertEqual(wa2.ty, 40.0)
+        self.assertEqual(wa2.tw, 280.0)
+        self.assertEqual(wa2.th, 190.0)
         self.assertFalse(sim._find_win(w2).minimized)
         self.assertEqual(sim.focus_id, w2)
 
         sim.step(1.2 + ANIM_MIN_DUR * 0.5 + ANIM_UNMIN_DUR + 0.01)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertIsNone(sim.get_wa(w2))
         self.assertTrue(sim.can_receive_input(w2))
 
         # Clicking active dock tab minimizes w2; clicking again unminimizes from dock
         sim.click_dock_tab(2.0, w2)
-        self.assertEqual(sim.wa_kind, 4)
+        self.assertEqual(sim.get_wa(w2).kind, 4)
         sim.step(2.0 + ANIM_MIN_DUR + 0.01)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertIsNone(sim.get_wa(w2))
         self.assertTrue(sim._find_win(w2).minimized)
         self.assertEqual(sim.focus_id, w1)
 
         sim.click_dock_tab(3.0, w2)
-        self.assertEqual(sim.wa_kind, 5)
-        self.assertEqual(sim.wa_sy, float(ANIM_DOCK_PILL_Y))
-        self.assertEqual(sim.wa_sh, float(ANIM_DOCK_PILL_H))
+        wa2 = sim.get_wa(w2)
+        assert wa2 is not None
+        self.assertEqual(wa2.kind, 5)
+        self.assertEqual(wa2.sy, float(ANIM_DOCK_PILL_Y))
+        self.assertEqual(wa2.sh, float(ANIM_DOCK_PILL_H))
         sim.step(3.0 + ANIM_UNMIN_DUR + 0.01)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertIsNone(sim.get_wa(w2))
         self.assertEqual(sim.focus_id, w2)
 
     def test_live_maximize_restore_and_mid_interrupt(self) -> None:
@@ -216,7 +232,7 @@ class MotionTests(unittest.TestCase):
         sim.live_draws.clear()
 
         sim.toggle_max(1.0, w1)
-        self.assertEqual(sim.wa_kind, 2)
+        self.assertEqual(sim.get_wa(w1).kind, 2)
         sim.step(1.11)
         win = sim._find_win(w1)
         assert win is not None
@@ -228,11 +244,13 @@ class MotionTests(unittest.TestCase):
         # Interrupt mid-Maximize with Restore -> preserves original rx..rh (40,30,300,200)
         mid_w = win.w
         sim.toggle_max(1.11, w1)
-        self.assertAlmostEqual(sim.wa_sw, mid_w)
-        self.assertEqual(sim.wa_tw, 300.0)
-        self.assertEqual(sim.wa_th, 200.0)
+        wa1 = sim.get_wa(w1)
+        assert wa1 is not None
+        self.assertAlmostEqual(wa1.sw, mid_w)
+        self.assertEqual(wa1.tw, 300.0)
+        self.assertEqual(wa1.th, 200.0)
         sim.step(1.11 + ANIM_MORPH_DUR + 0.01)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertIsNone(sim.get_wa(w1))
         self.assertEqual(win.w, 300.0)
         self.assertEqual(win.h, 200.0)
 
@@ -247,14 +265,17 @@ class MotionTests(unittest.TestCase):
         self.assertFalse(sim.can_receive_input(w2))
         self.assertTrue(sim.can_receive_input(w1))
         sim.focus_window(1.25, w1)
-        self.assertEqual(sim.wa_kind, 0)
-        self.assertIsNone(sim._find_win(w2))
+        # Parallel: focusing w1 keeps w2 closing cleanly until t >= 1
+        self.assertEqual(sim.get_wa(w2).kind, 3)
         self.assertEqual(sim.focus_id, w1)
+        sim.step(1.2 + ANIM_CLOSE_DUR + 0.01)
+        self.assertIsNone(sim._find_win(w2))
+        self.assertIsNone(sim.get_wa(w2))
 
         sim.toggle_max(2.0, w1)
         sim.step(2.05)
         sim.start_drag(2.05)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertIsNone(sim.get_wa(w1))
         self.assertEqual(sim._find_win(w1).w, float(SCREEN_W))
 
     def test_all_animations_nonlinear_and_no_end_jump(self) -> None:
@@ -262,28 +283,28 @@ class MotionTests(unittest.TestCase):
         sim = MotionSim()
         w1 = sim.open_window(0.0, 100, 50, 300, 200)
         sim.step(ANIM_OPEN_DUR * 0.5)
-        self.assertGreater(sim.wa_cw, 150.0)  # easeOutQuart > 0.5
+        self.assertGreater(sim.get_wa(w1).cw, 150.0)  # easeOutQuart > 0.5
         sim.step(ANIM_OPEN_DUR * 0.99)
-        near_w = sim.wa_cw
+        near_w = sim.get_wa(w1).cw
         sim.step(ANIM_OPEN_DUR + 0.001)
         self.assertLess(abs(300.0 - near_w), 15.0)
 
         sim.minimize_window(1.0, w1)
         sim.step(1.0 + ANIM_MIN_DUR * 0.5)
-        self.assertLess(sim.wa_ch, 100.0)  # easeOutCubic: fast initial progress (1 - 0.875 = 0.125)
+        self.assertLess(sim.get_wa(w1).ch, 100.0)  # easeOutCubic: fast initial progress (1 - 0.875 = 0.125)
         sim.step(1.0 + ANIM_MIN_DUR + 0.01)
 
         sim.unminimize_window(2.0, w1)
         sim.step(2.0 + ANIM_UNMIN_DUR * 0.5)
-        self.assertGreater(sim.wa_ch, 100.0)  # easeOutCubic: 0.875
+        self.assertGreater(sim.get_wa(w1).ch, 100.0)  # easeOutCubic: 0.875
         sim.step(2.0 + ANIM_UNMIN_DUR + 0.01)
 
-        self.assertAlmostEqual(ANIM_CLOSE_DUR, 0.17, places=3)
+        self.assertAlmostEqual(ANIM_CLOSE_DUR, 0.255, places=3)
         sim.close_window(3.0, w1)
         sim.step(3.0 + ANIM_CLOSE_DUR * 0.25)
-        self.assertGreater((300.0 - sim.wa_cw) / 300.0, 0.55)  # easeOutCubic at t=0.25 -> ~0.578
+        self.assertGreater((300.0 - sim.get_wa(w1).cw) / 300.0, 0.55)  # easeOutCubic at t=0.25 -> ~0.578
         sim.step(3.0 + ANIM_CLOSE_DUR * 0.5)
-        self.assertLess(sim.wa_cw, 50.0)  # easeOutCubic at t=0.5 -> ~37.5
+        self.assertLess(sim.get_wa(w1).cw, 50.0)  # easeOutCubic at t=0.5 -> ~37.5
         sim.step(3.0 + ANIM_CLOSE_DUR + 0.01)
 
         # 2. Launcher open/close/hover + Export banner + Dock pill (no overshoot outside [90, 502])
@@ -427,7 +448,7 @@ class MotionTests(unittest.TestCase):
         )
 
     def test_v064_sb3_build_pure_z_order_and_no_sc(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.7")
+        self.assertEqual(OS_VERSION, "0.9.8")
         self.assertEqual(DL_ICON, 20)
         self.assertGreaterEqual(SB_W, 2 * SB_R)
         self.assertGreaterEqual(SB_PAD_R, 3)
@@ -487,7 +508,8 @@ class MotionTests(unittest.TestCase):
                 "wm_minimize_slot",
                 "wm_unminimize_slot",
                 "wm_focus_top_vis",
-                "wm_finish_wa",
+                "wm_finish_wa_at",
+                "wm_finish_wa_wid",
                 "wm_finalize_close",
                 "wm_anim_step",
                 "wm_is_occluded",
@@ -537,76 +559,87 @@ class MotionTests(unittest.TestCase):
 
         # 1. Re-click dock pill at t ~ 0.4 during Minimize -> smooth reversal to Unminimize without jumping to dock
         sim.click_dock_tab(2.0, w2)
-        self.assertEqual(sim.wa_kind, 4)
+        wa2 = sim.get_wa(w2)
+        assert wa2 is not None
+        self.assertEqual(wa2.kind, 4)
         t_min_mid = 2.0 + ANIM_MIN_DUR * 0.4
         sim.step(t_min_mid)
-        cur_x, cur_y, cur_w, cur_h, cur_r = sim.wa_cx, sim.wa_cy, sim.wa_cw, sim.wa_ch, sim.wa_cr
-        cur_a = sim.wa_alpha
+        cur_x, cur_y, cur_w, cur_h, cur_r = wa2.cx, wa2.cy, wa2.cw, wa2.ch, wa2.cr
+        cur_a = wa2.alpha
         self.assertGreater(cur_a, 0.0)
         self.assertLess(cur_a, 1.0)
         sim.click_dock_tab(t_min_mid, w2)
-        self.assertEqual(sim.wa_kind, 5)
-        self.assertAlmostEqual(sim.wa_sx, cur_x)
-        self.assertAlmostEqual(sim.wa_sy, cur_y)
-        self.assertAlmostEqual(sim.wa_sw, cur_w)
-        self.assertAlmostEqual(sim.wa_sh, cur_h)
-        self.assertAlmostEqual(sim.wa_sr, cur_r)
-        self.assertAlmostEqual(sim.wa_alpha, cur_a)
-        self.assertAlmostEqual(sim.wa_alpha_s, cur_a)
-        self.assertGreaterEqual(sim.wa_dur, 0.08)
-        self.assertLess(sim.wa_dur, ANIM_UNMIN_DUR)
+        wa2 = sim.get_wa(w2)
+        assert wa2 is not None
+        self.assertEqual(wa2.kind, 5)
+        self.assertAlmostEqual(wa2.sx, cur_x)
+        self.assertAlmostEqual(wa2.sy, cur_y)
+        self.assertAlmostEqual(wa2.sw, cur_w)
+        self.assertAlmostEqual(wa2.sh, cur_h)
+        self.assertAlmostEqual(wa2.sr, cur_r)
+        self.assertAlmostEqual(wa2.alpha, cur_a)
+        self.assertAlmostEqual(wa2.alpha_s, cur_a)
+        self.assertGreaterEqual(wa2.dur, ANIM_MIN_REV_DUR)
+        self.assertLess(wa2.dur, ANIM_UNMIN_DUR)
         sim.step(t_min_mid + 0.01)
-        self.assertGreater(sim.wa_cw, cur_w)
-        self.assertLess(sim.wa_alpha, cur_a)
-        sim.step(t_min_mid + sim.wa_dur + 0.01)
-        self.assertEqual(sim.wa_kind, 0)
-        self.assertEqual(sim.wa_alpha, 0.0)
+        self.assertGreater(wa2.cw, cur_w)
+        self.assertLess(wa2.alpha, cur_a)
+        sim.step(t_min_mid + wa2.dur + 0.01)
+        self.assertIsNone(sim.get_wa(w2))
 
         # 2. Re-click dock pill at t ~ 0.4 during Unminimize -> smooth reversal back to Minimize without jumping to full
         sim.click_dock_tab(3.0, w2)
         sim.step(3.0 + ANIM_MIN_DUR + 0.01)
         sim.click_dock_tab(4.0, w2)
-        self.assertEqual(sim.wa_kind, 5)
+        wa2 = sim.get_wa(w2)
+        assert wa2 is not None
+        self.assertEqual(wa2.kind, 5)
         t_unm_mid = 4.0 + ANIM_UNMIN_DUR * 0.4
         sim.step(t_unm_mid)
-        u_x, u_y, u_w, u_h, u_r = sim.wa_cx, sim.wa_cy, sim.wa_cw, sim.wa_ch, sim.wa_cr
-        u_a = sim.wa_alpha
+        u_x, u_y, u_w, u_h, u_r = wa2.cx, wa2.cy, wa2.cw, wa2.ch, wa2.cr
+        u_a = wa2.alpha
         self.assertGreater(u_a, 0.0)
         self.assertLess(u_a, 1.0)
         sim.click_dock_tab(t_unm_mid, w2)
-        self.assertEqual(sim.wa_kind, 4)
-        self.assertAlmostEqual(sim.wa_sx, u_x)
-        self.assertAlmostEqual(sim.wa_sy, u_y)
-        self.assertAlmostEqual(sim.wa_sw, u_w)
-        self.assertAlmostEqual(sim.wa_sh, u_h)
-        self.assertAlmostEqual(sim.wa_sr, u_r)
-        self.assertAlmostEqual(sim.wa_alpha, u_a)
-        self.assertAlmostEqual(sim.wa_alpha_s, u_a)
-        self.assertGreaterEqual(sim.wa_dur, 0.08)
-        self.assertLess(sim.wa_dur, ANIM_MIN_DUR)
+        wa2 = sim.get_wa(w2)
+        assert wa2 is not None
+        self.assertEqual(wa2.kind, 4)
+        self.assertAlmostEqual(wa2.sx, u_x)
+        self.assertAlmostEqual(wa2.sy, u_y)
+        self.assertAlmostEqual(wa2.sw, u_w)
+        self.assertAlmostEqual(wa2.sh, u_h)
+        self.assertAlmostEqual(wa2.sr, u_r)
+        self.assertAlmostEqual(wa2.alpha, u_a)
+        self.assertAlmostEqual(wa2.alpha_s, u_a)
+        self.assertGreaterEqual(wa2.dur, ANIM_MIN_REV_DUR)
+        self.assertLess(wa2.dur, ANIM_MIN_DUR)
         sim.step(t_unm_mid + 0.01)
-        self.assertLess(sim.wa_cw, u_w)
-        self.assertGreater(sim.wa_alpha, u_a)
-        sim.step(t_unm_mid + sim.wa_dur + 0.01)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertLess(wa2.cw, u_w)
+        self.assertGreater(wa2.alpha, u_a)
+        sim.step(t_unm_mid + wa2.dur + 0.01)
+        self.assertIsNone(sim.get_wa(w2))
         self.assertTrue(sim._find_win(w2).minimized)
 
-        # 3. Clicking another dock pill mid-animation finishes previous wa and focuses other window in same click
+        # 3. Clicking another dock pill mid-animation focuses other window WITHOUT snapping previous wa
         sim.click_dock_tab(5.0, w2)
         sim.step(5.0 + ANIM_UNMIN_DUR * 0.3)
         sim.click_dock_tab(5.0 + ANIM_UNMIN_DUR * 0.3, w1)
-        self.assertEqual(sim.wa_kind, 0)
+        self.assertEqual(sim.get_wa(w2).kind, 5)
         self.assertEqual(sim.focus_id, w1)
         self.assertFalse(sim._find_win(w2).minimized)
+        sim.step(5.0 + ANIM_UNMIN_DUR + 0.01)
+        self.assertIsNone(sim.get_wa(w2))
 
         # 4. Maximize <-> Restore & App Launcher reversible with proportional duration
         sim.toggle_max(6.0, w1)
         sim.step(6.0 + ANIM_MORPH_DUR * 0.3)
-        self.assertEqual(sim.wa_kind, 2)
+        self.assertEqual(sim.get_wa(w1).kind, 2)
         sim.toggle_max(6.0 + ANIM_MORPH_DUR * 0.3, w1)
-        self.assertEqual(sim.wa_kind, 2)
-        self.assertLess(sim.wa_dur, ANIM_MORPH_DUR)
-        sim.step(6.0 + ANIM_MORPH_DUR * 0.3 + sim.wa_dur + 0.01)
+        wa1 = sim.get_wa(w1)
+        assert wa1 is not None
+        self.assertEqual(wa1.kind, 2)
+        self.assertLess(wa1.dur, ANIM_MORPH_DUR)
+        sim.step(6.0 + ANIM_MORPH_DUR * 0.3 + wa1.dur + 0.01)
         self.assertEqual(sim._find_win(w1).w, 220.0)
 
         sim.open_launcher(7.0)

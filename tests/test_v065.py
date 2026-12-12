@@ -401,7 +401,7 @@ class _MiniScratchVM:
 
 class V065Tests(unittest.TestCase):
     def test_build_budget_and_version(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.7")
+        self.assertEqual(OS_VERSION, "0.9.8")
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
             proj_dict, report = build_penos(out_path, optimize=True)
@@ -615,7 +615,7 @@ class V065Tests(unittest.TestCase):
             vm.broadcast("wm:cmd", targets_filter=("Session",))
             vm.timer_val = 2.0
             vm.broadcast("os:draw", targets_filter=("Session",))
-            self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 0)
+            self.assertEqual(len(vm.target_lists["Session"]["WA_WIDS"]), 0)
 
             # Verify show_fps=0 hides FPS badge in dock
             dl_str = [str(x) for x in vm.stage_lists["DL_STR"]]
@@ -627,7 +627,7 @@ class V065Tests(unittest.TestCase):
             sim.anim_scale = 0.0
             sim.open_window(1.0, 20, 20, 200, 150)
             sim.step(1.0)
-            self.assertEqual(sim.wa_kind, 0)
+            self.assertFalse(sim.has_wa())
             self.assertFalse(sim.step(1.0))
 
             # cfg reset restores defaults

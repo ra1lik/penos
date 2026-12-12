@@ -280,15 +280,15 @@ class V082SmoothReleaseTests(unittest.TestCase):
         vm.run_shell("startx desktop")
 
         # Open animation uses ease-out (at t=0.5*dur, progress > 0.5)
-        vm.timer_val = 1.10
+        vm.timer_val = 1.15
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 1)
-        self.assertGreater(float(vm.target_vars["Session"]["wa_cw"]), 344.0 * 0.5)
+        self.assertEqual(int(vm.target_lists["Session"]["WA_KINDS"][0]), 1)
+        self.assertGreater(float(vm.target_lists["Session"]["WA_CWS"][0]), 344.0 * 0.5)
 
         # Finishes cleanly at target geometry
-        vm.timer_val = 1.30
+        vm.timer_val = 1.35
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 0)
+        self.assertEqual(len(vm.target_lists["Session"]["WA_WIDS"]), 0)
         self.assertEqual(float(vm.stage_lists["WIN_W"][0]), 344.0)
 
         # Idle frame after animation -> 0 DL commands
@@ -304,10 +304,10 @@ class V082SmoothReleaseTests(unittest.TestCase):
         vm.stage_vars["ms_y"] = float(vm.stage_lists["WIN_Y"][0]) + 10.0
         vm.broadcast("os:wm_tick", targets_filter=("Session",))
         vm.stage_vars["ms_pressed"] = 0
-        vm.timer_val = 1.51  # midpoint of 0.22s morph
+        vm.timer_val = 1.57  # midpoint of 0.33s morph
         vm.broadcast("os:draw", targets_filter=("Session",))
         self.assertGreater(float(vm.stage_lists["WIN_W"][0]), (344.0 + 640.0) * 0.5)
-        vm.timer_val = 1.70
+        vm.timer_val = 1.75
         vm.broadcast("os:draw", targets_filter=("Session",))
         self.assertEqual(float(vm.stage_lists["WIN_W"][0]), 640.0)
 
@@ -317,13 +317,13 @@ class V082SmoothReleaseTests(unittest.TestCase):
         vm.stage_vars["ms_y"] = 10.0
         vm.broadcast("os:wm_tick", targets_filter=("Session",))
         vm.stage_vars["ms_pressed"] = 0
-        start_h = float(vm.target_vars["Session"]["wa_sh"])
-        vm.timer_val = 1.79  # midpoint of 0.18s minimize
+        start_h = float(vm.target_lists["Session"]["WA_SHS"][0])
+        vm.timer_val = 1.90  # midpoint of 0.30s minimize
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertLess(float(vm.target_vars["Session"]["wa_ch"]), start_h * 0.5)
-        vm.timer_val = 2.00
+        self.assertLess(float(vm.target_lists["Session"]["WA_CHS"][0]), start_h * 0.5)
+        vm.timer_val = 2.10
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 0)
+        self.assertEqual(len(vm.target_lists["Session"]["WA_WIDS"]), 0)
 
 
 if __name__ == "__main__":

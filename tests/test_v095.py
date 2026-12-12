@@ -76,7 +76,7 @@ class V095ReleaseTests(unittest.TestCase):
         return list(vm.arr[ptr - 1 : ptr - 1 + cnt])
 
     def test_1_files_two_step_delete_confirmation(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.7")
+        self.assertEqual(OS_VERSION, "0.9.8")
         vm = self._new_files_vm(minify=False)
         vm.vfs["/home/user/alpha.txt"] = "keep"
         vm.vfs["/home/user/beta.txt"] = "also"
@@ -336,7 +336,7 @@ class V095ReleaseTests(unittest.TestCase):
         self.assertLessEqual(float(cp_btn[3]) / float(cp_btn[4]), 4.5)
 
         self._click_draw(mvm, float(cp_btn[1]) + float(cp_btn[3]) * 0.5, float(cp_btn[2]) + float(cp_btn[4]) * 0.5)
-        self.assertIn("0.9.7", mvm.clipboard)
+        self.assertIn("0.9.8", mvm.clipboard)
         self.assertIn("ocean", mvm.clipboard)
         self.assertIn("#3b82f6", mvm.clipboard)
         self.assertIn("75%", mvm.clipboard)

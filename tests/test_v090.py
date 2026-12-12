@@ -26,6 +26,7 @@ from penos.wm.motion import (
     ANIM_DOCK_PILL_R,
     ANIM_DOCK_PILL_Y,
     ANIM_MIN_DUR,
+    ANIM_MIN_REV_DUR,
     ANIM_UNMIN_DUR,
     MotionSim,
 )
@@ -50,7 +51,7 @@ class V090ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_ui_scale_runtime_mouse_and_pen_safe(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.7")
+        self.assertEqual(OS_VERSION, "0.9.8")
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
         self.assertLess(usage_pct, 80.0, f"project.json {usage_pct:.2f}% >= 80%")
         validate_project(self.proj_dict)
@@ -244,25 +245,31 @@ class V090ReleaseTests(unittest.TestCase):
 
         sim.minimize_window(1.0, w1)
         sim.step(1.0 + ANIM_MIN_DUR * 0.5)
-        self.assertGreater(sim.wa_alpha, 0.0)
-        self.assertLess(sim.wa_alpha, 1.0)
-        self.assertAlmostEqual(sim.wa_ty, float(ANIM_DOCK_PILL_Y), places=2)
-        self.assertAlmostEqual(sim.wa_th, float(ANIM_DOCK_PILL_H), places=2)
-        self.assertAlmostEqual(sim.wa_er, float(ANIM_DOCK_PILL_R), places=2)
+        wa1 = sim.get_wa(w1)
+        assert wa1 is not None
+        self.assertGreater(wa1.alpha, 0.0)
+        self.assertLess(wa1.alpha, 1.0)
+        self.assertAlmostEqual(wa1.ty, float(ANIM_DOCK_PILL_Y), places=2)
+        self.assertAlmostEqual(wa1.th, float(ANIM_DOCK_PILL_H), places=2)
+        self.assertAlmostEqual(wa1.er, float(ANIM_DOCK_PILL_R), places=2)
         sim.step(1.0 + ANIM_MIN_DUR + 0.02)
-        self.assertEqual(sim.wa_alpha, 0.0)
+        self.assertIsNone(sim.get_wa(w1))
 
         sim.unminimize_window(2.0, w1)
         sim.step(2.0 + ANIM_UNMIN_DUR * 0.5)
-        self.assertGreater(sim.wa_alpha, 0.0)
-        self.assertLess(sim.wa_alpha, 1.0)
+        wa1 = sim.get_wa(w1)
+        assert wa1 is not None
+        self.assertGreater(wa1.alpha, 0.0)
+        self.assertLess(wa1.alpha, 1.0)
         sim.step(2.0 + ANIM_UNMIN_DUR + 0.02)
-        self.assertEqual(sim.wa_alpha, 0.0)
+        self.assertIsNone(sim.get_wa(w1))
 
         sim.close_window(3.0, w1)
-        self.assertAlmostEqual(sim.wa_ty, 30 + 100.0 + ANIM_CLOSE_DROP_Y, places=2)
+        wa1 = sim.get_wa(w1)
+        assert wa1 is not None
+        self.assertAlmostEqual(wa1.ty, 30 + 100.0 + ANIM_CLOSE_DROP_Y, places=2)
         sim.step(3.0 + ANIM_CLOSE_DUR * 0.5)
-        self.assertGreater(sim.wa_cy, 30.0)
+        self.assertGreater(wa1.cy, 30.0)
         sim.step(3.0 + ANIM_CLOSE_DUR + 0.02)
         self.assertIsNone(sim._find_win(w1))
 
@@ -333,7 +340,7 @@ class V090ReleaseTests(unittest.TestCase):
         self.assertEqual(int(fvm.vars["need_redraw"]), 0)
 
     def test_6_v091_morph_color_seamless_and_close(self) -> None:
-        self.assertAlmostEqual(ANIM_CLOSE_DUR, 0.17, places=3)
+        self.assertAlmostEqual(ANIM_CLOSE_DUR, 0.255, places=3)
 
         vm = _TurboWarpPenVM(self.raw_proj_dict)
         vm.boot()
@@ -343,6 +350,13 @@ class V090ReleaseTests(unittest.TestCase):
         vm.run_shell("files")
         vm.timer_val = 5.0
         vm.broadcast("os:draw", targets_filter=("Session",))
+
+        def get_wa(wid: int, field: str, cast=float):
+            wids = [int(x) for x in vm.target_lists["Session"]["WA_WIDS"]]
+            if wid not in wids:
+                return None
+            idx = wids.index(wid)
+            return cast(vm.target_lists["Session"][field][idx])
 
         th_surf_low = int(vm.stage_vars["th_surf_low"])
         th_prim = int(vm.stage_vars["th_primary"])
@@ -382,7 +396,7 @@ class V090ReleaseTests(unittest.TestCase):
         vm.broadcast("os:wm_tick", targets_filter=("Session",))
         vm.stage_vars["ms_pressed"] = 0
         vm.stage_vars["ms_down"] = 0
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 4)
+        self.assertEqual(get_wa(files_wid, "WA_KINDS", int), 4)
 
         # Mid-Minimize: dock pill must stay visible in dock (not hidden!)
         vm.timer_val = 5.0 + ANIM_MIN_DUR * 0.35
@@ -397,7 +411,7 @@ class V090ReleaseTests(unittest.TestCase):
         vm.timer_val = 5.0 + ANIM_MIN_DUR * 0.92
         clear_dl()
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertEqual(float(vm.target_vars["Session"]["wa_alpha"]), 1.0)
+        self.assertEqual(get_wa(files_wid, "WA_ALPHAS"), 1.0)
         morph_fills = [r for r in dl_items(DL_FILL_RRECT) if r[5] == th_surf_low and r[1] >= 320]
         self.assertEqual(len(morph_fills), 2, "Expected static dock pill + landing morph pill at end of Minimize")
         morph_fill = morph_fills[-1]
@@ -411,7 +425,7 @@ class V090ReleaseTests(unittest.TestCase):
         vm.timer_val = 5.0 + ANIM_MIN_DUR + 0.05
         clear_dl()
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 0)
+        self.assertIsNone(get_wa(files_wid, "WA_KINDS", int))
         dock_fills = [r for r in dl_items(DL_FILL_RRECT) if r[5] == th_surf_low and r[1] >= 320]
         self.assertEqual(len(dock_fills), 1)
         dock_fill = dock_fills[0]
@@ -437,7 +451,7 @@ class V090ReleaseTests(unittest.TestCase):
         vm.broadcast("os:wm_tick", targets_filter=("Session",))
         vm.stage_vars["ms_pressed"] = 0
         vm.stage_vars["ms_down"] = 0
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 5)
+        self.assertEqual(get_wa(files_wid, "WA_KINDS", int), 5)
 
         vm.timer_val = 6.0 + ANIM_UNMIN_DUR * 0.35
         clear_dl()
@@ -488,18 +502,18 @@ class V090ReleaseTests(unittest.TestCase):
         vm.broadcast("os:wm_tick", targets_filter=("Session",))
         vm.stage_vars["ms_pressed"] = 0
         vm.stage_vars["ms_down"] = 0
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 3)
+        self.assertEqual(get_wa(files_wid, "WA_KINDS", int), 3)
 
         vm.timer_val = 7.0 + ANIM_CLOSE_DUR * 0.25
         vm.broadcast("os:draw", targets_filter=("Session",))
-        close_cw_25 = float(vm.target_vars["Session"]["wa_cw"])
+        close_cw_25 = get_wa(files_wid, "WA_CWS")
         self.assertGreater((ww - close_cw_25) / ww, 0.55, "Close must use easeOutCubic (>55% at t=0.25)")
 
         vm.timer_val = 7.0 + ANIM_CLOSE_DUR * 0.5
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertLess(float(vm.target_vars["Session"]["wa_cw"]), ww * 0.5)
-        self.assertGreater(float(vm.target_vars["Session"]["wa_cy"]), wy)
-        self.assertGreater(float(vm.target_vars["Session"]["wa_cr"]), init_r)
+        self.assertLess(get_wa(files_wid, "WA_CWS"), ww * 0.5)
+        self.assertGreater(get_wa(files_wid, "WA_CYS"), wy)
+        self.assertGreater(get_wa(files_wid, "WA_CRS"), init_r)
 
     def test_7_v092_settings_real_runtime_rounded_rrects(self) -> None:
         vm = _TurboWarpPenVM(self.raw_proj_dict)
@@ -554,50 +568,57 @@ class V090ReleaseTests(unittest.TestCase):
             vm.stage_vars["ms_pressed"] = 0
             vm.stage_vars["ms_down"] = 0
 
+        def get_wa(wid: int, field: str, cast=float):
+            wids = [int(x) for x in vm.target_lists["Session"]["WA_WIDS"]]
+            if wid not in wids:
+                return None
+            idx = wids.index(wid)
+            return cast(vm.target_lists["Session"][field][idx])
+
         # Start Minimize via header Minimize button
         vm.timer_val = 5.0
         click_at(wx + ww - 60.0, wy + 8.0)
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 4)
+        self.assertEqual(get_wa(files_wid, "WA_KINDS", int), 4)
 
         # Advance to t ~ 0.4 of Minimize and click dock pill of Files
         t_mid = 5.0 + ANIM_MIN_DUR * 0.4
         vm.timer_val = t_mid
         vm.broadcast("os:draw", targets_filter=("Session",))
-        mid_cx = float(vm.target_vars["Session"]["wa_cx"])
-        mid_cy = float(vm.target_vars["Session"]["wa_cy"])
-        mid_cw = float(vm.target_vars["Session"]["wa_cw"])
-        mid_ch = float(vm.target_vars["Session"]["wa_ch"])
-        mid_a = float(vm.target_vars["Session"]["wa_alpha"])
+        mid_cx = get_wa(files_wid, "WA_CXS")
+        mid_cy = get_wa(files_wid, "WA_CYS")
+        mid_cw = get_wa(files_wid, "WA_CWS")
+        mid_ch = get_wa(files_wid, "WA_CHS")
+        mid_a = get_wa(files_wid, "WA_ALPHAS")
         self.assertGreater(mid_cw, 80.0)
         self.assertLess(mid_cw, ww)
         self.assertGreater(mid_a, 0.1)
         self.assertLess(mid_a, 0.9)
 
-        dk_tx = float(vm.target_vars["Session"]["wa_tx"])
-        dk_ty = float(vm.target_vars["Session"]["wa_ty"])
-        dk_tw = float(vm.target_vars["Session"]["wa_tw"])
-        dk_th = float(vm.target_vars["Session"]["wa_th"])
+        dk_tx = get_wa(files_wid, "WA_TXS")
+        dk_ty = get_wa(files_wid, "WA_TYS")
+        dk_tw = get_wa(files_wid, "WA_TWS")
+        dk_th = get_wa(files_wid, "WA_THS")
         click_at(dk_tx + dk_tw * 0.5, dk_ty + dk_th * 0.5)
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 5)
-        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sx"]), mid_cx, delta=0.5)
-        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sy"]), mid_cy, delta=0.5)
-        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sw"]), mid_cw, delta=0.5)
-        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sh"]), mid_ch, delta=0.5)
-        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_alpha_s"]), mid_a, delta=0.02)
-        rev_dur = float(vm.target_vars["Session"]["wa_dur"])
-        self.assertGreaterEqual(rev_dur, 0.08)
+        self.assertEqual(get_wa(files_wid, "WA_KINDS", int), 5)
+        self.assertAlmostEqual(get_wa(files_wid, "WA_SXS"), mid_cx, delta=0.5)
+        self.assertAlmostEqual(get_wa(files_wid, "WA_SYS"), mid_cy, delta=0.5)
+        self.assertAlmostEqual(get_wa(files_wid, "WA_SWS"), mid_cw, delta=0.5)
+        self.assertAlmostEqual(get_wa(files_wid, "WA_SHS"), mid_ch, delta=0.5)
+        self.assertAlmostEqual(get_wa(files_wid, "WA_ALPHA_SS"), mid_a, delta=0.02)
+        rev_dur = get_wa(files_wid, "WA_DURS")
+        self.assertGreaterEqual(rev_dur, ANIM_MIN_REV_DUR)
         self.assertLess(rev_dur, ANIM_UNMIN_DUR)
 
         # Next frame: moves toward full size, alpha decreases smoothly without jumping to 1
         vm.timer_val = t_mid + 0.02
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertGreater(float(vm.target_vars["Session"]["wa_cw"]), mid_cw)
-        self.assertLess(float(vm.target_vars["Session"]["wa_alpha"]), mid_a + 0.01)
+        self.assertGreater(get_wa(files_wid, "WA_CWS"), mid_cw)
+        self.assertLess(get_wa(files_wid, "WA_ALPHAS"), mid_a + 0.01)
 
         # Finish Unminimize cleanly
         vm.timer_val = t_mid + rev_dur + 0.05
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 0)
+        self.assertIsNone(get_wa(files_wid, "WA_KINDS", int))
         self.assertAlmostEqual(float(vm.stage_lists["WIN_W"][-1]), ww, delta=0.5)
 
         # Start Minimize -> complete -> start Unminimize -> click dock pill at t ~ 0.4 -> reverse to Minimize
@@ -610,27 +631,27 @@ class V090ReleaseTests(unittest.TestCase):
 
         vm.timer_val = 8.0
         click_at(dk_tx + dk_tw * 0.5, dk_ty + dk_th * 0.5)
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 5)
+        self.assertEqual(get_wa(files_wid, "WA_KINDS", int), 5)
         t_unm_mid = 8.0 + ANIM_UNMIN_DUR * 0.4
         vm.timer_val = t_unm_mid
         vm.broadcast("os:draw", targets_filter=("Session",))
-        u_cw = float(vm.target_vars["Session"]["wa_cw"])
-        u_ch = float(vm.target_vars["Session"]["wa_ch"])
-        u_a = float(vm.target_vars["Session"]["wa_alpha"])
+        u_cw = get_wa(files_wid, "WA_CWS")
+        u_ch = get_wa(files_wid, "WA_CHS")
+        u_a = get_wa(files_wid, "WA_ALPHAS")
         self.assertGreater(u_a, 0.1)
         self.assertLess(u_a, 0.95)
 
         click_at(dk_tx + dk_tw * 0.5, dk_ty + dk_th * 0.5)
-        self.assertEqual(int(vm.target_vars["Session"]["wa_kind"]), 4)
-        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sw"]), u_cw, delta=0.5)
-        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_sh"]), u_ch, delta=0.5)
-        self.assertAlmostEqual(float(vm.target_vars["Session"]["wa_alpha_s"]), u_a, delta=0.02)
-        self.assertLess(float(vm.target_vars["Session"]["wa_dur"]), ANIM_MIN_DUR)
+        self.assertEqual(get_wa(files_wid, "WA_KINDS", int), 4)
+        self.assertAlmostEqual(get_wa(files_wid, "WA_SWS"), u_cw, delta=0.5)
+        self.assertAlmostEqual(get_wa(files_wid, "WA_SHS"), u_ch, delta=0.5)
+        self.assertAlmostEqual(get_wa(files_wid, "WA_ALPHA_SS"), u_a, delta=0.02)
+        self.assertLess(get_wa(files_wid, "WA_DURS"), ANIM_MIN_DUR)
 
         vm.timer_val = t_unm_mid + 0.02
         vm.broadcast("os:draw", targets_filter=("Session",))
-        self.assertLess(float(vm.target_vars["Session"]["wa_cw"]), u_cw)
-        self.assertGreaterEqual(float(vm.target_vars["Session"]["wa_alpha"]), u_a - 0.01)
+        self.assertLess(get_wa(files_wid, "WA_CWS"), u_cw)
+        self.assertGreaterEqual(get_wa(files_wid, "WA_ALPHAS"), u_a - 0.01)
 
         # 2. ui_scale = 0.75 button proportions in Session + Settings / Files / Editor
         vm.run_shell("cfg set ui_scale 0.75")

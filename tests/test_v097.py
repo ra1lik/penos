@@ -1,4 +1,4 @@
-"""Tests for PenOS v0.9.7: Vector gfx_fill_tri, primitives audit, Vector editor app, .vec VFS, and OS integration."""
+"""Tests for PenOS v0.9.8: Vector gfx_fill_tri, primitives audit, Vector editor app, .vec VFS, and OS integration."""
 from __future__ import annotations
 
 import math
@@ -129,7 +129,7 @@ class V097ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_native_dl_tri_vector_fill_and_primitives_audit(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.7")
+        self.assertEqual(OS_VERSION, "0.9.8")
         validate_project(self.proj_dict)
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
         self.assertLess(usage_pct, 80.0, f"project.json {usage_pct:.2f}% >= 80%")
