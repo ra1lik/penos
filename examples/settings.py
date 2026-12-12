@@ -1,4 +1,4 @@
-"""System Settings app for PenOS v0.9.4 built natively on ui.* and sys.*."""
+"""System Settings app for PenOS v0.9.5 built natively on ui.* and sys.*."""
 # @pkg name=Settings icon=gear bin=/bin/settings.ps data=/home/user/.config/settings
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max, round
 
@@ -87,7 +87,7 @@ default_wm: str = "desktop"
 cur_ui_scale: float = 1.0
 
 # --- Cached Telemetry ---
-os_ver: str = "0.9.4"
+os_ver: str = "0.9.5"
 cur_wm: str = "desktop"
 info_fps: str = "60"
 info_files: str = "0"
@@ -319,7 +319,9 @@ def load_config() -> None:
 def refresh_info() -> None:
     global os_ver, cur_wm, info_fps, info_files, info_bytes, info_uptime
     v = sys.info("ver")
-    if v != "":
+    if v == "" or v == "0":
+        v = sys.info("version")
+    if v != "" and v != "0":
         os_ver = v
     w = sys.info("wm")
     if w != "":
@@ -567,6 +569,10 @@ def tick() -> None:
         switch_tab(4)
     elif inp.key == "6":
         switch_tab(5)
+    elif inp.key == "up":
+        switch_tab((active_tab + 5) % 6)
+    elif inp.key == "down":
+        switch_tab((active_tab + 1) % 6)
 
     # Periodic live telemetry refresh on Desktop / Motion / System
     if (active_tab == 1 or active_tab == 2 or active_tab == 5) and sys.focused == 1:
@@ -1702,6 +1708,23 @@ def draw_system_tab(rx: float, ry: float, rw: float, rh: float, two_col: int, ga
     # 1. System Info card
     if y_info + h_info > 0.0 and y_info < sys.h:
         ui.panel(lx, y_info, lw, h_info, "System Info")
+        cp_w = min(66.0, max(44.0, lw - 86.0))
+        if ui.button(lx + lw - cp_w - 8.0, y_info + 3.0, cp_w, 16.0, "Copy Info", 0) == 1:
+            acc_s = cur_accent if cur_accent != "" else "default"
+            anim_s = "Off" if anim_scale < 0.05 else f"{anim_scale:.1f}x"
+            sc_s = f"{int(round(cur_ui_scale * 100))}%"
+            info_txt = (
+                f"PenOS {os_ver}\n"
+                f"WM: {cur_wm}\n"
+                f"Theme: {cur_theme}\n"
+                f"Accent: {acc_s}\n"
+                f"Scale: {sc_s}\n"
+                f"Wallpaper: {cur_wall}\n"
+                f"FPS: {info_fps}\n"
+                f"Anim: {anim_s}"
+            )
+            sys.clip_set(info_txt)
+            set_status("Copied")
         row_h = min(26.0, max(20.0, floor((h_info - 32.0) / 8.0)))
         val_x = lx + floor(lw * 0.52)
 

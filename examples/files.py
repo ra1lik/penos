@@ -1,18 +1,31 @@
-"""Graphical File Manager (Files) for PenOS v0.9.4 built on ui.* and vfs.*."""
+"""Graphical File Manager (Files) for PenOS v0.9.5 built on ui.* and vfs.*."""
 # @pkg name=Files icon=files bin=/bin/files.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
 app.window("Files", 384, 236)
 
 # Pre-allocated lists (zero per-frame heap growth)
+raw_names: list[str] = []
+raw_types: list[str] = []
+raw_sizes: list[int] = []
+
 names: list[str] = []
 types: list[str] = []
 sizes: list[int] = []
-dir_buf: list[str] = []
-file_buf: list[str] = []
+exts: list[str] = []
+
+cp_src_q: list[str] = []
+cp_dst_q: list[str] = []
+
+CHAR_ORD: str = " !#$%&'()*+,-./0123456789:;<=>?@[]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+SORT_NAMES: list[str] = ["Name", "Size", "Type"]
+SORT_BTNS: list[str] = ["S:Name", "S:Size", "S:Type"]
 
 cur_dir: str = "/home/user"
 sel_idx: int = 0
+sort_mode: int = 0
+filter_text: str = ""
+
 scroll_y: float = 0.0
 scroll_target: float = 0.0
 sb_drag: int = 0
@@ -27,6 +40,14 @@ list_anim: int = 0
 list_anim_t: float = 1.0
 anim_scale: float = 1.0
 dir_loaded: int = 0
+
+confirm_del_fp: str = ""
+confirm_del_t: float = 0.0
+
+prompt_mode: int = 0  # 0=off, 1=mkdir, 2=rename, 3=new_file, 4=filter
+prompt_buf: str = ""
+prompt_cur: int = 0
+prompt_target: str = ""
 
 click_t: float = -10.0
 click_idx: int = -1
@@ -94,51 +115,112 @@ def ends_with(s: str, suf: str) -> int:
     return 0
 
 
-def load_dir(path: str) -> None:
-    global cur_dir, sel_idx, scroll_y, scroll_target, sb_drag, need_redraw, list_anim, list_anim_t
-    old_dir = cur_dir
-    if vfs.isdir(path) == 0:
-        path = "/"
-    cur_dir = path
-    raw = vfs.ls(cur_dir)
+def get_ext(nm: str, tp: str) -> str:
+    if tp != "f":
+        return ""
+    n = len(nm)
+    i = n - 1
+    while i > 0:
+        if nm[i] == ".":
+            return nm[i:]
+        i -= 1
+    return ""
 
+
+def cmp_str(a: str, b: str) -> int:
+    la = len(a)
+    lb = len(b)
+    m = la if la < lb else lb
+    i = 0
+    while i < m:
+        ca = a[i]
+        cb = b[i]
+        if ca != cb:
+            ia = CHAR_ORD.find(ca)
+            ib = CHAR_ORD.find(cb)
+            if ia < 0:
+                ia = 200
+            if ib < 0:
+                ib = 200
+            if ia < ib:
+                return -1
+            if ia > ib:
+                return 1
+        i += 1
+    if la < lb:
+        return -1
+    if la > lb:
+        return 1
+    return 0
+
+
+def item_greater(tp_a: str, sz_a: int, ex_a: str, nm_a: str, tp_b: str, sz_b: int, ex_b: str, nm_b: str) -> int:
+    if tp_a != tp_b:
+        return 1 if tp_a == "f" else 0
+    if sort_mode == 1 and tp_a == "f":
+        if sz_a != sz_b:
+            return 1 if sz_a < sz_b else 0
+    elif sort_mode == 2 and tp_a == "f":
+        ce = cmp_str(ex_a, ex_b)
+        if ce != 0:
+            return 1 if ce > 0 else 0
+    return 1 if cmp_str(nm_a, nm_b) > 0 else 0
+
+
+def clear_del_confirm() -> None:
+    global confirm_del_fp, confirm_del_t, status_msg, need_redraw
+    if confirm_del_fp != "" or confirm_del_t > 0.0:
+        confirm_del_fp = ""
+        confirm_del_t = 0.0
+        if status_msg == "Confirm Delete? Click again":
+            status_msg = ""
+        need_redraw = 1
+
+
+def apply_view() -> None:
+    global sel_idx, scroll_y, scroll_target, sb_drag, need_redraw
+    clear_del_confirm()
     names.clear()
     types.clear()
     sizes.clear()
-    dir_buf.clear()
-    file_buf.clear()
-
-    if raw != "":
-        n = len(raw)
-        start = 0
-        i = 0
-        while i <= n:
-            if i == n or raw[i] == "\n":
-                if i > start:
-                    ent = raw[start:i]
-                    le = len(ent)
-                    if le > 0 and ent[le - 1] == "/":
-                        dir_buf.append(ent[: le - 1])
-                    else:
-                        file_buf.append(ent)
-                start = i + 1
-            i += 1
+    exts.clear()
 
     if cur_dir != "/":
         names.append("..")
         types.append("up")
         sizes.append(0)
+        exts.append("")
 
-    for d in dir_buf:
-        names.append(d)
-        types.append("d")
-        sizes.append(0)
+    raw_n = len(raw_names)
+    for i in range(raw_n):
+        rn: str = raw_names[i]
+        if filter_text == "" or rn.find(filter_text) >= 0:
+            rt = raw_types[i]
+            names.append(rn)
+            types.append(rt)
+            sizes.append(raw_sizes[i])
+            exts.append(get_ext(rn, rt))
 
-    for f in file_buf:
-        fp = join_path(cur_dir, f)
-        names.append(f)
-        types.append("f")
-        sizes.append(vfs.size(fp))
+    start_i = 1 if cur_dir != "/" else 0
+    total_n = len(names)
+    i = start_i + 1
+    while i < total_n:
+        k_nm = names[i]
+        k_tp = types[i]
+        k_sz = sizes[i]
+        k_ex = exts[i]
+        j = i - 1
+        while j >= start_i and item_greater(types[j], sizes[j], exts[j], names[j], k_tp, k_sz, k_ex, k_nm) == 1:
+            names[j + 1] = names[j]
+            types[j + 1] = types[j]
+            sizes[j + 1] = sizes[j]
+            exts[j + 1] = exts[j]
+            j -= 1
+        names[j + 1] = k_nm
+        types[j + 1] = k_tp
+        sizes[j + 1] = k_sz
+        exts[j + 1] = k_ex
+        i += 1
 
     if len(names) > 0:
         if sel_idx >= len(names):
@@ -150,12 +232,67 @@ def load_dir(path: str) -> None:
     scroll_y = 0.0
     scroll_target = 0.0
     sb_drag = 0
+    need_redraw = 1
+
+
+def load_dir(path: str) -> None:
+    global cur_dir, sel_idx, filter_text, prompt_mode, prompt_buf, prompt_cur
+    global list_anim, list_anim_t, need_redraw
+    old_dir = cur_dir
+    if vfs.isdir(path) == 0:
+        path = "/"
+    cur_dir = path
+
+    if cur_dir != old_dir:
+        sel_idx = 0
+        filter_text = ""
+        if prompt_mode == 4:
+            prompt_mode = 0
+            prompt_buf = ""
+            prompt_cur = 0
+
+    raw = vfs.ls(cur_dir)
+    raw_names.clear()
+    raw_types.clear()
+    raw_sizes.clear()
+
+    if raw != "":
+        n = len(raw)
+        start = 0
+        i = 0
+        while i <= n:
+            if i == n or raw[i] == "\n":
+                if i > start:
+                    ent = raw[start:i]
+                    le = len(ent)
+                    if le > 0 and ent[le - 1] == "/":
+                        raw_names.append(ent[: le - 1])
+                        raw_types.append("d")
+                        raw_sizes.append(0)
+                    else:
+                        fp = join_path(cur_dir, ent)
+                        raw_names.append(ent)
+                        raw_types.append("f")
+                        raw_sizes.append(vfs.size(fp))
+                start = i + 1
+            i += 1
+
+    apply_view()
+
     if dir_loaded == 1 and cur_dir != old_dir and anim_scale > 0.01:
         list_anim = 1
         list_anim_t = 0.0
     else:
         list_anim = 0
         list_anim_t = 1.0
+    need_redraw = 1
+
+
+def cycle_sort() -> None:
+    global sort_mode, status_msg, need_redraw
+    sort_mode = (sort_mode + 1) % 3
+    apply_view()
+    status_msg = "Sort: " + SORT_NAMES[sort_mode]
     need_redraw = 1
 
 
@@ -183,12 +320,12 @@ def resolve_assoc(path: str) -> str:
 
 def open_item(idx: int) -> None:
     global status_msg, need_redraw
+    clear_del_confirm()
     if idx < 0 or idx >= len(names):
         return
     tp = types[idx]
     nm = names[idx]
     if tp == "up":
-        sel_idx_reset = 0
         load_dir(parent_dir(cur_dir))
         status_msg = ""
         return
@@ -254,8 +391,68 @@ def make_unique_dest(dir_path: str, fname: str) -> str:
     return join_path(dir_path, stem + "_copy_new" + ext)
 
 
+def is_same_or_descendant(src_dir: str, target_dir: str) -> int:
+    if src_dir == target_dir or src_dir == "/":
+        return 1
+    pref = src_dir + "/"
+    lp = len(pref)
+    if len(target_dir) >= lp and target_dir[:lp] == pref:
+        return 1
+    return 0
+
+
+def copy_dir_iter(src_root: str, dst_root: str) -> int:
+    cp_src_q.clear()
+    cp_dst_q.clear()
+    vfs.mkdir(dst_root)
+    if sys.err != 0:
+        return 0
+    cp_src_q.append(src_root)
+    cp_dst_q.append(dst_root)
+    q_idx = 0
+    steps = 0
+    while q_idx < len(cp_src_q):
+        if steps >= 512:
+            return 0
+        steps += 1
+        sd = cp_src_q[q_idx]
+        dd = cp_dst_q[q_idx]
+        q_idx += 1
+        raw = vfs.ls(sd)
+        if sys.err != 0:
+            return 0
+        if raw != "":
+            n = len(raw)
+            start = 0
+            i = 0
+            while i <= n:
+                if i == n or raw[i] == "\n":
+                    if i > start:
+                        ent = raw[start:i]
+                        le = len(ent)
+                        if le > 0 and ent[le - 1] == "/":
+                            sub_nm = ent[: le - 1]
+                            s_sub = join_path(sd, sub_nm)
+                            d_sub = join_path(dd, sub_nm)
+                            vfs.mkdir(d_sub)
+                            if sys.err != 0:
+                                return 0
+                            cp_src_q.append(s_sub)
+                            cp_dst_q.append(d_sub)
+                        else:
+                            s_file = join_path(sd, ent)
+                            d_file = join_path(dd, ent)
+                            vfs.cp(s_file, d_file)
+                            if sys.err != 0:
+                                return 0
+                    start = i + 1
+                i += 1
+    return 1
+
+
 def copy_selected_file() -> None:
     global cut_path, status_msg, need_redraw
+    clear_del_confirm()
     if sel_idx < 0 or sel_idx >= len(names):
         return
     if types[sel_idx] == "up":
@@ -270,11 +467,16 @@ def copy_selected_file() -> None:
 
 def cut_selected_file() -> None:
     global cut_path, status_msg, need_redraw
-    if sel_idx < 0 or sel_idx >= len(names) or types[sel_idx] != "f":
-        status_msg = "Select a file to cut"
+    clear_del_confirm()
+    if sel_idx < 0 or sel_idx >= len(names) or types[sel_idx] == "up":
+        status_msg = "Select item to cut"
         need_redraw = 1
         return
     fp = join_path(cur_dir, names[sel_idx])
+    if fp == "/":
+        status_msg = "Cannot cut /"
+        need_redraw = 1
+        return
     cut_path = fp
     sys.clip_set(fp)
     status_msg = "Cut: " + fp
@@ -283,9 +485,15 @@ def cut_selected_file() -> None:
 
 def paste_from_clipboard() -> None:
     global cut_path, status_msg, need_redraw
+    clear_del_confirm()
     src = sys.clip_get()
-    if src == "" or vfs.exists(src) == 0 or vfs.isdir(src) == 1:
+    if src == "" or vfs.exists(src) == 0:
         status_msg = "Nothing to paste"
+        need_redraw = 1
+        return
+    is_d = vfs.isdir(src)
+    if is_d == 1 and is_same_or_descendant(src, cur_dir) == 1:
+        status_msg = "Cannot paste dir into itself"
         need_redraw = 1
         return
     nm = base_name(src)
@@ -307,6 +515,15 @@ def paste_from_clipboard() -> None:
             need_redraw = 1
         return
     dst = make_unique_dest(cur_dir, nm)
+    if is_d == 1:
+        ok = copy_dir_iter(src, dst)
+        if ok == 1:
+            status_msg = "Pasted: " + base_name(dst)
+            load_dir(cur_dir)
+        else:
+            status_msg = "Paste failed"
+            need_redraw = 1
+        return
     vfs.cp(src, dst)
     if sys.err == 0:
         status_msg = "Pasted: " + base_name(dst)
@@ -314,6 +531,136 @@ def paste_from_clipboard() -> None:
     else:
         status_msg = "Paste failed"
         need_redraw = 1
+
+
+def request_delete() -> None:
+    global confirm_del_fp, confirm_del_t, status_msg, need_redraw
+    if sel_idx < 0 or sel_idx >= len(names) or types[sel_idx] == "up":
+        clear_del_confirm()
+        status_msg = "Cannot delete .."
+        need_redraw = 1
+        return
+    old_nm = names[sel_idx]
+    old_fp = join_path(cur_dir, old_nm)
+    if old_fp == "/":
+        clear_del_confirm()
+        status_msg = "Cannot delete /"
+        need_redraw = 1
+        return
+    if confirm_del_t > 0.0 and confirm_del_fp == old_fp:
+        confirm_del_fp = ""
+        confirm_del_t = 0.0
+        vfs.rm(old_fp)
+        if sys.err == 0:
+            status_msg = "Deleted: " + old_nm
+            load_dir(cur_dir)
+        else:
+            status_msg = "Delete failed"
+            need_redraw = 1
+    else:
+        confirm_del_fp = old_fp
+        confirm_del_t = 3.0
+        status_msg = "Confirm Delete? Click again"
+        need_redraw = 1
+
+
+def start_prompt(mode: int) -> None:
+    global prompt_mode, prompt_buf, prompt_cur, prompt_target, status_msg, need_redraw
+    clear_del_confirm()
+    if mode == 2:
+        if sel_idx < 0 or sel_idx >= len(names) or types[sel_idx] == "up":
+            status_msg = "Select item to rename"
+            need_redraw = 1
+            return
+        old_nm = names[sel_idx]
+        old_fp = join_path(cur_dir, old_nm)
+        if old_fp == "/":
+            status_msg = "Cannot rename /"
+            need_redraw = 1
+            return
+        prompt_target = old_fp
+        prompt_buf = old_nm
+        prompt_cur = len(old_nm)
+    elif mode == 4:
+        prompt_target = ""
+        prompt_buf = filter_text
+        prompt_cur = len(prompt_buf)
+    else:
+        prompt_target = ""
+        prompt_buf = ""
+        prompt_cur = 0
+    prompt_mode = mode
+    need_redraw = 1
+
+
+def cancel_prompt() -> None:
+    global prompt_mode, prompt_buf, prompt_cur, prompt_target, filter_text, status_msg, need_redraw
+    was_filter = 1 if prompt_mode == 4 else 0
+    prompt_mode = 0
+    prompt_buf = ""
+    prompt_cur = 0
+    prompt_target = ""
+    if was_filter == 1:
+        filter_text = ""
+        apply_view()
+        if status_msg == "Filter cleared" or status_msg == "":
+            status_msg = ""
+    need_redraw = 1
+
+
+def confirm_prompt() -> None:
+    global prompt_mode, prompt_buf, prompt_cur, prompt_target, status_msg, need_redraw
+    m = prompt_mode
+    p = prompt_buf
+    tgt = prompt_target
+    if m == 4:
+        prompt_mode = 0
+        prompt_buf = ""
+        prompt_cur = 0
+        prompt_target = ""
+        need_redraw = 1
+        return
+    prompt_mode = 0
+    prompt_buf = ""
+    prompt_cur = 0
+    prompt_target = ""
+    if p == "":
+        need_redraw = 1
+        return
+    if m == 1:
+        fp = join_path(cur_dir, p)
+        vfs.mkdir(fp)
+        if sys.err == 0:
+            status_msg = "Created: " + p
+            load_dir(cur_dir)
+        else:
+            status_msg = "mkdir failed"
+            need_redraw = 1
+    elif m == 2:
+        if tgt != "" and p != base_name(tgt):
+            new_fp = join_path(cur_dir, p)
+            vfs.rename(tgt, new_fp)
+            if sys.err == 0:
+                status_msg = "Renamed to " + p
+                load_dir(cur_dir)
+            else:
+                status_msg = "Rename failed"
+                need_redraw = 1
+        else:
+            need_redraw = 1
+    elif m == 3:
+        fp = join_path(cur_dir, p)
+        if vfs.exists(fp) == 1:
+            status_msg = "Already exists"
+            need_redraw = 1
+            return
+        vfs.write(fp, "", 0)
+        if sys.err == 0:
+            status_msg = "Created: " + p
+            load_dir(cur_dir)
+        else:
+            status_msg = "Create file failed"
+            need_redraw = 1
 
 
 def clamp_scroll(list_h: float) -> None:
@@ -341,67 +688,6 @@ def run_pending_action() -> None:
     global pending_act, pending_refresh, status_msg, need_redraw
     act = pending_act
     pending_act = 0
-
-    if act == 1:
-        nm = sys.prompt("New folder name:")
-        if nm != "":
-            fp = join_path(cur_dir, nm)
-            vfs.mkdir(fp)
-            if sys.err == 0:
-                status_msg = "Created: " + nm
-                load_dir(cur_dir)
-            else:
-                status_msg = "mkdir failed"
-                need_redraw = 1
-        else:
-            need_redraw = 1
-        return
-
-    if act == 2:
-        if sel_idx < 0 or sel_idx >= len(names) or types[sel_idx] == "up":
-            status_msg = "Select item to rename"
-            need_redraw = 1
-            return
-        old_nm = names[sel_idx]
-        old_fp = join_path(cur_dir, old_nm)
-        if old_fp == "/":
-            status_msg = "Cannot rename /"
-            need_redraw = 1
-            return
-        new_nm = sys.prompt("Rename '" + old_nm + "' to:")
-        if new_nm != "" and new_nm != old_nm:
-            new_fp = join_path(cur_dir, new_nm)
-            vfs.rename(old_fp, new_fp)
-            if sys.err == 0:
-                status_msg = "Renamed to " + new_nm
-                load_dir(cur_dir)
-            else:
-                status_msg = "Rename failed"
-                need_redraw = 1
-        else:
-            need_redraw = 1
-        return
-
-    if act == 3:
-        if sel_idx < 0 or sel_idx >= len(names) or types[sel_idx] == "up":
-            status_msg = "Cannot delete .."
-            need_redraw = 1
-            return
-        old_nm = names[sel_idx]
-        old_fp = join_path(cur_dir, old_nm)
-        if old_fp == "/":
-            status_msg = "Cannot delete /"
-            need_redraw = 1
-            return
-        vfs.rm(old_fp)
-        if sys.err == 0:
-            status_msg = "Deleted: " + old_nm
-            load_dir(cur_dir)
-        else:
-            status_msg = "Delete failed"
-            need_redraw = 1
-        return
-
     if act == 5:
         sys.import_file(cur_dir)
         pending_refresh = 1
@@ -432,12 +718,23 @@ def tick() -> None:
     global pending_refresh, sel_idx, scroll_y, scroll_target, sb_drag, sb_hover, sb_off, status_msg, need_redraw
     global click_t, click_idx, prev_w, prev_h, prev_foc, prev_mx, prev_my
     global list_anim, list_anim_t, anim_scale
+    global confirm_del_fp, confirm_del_t
+    global prompt_mode, prompt_buf, prompt_cur, filter_text
 
     dt = sys.dt
     if dt < 0.0:
         dt = 0.0
     if dt > 0.1:
         dt = 0.1
+
+    if confirm_del_t > 0.0:
+        confirm_del_t -= dt
+        if confirm_del_t <= 0.0:
+            confirm_del_t = 0.0
+            confirm_del_fp = ""
+            if status_msg == "Confirm Delete? Click again":
+                status_msg = ""
+            need_redraw = 1
 
     if list_anim == 1:
         if anim_scale <= 0.01:
@@ -472,10 +769,10 @@ def tick() -> None:
     if inp.mx != prev_mx or inp.my != prev_my:
         prev_mx = inp.mx
         prev_my = inp.my
-        if inp.my < 45.0:
+        if inp.my < 65.0:
             need_redraw = 1
 
-    list_y = 47.0
+    list_y = 65.0 if prompt_mode != 0 else 47.0
     list_h = max(18.0, sys.h - list_y - 18.0)
     total_h = max(1.0, len(names) * 18.0)
     max_scr = max(0.0, total_h - list_h)
@@ -546,16 +843,19 @@ def tick() -> None:
             need_redraw = 1
 
     if sys.focused == 1:
+        click_ev = 1 if (inp.mclick == 1 or inp.mshift == 1) else 0
         if (
             sb_consumed == 0
-            and inp.mclick == 1
+            and click_ev == 1
             and inp.my >= list_y
             and inp.my < sys.h - 18.0
             and 0.0 <= inp.mx < (sys.w - 12.0 if has_sb == 1 else sys.w)
         ):
             idx = floor((inp.my - list_y + scroll_y) / 18.0)
             if 0 <= idx < len(names):
-                if types[idx] != "f" or inp.shift == 1:
+                if idx != sel_idx:
+                    clear_del_confirm()
+                if types[idx] != "f" or inp.shift == 1 or inp.mshift == 1:
                     sel_idx = idx
                     click_idx = -1
                     open_item(idx)
@@ -574,35 +874,106 @@ def tick() -> None:
                         need_redraw = 1
 
         k = inp.key
-        if inp.ctrl == 1:
-            if k == "c" or k == "C":
+        if k != "":
+            if prompt_mode != 0:
+                p_chg = 0
+                if prompt_mode == 4 and inp.ctrl == 1 and (k == "f" or k == "F"):
+                    cancel_prompt()
+                elif inp.ctrl == 1 and (k == "v" or k == "V"):
+                    clip_s = sys.clip_get()
+                    if clip_s != "":
+                        prompt_buf = prompt_buf[:prompt_cur] + clip_s + prompt_buf[prompt_cur:]
+                        prompt_cur += len(clip_s)
+                        p_chg = 1
+                elif k == "left":
+                    if prompt_cur > 0:
+                        prompt_cur -= 1
+                        need_redraw = 1
+                elif k == "right":
+                    if prompt_cur < len(prompt_buf):
+                        prompt_cur += 1
+                        need_redraw = 1
+                elif k == "up" and prompt_mode == 4:
+                    if sel_idx > 0:
+                        sel_idx -= 1
+                        ensure_sel_visible(list_h)
+                        need_redraw = 1
+                elif k == "down" and prompt_mode == 4:
+                    if sel_idx < len(names) - 1:
+                        sel_idx += 1
+                        ensure_sel_visible(list_h)
+                        need_redraw = 1
+                elif k == "backspace":
+                    if prompt_cur > 0:
+                        prompt_buf = prompt_buf[: prompt_cur - 1] + prompt_buf[prompt_cur:]
+                        prompt_cur -= 1
+                        p_chg = 1
+                elif k == "delete":
+                    if prompt_cur < len(prompt_buf):
+                        prompt_buf = prompt_buf[:prompt_cur] + prompt_buf[prompt_cur + 1 :]
+                        p_chg = 1
+                elif k == "enter":
+                    confirm_prompt()
+                elif k == "escape":
+                    cancel_prompt()
+                elif len(k) == 1 and inp.ctrl == 0:
+                    prompt_buf = prompt_buf[:prompt_cur] + k + prompt_buf[prompt_cur:]
+                    prompt_cur += 1
+                    p_chg = 1
+                if p_chg == 1:
+                    if prompt_mode == 4:
+                        filter_text = prompt_buf
+                        apply_view()
+                    need_redraw = 1
+            elif inp.ctrl == 1:
+                if k == "c" or k == "C":
+                    copy_selected_file()
+                elif k == "x" or k == "X":
+                    cut_selected_file()
+                elif k == "v" or k == "V":
+                    paste_from_clipboard()
+                elif k == "n" or k == "N":
+                    start_prompt(3)
+                elif k == "r" or k == "R":
+                    start_prompt(2)
+                elif k == "f" or k == "F":
+                    if filter_text != "":
+                        filter_text = ""
+                        apply_view()
+                        status_msg = ""
+                    else:
+                        start_prompt(4)
+                elif k == "s" or k == "S":
+                    cycle_sort()
+            elif k == "delete":
+                request_delete()
+            elif k == "up":
+                if sel_idx > 0:
+                    sel_idx -= 1
+                    clear_del_confirm()
+                    ensure_sel_visible(list_h)
+                    status_msg = ""
+                    need_redraw = 1
+            elif k == "down":
+                if sel_idx < len(names) - 1:
+                    sel_idx += 1
+                    clear_del_confirm()
+                    ensure_sel_visible(list_h)
+                    status_msg = ""
+                    need_redraw = 1
+            elif k == "enter":
+                open_item(sel_idx)
+            elif k == "backspace":
+                if cur_dir != "/":
+                    clear_del_confirm()
+                    load_dir(parent_dir(cur_dir))
+                    status_msg = ""
+            elif k == "c" or k == "C":
                 copy_selected_file()
-            elif k == "x" or k == "X":
-                cut_selected_file()
-            elif k == "v" or k == "V":
-                paste_from_clipboard()
-        elif k == "up":
-            if sel_idx > 0:
-                sel_idx -= 1
-                ensure_sel_visible(list_h)
-                status_msg = ""
-                need_redraw = 1
-        elif k == "down":
-            if sel_idx < len(names) - 1:
-                sel_idx += 1
-                ensure_sel_visible(list_h)
-                status_msg = ""
-                need_redraw = 1
-        elif k == "enter":
-            open_item(sel_idx)
-        elif k == "backspace":
-            if cur_dir != "/":
-                load_dir(parent_dir(cur_dir))
-                status_msg = ""
-        elif k == "c" or k == "C":
-            copy_selected_file()
+            elif k == "s" or k == "S":
+                cycle_sort()
 
-    if need_redraw == 1 or sb_drag == 1 or inp.mclick == 1:
+    if need_redraw == 1 or sb_drag == 1 or inp.mclick == 1 or inp.mshift == 1:
         need_redraw = 0
         app.redraw()
 
@@ -626,7 +997,7 @@ def draw_row_icon(x: float, y: float, tp: str, nm: str, col_acc: int, col_txt: i
 
 
 def draw() -> None:
-    global pending_act, status_msg, need_redraw
+    global pending_act, status_msg, need_redraw, filter_text
 
     col_bg = ui.color("bg")
     col_surf = ui.color("surface")
@@ -634,7 +1005,6 @@ def draw() -> None:
     col_txt = ui.color("text")
     col_mut = ui.color("muted")
     col_acc = ui.color("accent")
-    col_acc_txt = ui.color("accent_text")
     col_brd = ui.color("border")
 
     w = max(200.0, sys.w)
@@ -643,7 +1013,7 @@ def draw() -> None:
     gfx.clear(col_bg)
 
     # Directory listing (drawn before top/bottom bars so scrolled rows clip cleanly)
-    list_y = 47.0
+    list_y = 65.0 if prompt_mode != 0 else 47.0
     list_h = max(18.0, h - list_y - 18.0)
     clamp_scroll(list_h)
 
@@ -687,57 +1057,113 @@ def draw() -> None:
         gfx.line(sb_cx, sb_y + 2.0, sb_cx, sb_y + sb_h - 2.0, 4.0, col_surf)
         gfx.line(sb_cx, sb_ty + 2.0, sb_cx, sb_ty + sb_th - 2.0, 4.0, thumb_col)
 
+    # Inline prompt bar (Dir / Rename / New File / Filter)
+    if prompt_mode != 0:
+        gfx.rect(0.0, 45.0, w, 18.0, col_card)
+        gfx.line(0.0, 63.0, w, 63.0, 1.0, col_brd)
+        if prompt_mode == 1:
+            plbl = "Dir:"
+        elif prompt_mode == 2:
+            plbl = "Ren:"
+        elif prompt_mode == 3:
+            plbl = "File:"
+        else:
+            plbl = "Find:"
+        gfx.text(6.0, 49.0, 9.0, col_acc, plbl, 1)
+        box_x = 40.0
+        box_w = max(56.0, w - 96.0)
+        gfx.rect(box_x, 47.0, box_w, 14.0, col_bg)
+        gfx.box(box_x, 47.0, box_w, 14.0, 1.0, col_acc)
+        max_ch = max(4, floor((box_w - 6.0) / 6.0))
+        plen = len(prompt_buf)
+        start_c = 0
+        if plen > max_ch:
+            start_c = plen - max_ch
+            if prompt_cur < start_c:
+                start_c = prompt_cur
+        pdisp = prompt_buf[start_c : min(plen, start_c + max_ch)]
+        gfx.text(box_x + 3.0, 49.0, 9.0, col_txt, pdisp, 1)
+        pcx = box_x + 3.0 + (prompt_cur - start_c) * 6.0
+        if sys.focused == 1:
+            gfx.rect(pcx, 48.0, 2.0, 11.0, col_acc)
+        if ui.button(w - 50.0, 47.0, 26.0, 14.0, "OK", 1) == 1:
+            confirm_prompt()
+        if ui.button(w - 22.0, 47.0, 18.0, 14.0, "X", 0) == 1:
+            cancel_prompt()
+
     # Top two-row toolbar
     gfx.rect(0.0, 0.0, w, 45.0, col_surf)
     gfx.line(0.0, 45.0, w, 45.0, 1.0, col_brd)
 
-    # Row 1: Up, Path, Import, Refresh
+    # Row 1: Up, Path, Find, Sort, Import, Refresh
     if ui.button(4.0, 3.0, 28.0, 17.0, "Up", 0) == 1:
         if cur_dir != "/":
+            clear_del_confirm()
             load_dir(parent_dir(cur_dir))
             status_msg = ""
-    path_max = max(6, floor((w - 154.0) / 6.7))
-    gfx.text(38.0, 7.0, 10.0, col_acc, trim_str(cur_dir, path_max), 1)
-    if ui.button(w - 110.0, 3.0, 50.0, 17.0, "Import", 0) == 1:
+    path_max = max(6, floor((w - 226.0) / 6.7))
+    gfx.text(36.0, 7.0, 10.0, col_acc, trim_str(cur_dir, path_max), 1)
+    find_act = 1 if (prompt_mode == 4 or filter_text != "") else 0
+    if ui.button(w - 187.0, 3.0, 34.0, 17.0, "Find", find_act) == 1:
+        if prompt_mode == 4:
+            cancel_prompt()
+        elif filter_text != "":
+            filter_text = ""
+            apply_view()
+            status_msg = ""
+        else:
+            start_prompt(4)
+    if ui.button(w - 150.0, 3.0, 46.0, 17.0, SORT_BTNS[sort_mode], 0) == 1:
+        cycle_sort()
+    if ui.button(w - 101.0, 3.0, 46.0, 17.0, "Import", 0) == 1:
+        clear_del_confirm()
         pending_act = 5
         need_redraw = 1
-    if ui.button(w - 56.0, 3.0, 52.0, 17.0, "Refresh", 0) == 1:
+    if ui.button(w - 52.0, 3.0, 48.0, 17.0, "Refresh", 0) == 1:
+        clear_del_confirm()
         load_dir(cur_dir)
         status_msg = "Refreshed"
 
-    # Row 2: New, Copy, Paste, Rename, Delete, Open, Edit (fractional slots, capped for 75% scale)
-    unit = min(1.15, max(140.0, w - 32.0) / 330.0)
+    # Row 2: New, +File, Copy, Paste, Rename, Delete, Open, Edit (fractional slots, capped for 75% scale)
+    unit = min(1.15, max(140.0, w - 29.0) / 318.0)
     bx = 4.0
-    bw0 = 38.0 * unit
+    bw0 = 32.0 * unit
     if ui.button(bx, 24.0, bw0, 17.0, "New", 0) == 1:
-        pending_act = 1
-        need_redraw = 1
-    bx += bw0 + 4.0
-    bw1 = 44.0 * unit
-    if ui.button(bx, 24.0, bw1, 17.0, "Copy", 0) == 1:
+        start_prompt(1)
+    bx += bw0 + 3.0
+    bw1 = 38.0 * unit
+    if ui.button(bx, 24.0, bw1, 17.0, "+File", 0) == 1:
+        start_prompt(3)
+    bx += bw1 + 3.0
+    bw2 = 36.0 * unit
+    if ui.button(bx, 24.0, bw2, 17.0, "Copy", 0) == 1:
         copy_selected_file()
-    bx += bw1 + 4.0
-    bw2 = 48.0 * unit
-    if ui.button(bx, 24.0, bw2, 17.0, "Paste", 0) == 1:
+    bx += bw2 + 3.0
+    bw3 = 42.0 * unit
+    if ui.button(bx, 24.0, bw3, 17.0, "Paste", 0) == 1:
         paste_from_clipboard()
-    bx += bw2 + 4.0
-    bw3 = 56.0 * unit
-    if ui.button(bx, 24.0, bw3, 17.0, "Rename", 0) == 1:
-        pending_act = 2
-        need_redraw = 1
-    bx += bw3 + 4.0
-    bw4 = 56.0 * unit
-    if ui.button(bx, 24.0, bw4, 17.0, "Delete", 0) == 1:
-        pending_act = 3
-        need_redraw = 1
-    bx += bw4 + 4.0
-    bw5 = 44.0 * unit
-    if ui.button(bx, 24.0, bw5, 17.0, "Open", 1) == 1:
+    bx += bw3 + 3.0
+    bw4 = 48.0 * unit
+    if ui.button(bx, 24.0, bw4, 17.0, "Rename", 0) == 1:
+        start_prompt(2)
+    bx += bw4 + 3.0
+    bw5 = 48.0 * unit
+    is_del_conf = 0
+    if confirm_del_t > 0.0 and 0 <= sel_idx < len(names) and types[sel_idx] != "up":
+        if join_path(cur_dir, names[sel_idx]) == confirm_del_fp:
+            is_del_conf = 1
+    del_lbl = "Sure?" if is_del_conf == 1 else "Delete"
+    if ui.button(bx, 24.0, bw5, 17.0, del_lbl, is_del_conf) == 1:
+        request_delete()
+    bx += bw5 + 3.0
+    bw6 = 38.0 * unit
+    if ui.button(bx, 24.0, bw6, 17.0, "Open", 1) == 1:
         open_item(sel_idx)
-    bx += bw5 + 4.0
-    bw6 = min(54.0, max(20.0, w - bx - 4.0))
-    if ui.button(bx, 24.0, bw6, 17.0, "Edit", 0) == 1:
+    bx += bw6 + 3.0
+    bw7 = min(50.0, max(20.0, w - bx - 4.0))
+    if ui.button(bx, 24.0, bw7, 17.0, "Edit", 0) == 1:
         if 0 <= sel_idx < len(names) and types[sel_idx] == "f":
+            clear_del_confirm()
             sys.open_editor(join_path(cur_dir, names[sel_idx]))
             status_msg = "Edit " + names[sel_idx]
 
@@ -747,5 +1173,7 @@ def draw() -> None:
     st_max = max(8, floor((w - 12.0) / 6.0))
     if status_msg != "":
         gfx.text(6.0, h - 13.0, 9.0, col_acc, trim_str(status_msg, st_max), 1)
+    elif filter_text != "":
+        gfx.text(6.0, h - 13.0, 9.0, col_mut, trim_str(f"{total} matches ({filter_text})", st_max), 1)
     else:
         gfx.text(6.0, h - 13.0, 9.0, col_mut, f"{total} items", 1)
