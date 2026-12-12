@@ -13,7 +13,7 @@ from sb3gen import validate_project
 
 class Stage3Tests(unittest.TestCase):
     def test_version_and_repo_packages(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.5")
+        self.assertEqual(OS_VERSION, "0.9.6")
         names = {p[0] for p in REPO_PACKAGES}
         self.assertTrue({"tree", "calc", "tilewm", "desktop"}.issubset(names))
 

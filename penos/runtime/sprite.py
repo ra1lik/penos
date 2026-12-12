@@ -10,7 +10,10 @@ from ..config import (
     KB_CHAR,
     KB_DELETE,
     KB_DOWN,
+    KB_END,
     KB_ENTER,
+    KB_ESCAPE,
+    KB_HOME,
     KB_LEFT,
     KB_RIGHT,
     KB_SCROLL_DOWN,
@@ -246,6 +249,12 @@ def build_runtime_sprite(project: Project, state: OSState) -> Sprite:
                                 b.set_var(rt_key, "left")
                             with b.if_(state.kb_evt_type[1].eq(KB_RIGHT)):
                                 b.set_var(rt_key, "right")
+                            with b.if_(state.kb_evt_type[1].eq(KB_ESCAPE)):
+                                b.set_var(rt_key, "escape")
+                            with b.if_(state.kb_evt_type[1].eq(KB_HOME)):
+                                b.set_var(rt_key, "home")
+                            with b.if_(state.kb_evt_type[1].eq(KB_END)):
+                                b.set_var(rt_key, "end")
 
                         b.call(
                             vm_exec.sync_sys,

@@ -50,9 +50,9 @@ class V090ReleaseTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_1_ui_scale_runtime_mouse_and_pen_safe(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.5")
+        self.assertEqual(OS_VERSION, "0.9.6")
         usage_pct = (self.report.json_bytes / SCRATCH_MAX_PROJECT_JSON_BYTES) * 100.0
-        self.assertLess(usage_pct, 72.0, f"project.json {usage_pct:.2f}% >= 72%")
+        self.assertLess(usage_pct, 75.0, f"project.json {usage_pct:.2f}% >= 75%")
         validate_project(self.proj_dict)
 
         vm = _TurboWarpPenVM(self.raw_proj_dict)

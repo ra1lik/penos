@@ -1,4 +1,4 @@
-"""Graphical File Manager (Files) for PenOS v0.9.5 built on ui.* and vfs.*."""
+"""Graphical File Manager (Files) for PenOS v0.9.6 built on ui.* and vfs.*."""
 # @pkg name=Files icon=files bin=/bin/files.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
@@ -893,6 +893,12 @@ def tick() -> None:
                     if prompt_cur < len(prompt_buf):
                         prompt_cur += 1
                         need_redraw = 1
+                elif k == "home":
+                    prompt_cur = 0
+                    need_redraw = 1
+                elif k == "end":
+                    prompt_cur = len(prompt_buf)
+                    need_redraw = 1
                 elif k == "up" and prompt_mode == 4:
                     if sel_idx > 0:
                         sel_idx -= 1
@@ -961,6 +967,22 @@ def tick() -> None:
                     ensure_sel_visible(list_h)
                     status_msg = ""
                     need_redraw = 1
+            elif k == "home":
+                if len(names) > 0:
+                    sel_idx = 0
+                    clear_del_confirm()
+                    ensure_sel_visible(list_h)
+                    status_msg = ""
+                    need_redraw = 1
+            elif k == "end":
+                if len(names) > 0:
+                    sel_idx = len(names) - 1
+                    clear_del_confirm()
+                    ensure_sel_visible(list_h)
+                    status_msg = ""
+                    need_redraw = 1
+            elif k == "escape":
+                clear_del_confirm()
             elif k == "enter":
                 open_item(sel_idx)
             elif k == "backspace":

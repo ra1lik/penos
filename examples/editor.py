@@ -1,4 +1,4 @@
-"""PenOS v0.9.5 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
+"""PenOS v0.9.6 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
 # @pkg name=Editor icon=edit bin=/bin/editor.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
@@ -765,6 +765,10 @@ def move_nav(k: str, by_word: int, with_shift: int) -> None:
         if cur_l + 1 < len(lines):
             cur_l += 1
             cur_c = min(cur_c, len(lines[cur_l]))
+    elif k == "home":
+        cur_c = 0
+    elif k == "end":
+        cur_c = len(lines[cur_l])
     if with_shift == 1:
         sel_active = 1 if (cur_l != sel_al or cur_c != sel_ac) else 0
     ensure_visible()
@@ -1014,6 +1018,14 @@ def tick() -> None:
                 if prompt_cur < len(prompt_buf):
                     prompt_cur += 1
                     need_redraw = 1
+            elif k == "home":
+                prompt_cur = 0
+                need_redraw = 1
+            elif k == "end":
+                prompt_cur = len(prompt_buf)
+                need_redraw = 1
+            elif k == "escape":
+                cancel_prompt()
             elif k == "backspace":
                 if prompt_cur > 0:
                     prompt_buf = prompt_buf[: prompt_cur - 1] + prompt_buf[prompt_cur:]
@@ -1062,8 +1074,12 @@ def tick() -> None:
                 do_backspace(1)
             elif k == "delete":
                 do_delete(1)
-        elif k == "left" or k == "right" or k == "up" or k == "down":
+        elif k == "left" or k == "right" or k == "up" or k == "down" or k == "home" or k == "end":
             move_nav(k, 0, inp.shift)
+        elif k == "escape":
+            if sel_active == 1:
+                sel_active = 0
+                need_redraw = 1
         elif k == "backspace":
             do_backspace(0)
         elif k == "delete":

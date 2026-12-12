@@ -23,7 +23,10 @@ from ..config import (
     KB_CHAR,
     KB_DELETE,
     KB_DOWN,
+    KB_END,
     KB_ENTER,
+    KB_ESCAPE,
+    KB_HOME,
     KB_LEFT,
     KB_REPEAT_DELAY,
     KB_REPEAT_RATE,
@@ -47,6 +50,9 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
         ("backspace", "", "", KB_BACKSPACE, 1),
         ("delete", "", "", KB_DELETE, 1),
         ("enter", "", "", KB_ENTER, 0),
+        ("escape", "", "", KB_ESCAPE, 0),
+        ("home", "", "", KB_HOME, 0),
+        ("end", "", "", KB_END, 0),
         ("up arrow", "", "", KB_UP, 1),
         ("down arrow", "", "", KB_DOWN, 1),
         ("left arrow", "", "", KB_LEFT, 1),
@@ -187,6 +193,9 @@ def build_input_sprite(project: Project, state: OSState) -> Sprite:
             .or_(key_pressed("backspace"))
             .or_(key_pressed("delete"))
             .or_(key_pressed("enter"))
+            .or_(key_pressed("escape"))
+            .or_(key_pressed("home"))
+            .or_(key_pressed("end"))
         ):
             b.set_var(kb_any_prev, 1)
 

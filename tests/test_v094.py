@@ -69,7 +69,7 @@ class V094EditorTests(unittest.TestCase):
             vm.vars["mrelease"] = 0
 
     def test_1_triple_click_word_line_drag_shift_click_and_dblclick_cfg(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.5")
+        self.assertEqual(OS_VERSION, "0.9.6")
         # Use custom dblclick_ms = "250" (0.25s) and verify both minified & unminified compile cleanly
         vm = self._new_vm("one two three\nsecond line here\nthird line", dblclick_ms="250")
         self.assertAlmostEqual(float(vm.vars["dbl_s"]), 0.25, places=3)

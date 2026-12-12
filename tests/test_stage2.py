@@ -72,7 +72,7 @@ class Stage2Tests(unittest.TestCase):
             self.assertNotIn("sensing_timer", stage_opcodes)
 
             input_stats = next(ts for ts in report.per_target if ts.name == "Input")
-            self.assertLess(input_stats.non_shadow_blocks, 350)
+            self.assertLess(input_stats.non_shadow_blocks, 400)
 
             stage_vars = {v[0] for v in proj_dict["targets"][0]["variables"].values()}
             for req in (

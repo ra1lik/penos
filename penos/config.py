@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.9.5"
+OS_VERSION = "0.9.6"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
@@ -207,6 +207,9 @@ KB_RIGHT = 8
 KB_SCROLL_UP = 9
 KB_SCROLL_DOWN = 10
 KB_DELETE = 11
+KB_ESCAPE = 12
+KB_HOME = 13
+KB_END = 14
 
 # Display-list opcodes consumed by Gfx sprite
 DL_CLEAR = 1       # p1 = bg_color (-1 = transparent)

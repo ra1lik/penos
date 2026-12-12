@@ -13,7 +13,7 @@ from sb3gen import SCRATCH_MAX_PROJECT_JSON_BYTES, validate_project
 
 class Stage4Tests(unittest.TestCase):
     def test_stage4_runtime_editor_import_and_no_escape(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.5")
+        self.assertEqual(OS_VERSION, "0.9.6")
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, f"penos-v{OS_VERSION}.sb3")
@@ -23,8 +23,8 @@ class Stage4Tests(unittest.TestCase):
             # Budget check (< 52% of Scratch 5 MB limit)
             self.assertLess(report.json_bytes, int(SCRATCH_MAX_PROJECT_JSON_BYTES * 0.75))
 
-            # No "escape" key_pressed anywhere in Input, Session, Shell
-            for tname in ("Input", "Session", "Shell"):
+            # No "escape" literal anywhere in Session or Shell (Input supports Escape since v0.9.6)
+            for tname in ("Session", "Shell"):
                 tgt = next(t for t in proj_dict["targets"] if t["name"] == tname)
                 serialized = json.dumps(tgt)
                 self.assertNotIn('"escape"', serialized)

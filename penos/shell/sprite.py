@@ -15,7 +15,9 @@ from ..config import (
     KB_CHAR,
     KB_DELETE,
     KB_DOWN,
+    KB_END,
     KB_ENTER,
+    KB_HOME,
     KB_LEFT,
     KB_RIGHT,
     KB_SCROLL_DOWN,
@@ -26,6 +28,7 @@ from ..config import (
     TTY_PAD_Y,
     VFS_OK,
     VFS_OP_GET_PATH,
+    VFS_OP_LIST,
     VFS_OP_MKDIR,
     VFS_OP_READ,
     VFS_OP_RESOLVE,
@@ -81,6 +84,21 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
     sh_sb_alpha = sp.add_var("sh_sb_alpha", 0)
     sh_sb_diff = sp.add_var("sh_sb_diff", 0)
     sh_sc = sp.add_var("sh_sc", 1)
+    sh_ac = sp.add_list("SH_AC")
+    ac_s = sp.add_var("ac_s", 0)
+    ac_k = sp.add_var("ac_k", 0)
+    ac_tok = sp.add_var("ac_tok", "")
+    ac_dir = sp.add_var("ac_dir", "")
+    ac_pfx = sp.add_var("ac_pfx", "")
+    ac_is_cmd = sp.add_var("ac_is_cmd", 0)
+    ac_cand = sp.add_var("ac_cand", "")
+    ac_lcp = sp.add_var("ac_lcp", "")
+    ac_cycle = sp.add_var("ac_cycle", 0)
+    ac_end = sp.add_var("ac_end", 0)
+    ac_ins = sp.add_var("ac_ins", "")
+    ac_plen = sp.add_var("ac_plen", 0)
+    ac_j = sp.add_var("ac_j", 0)
+    ac_ok = sp.add_var("ac_ok", 0)
 
     tty_draw_proc = build_tty_procs(
         sp,
@@ -109,6 +127,11 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
 
     b.set_column("shell_loop", header_note="SHELL TICK, KEYBOARD EVENTS & BOOT MOTD")
 
+    with b.def_proc("sh_mark_in", [], warp=True) as (mark_in_proc, _):
+        b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
+        with b.if_(state.os_dirty.eq(0)):
+            b.set_var(state.os_dirty, DIRTY_PARTIAL)
+
     with b.def_proc("sh_splice", ["pre_len", "suf_start", "txt", "new_cur"], warp=True) as (splice_proc, args):
         pre_len, suf_start, txt_arg, new_cur = args
         b.set_var(bs_len, str_length(sh_input))
@@ -122,18 +145,130 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         with b.repeat_until(bs_k > bs_len):
             b.set_var(bs_tmp, join(bs_tmp, letter_of(bs_k, sh_input)))
             b.change_var(bs_k, 1)
-        b.set_vars([(sh_input, bs_tmp), (sh_cursor, new_cur), (tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
-        with b.if_else(state.tty_scroll > 0) as (sp_scr, sp_nscr):
-            with sp_scr:
-                b.set_vars([(state.tty_scroll, 0), (tty_scroll_tgt, 0), (tty_scroll_prev, 0), (state.os_dirty, DIRTY_FULL)])
-            with sp_nscr:
-                with b.if_(state.os_dirty.eq(0)):
-                    b.set_var(state.os_dirty, DIRTY_PARTIAL)
+        b.set_vars([(sh_input, bs_tmp), (sh_cursor, new_cur)])
+        b.call(mark_in_proc)
+        with b.if_(state.tty_scroll > 0):
+            b.set_vars([(state.tty_scroll, 0), (tty_scroll_tgt, 0), (tty_scroll_prev, 0), (state.os_dirty, DIRTY_FULL)])
 
     with b.def_proc("sh_insert_at", ["txt"], warp=True) as (ins_proc, args):
         (txt_arg,) = args
         b.clamp_var(sh_cursor, 0, str_length(sh_input))
         b.call(splice_proc, sh_cursor, sh_cursor + 1, txt_arg, sh_cursor + str_length(txt_arg))
+
+    with b.def_proc("sh_ac_add", ["cand"], warp=True) as (ac_add_proc, args):
+        (cand,) = args
+        with b.if_(str_length(cand) >= ac_plen):
+            b.set_vars([(ac_j, 1), (ac_ok, 1)])
+            with b.repeat_until((ac_j > ac_plen).or_(ac_ok.eq(0))):
+                with b.if_(letter_of(ac_j, cand).ne(letter_of(ac_j, ac_pfx))):
+                    b.set_var(ac_ok, 0)
+                b.change_var(ac_j, 1)
+            with b.if_(ac_ok.eq(1)):
+                b.add_to_list(sh_ac, cand)
+
+    with b.def_proc("sh_autocomplete", [], warp=True) as (ac_proc, _):
+        with b.if_((ac_cycle > 0).and_(sh_cursor.eq(ac_end)).and_(sh_ac.length() > 1)):
+            b.change_var(ac_cycle, 1)
+            with b.if_(ac_cycle > sh_ac.length()):
+                b.set_var(ac_cycle, 1)
+            b.set_var(ac_ins, join(ac_dir, sh_ac[ac_cycle]))
+            b.set_var(ac_end, ac_s + str_length(ac_ins))
+            b.call(splice_proc, ac_s, sh_cursor + 1, ac_ins, ac_end)
+            b.stop_this_script()
+
+        b.set_var(ac_cycle, 0)
+        b.clamp_var(sh_cursor, 0, str_length(sh_input))
+        b.set_var(ac_s, sh_cursor)
+        with b.repeat_until((ac_s <= 0).or_(letter_of(ac_s, sh_input).eq(" "))):
+            b.change_var(ac_s, -1)
+        b.set_vars([(ac_k, ac_s), (ac_is_cmd, 1)])
+        with b.repeat_until((ac_k <= 0).or_(ac_is_cmd.eq(0))):
+            with b.if_(letter_of(ac_k, sh_input).ne(" ")):
+                b.set_var(ac_is_cmd, 0)
+            b.change_var(ac_k, -1)
+        b.set_vars([(ac_tok, ""), (bs_k, ac_s + 1)])
+        with b.repeat_until(bs_k > sh_cursor):
+            b.set_var(ac_tok, join(ac_tok, letter_of(bs_k, sh_input)))
+            b.change_var(bs_k, 1)
+        b.delete_all(sh_ac)
+
+        with b.if_else(ac_is_cmd.eq(1)) as (ac_cmd, ac_arg):
+            with ac_cmd:
+                b.set_vars([(ac_dir, ""), (ac_pfx, ac_tok), (ac_plen, str_length(ac_tok))])
+                b.set_var(
+                    ac_cand,
+                    "help clear pwd ls cd mkdir touch rm cat echo uname sysinfo pkg startx files fm edit install import export assoc open run snap cfg clip ",
+                )
+                b.set_vars([(bs_k, 1), (bs_len, str_length(ac_cand)), (bs_tmp, "")])
+                with b.repeat_until(bs_k > bs_len):
+                    with b.if_else(letter_of(bs_k, ac_cand).eq(" ")) as (sp_y, sp_n):
+                        with sp_y:
+                            with b.if_(bs_tmp.ne("")):
+                                b.call(ac_add_proc, bs_tmp)
+                                b.set_var(bs_tmp, "")
+                        with sp_n:
+                            b.set_var(bs_tmp, join(bs_tmp, letter_of(bs_k, ac_cand)))
+                    b.change_var(bs_k, 1)
+            with ac_arg:
+                b.set_vars([(ac_k, str_length(ac_tok)), (bs_k, 0)])
+                with b.repeat_until((ac_k < 1).or_(bs_k > 0)):
+                    with b.if_(letter_of(ac_k, ac_tok).eq("/")):
+                        b.set_var(bs_k, ac_k)
+                    b.change_var(ac_k, -1)
+                b.set_vars([(ac_dir, ""), (ac_pfx, ""), (ac_k, 1)])
+                with b.repeat_until(ac_k > str_length(ac_tok)):
+                    with b.if_else(ac_k <= bs_k) as (in_d, in_p):
+                        with in_d:
+                            b.set_var(ac_dir, join(ac_dir, letter_of(ac_k, ac_tok)))
+                        with in_p:
+                            b.set_var(ac_pfx, join(ac_pfx, letter_of(ac_k, ac_tok)))
+                    b.change_var(ac_k, 1)
+                b.set_var(ac_plen, str_length(ac_pfx))
+                _emit_vfs_call(b, state, VFS_OP_RESOLVE, state.sh_cwd_id, ac_dir)
+                with b.if_((state.vfs_res_err.eq(VFS_OK)).and_(state.vfs_type[state.vfs_res_id].eq("d"))):
+                    _emit_vfs_call(b, state, VFS_OP_LIST, state.vfs_res_id)
+                    b.set_var(ac_k, 1)
+                    with b.repeat_until(ac_k > state.vfs_out_names.length()):
+                        with b.if_else(state.vfs_out_types[ac_k].eq("d")) as (is_d, is_f):
+                            with is_d:
+                                b.call(ac_add_proc, join(state.vfs_out_names[ac_k], "/"))
+                            with is_f:
+                                b.call(ac_add_proc, state.vfs_out_names[ac_k])
+                        b.change_var(ac_k, 1)
+
+        with b.if_(sh_ac.length() <= 0):
+            b.stop_this_script()
+        with b.if_else(sh_ac.length().eq(1)) as (one_m, mult_m):
+            with one_m:
+                with b.if_else(ac_is_cmd.eq(1)) as (cmd_sp, arg_ns):
+                    with cmd_sp:
+                        b.set_var(ac_ins, join(sh_ac[1], " "))
+                    with arg_ns:
+                        b.set_var(ac_ins, join(ac_dir, sh_ac[1]))
+                b.call(splice_proc, ac_s, sh_cursor + 1, ac_ins, ac_s + str_length(ac_ins))
+            with mult_m:
+                b.set_vars([(ac_lcp, sh_ac[1]), (ac_k, 2)])
+                with b.repeat_until(ac_k > sh_ac.length()):
+                    b.set_var(ac_cand, sh_ac[ac_k])
+                    b.set_vars([(bs_k, 1), (bs_tmp, "")])
+                    with b.repeat_until((bs_k > str_length(ac_lcp)).or_(bs_k > str_length(ac_cand))):
+                        with b.if_else(letter_of(bs_k, ac_lcp).eq(letter_of(bs_k, ac_cand))) as (l_eq, l_ne):
+                            with l_eq:
+                                b.set_var(bs_tmp, join(bs_tmp, letter_of(bs_k, ac_lcp)))
+                                b.change_var(bs_k, 1)
+                            with l_ne:
+                                b.set_var(bs_k, str_length(ac_lcp) + 1)
+                    b.set_var(ac_lcp, bs_tmp)
+                    b.change_var(ac_k, 1)
+                with b.if_else(str_length(ac_lcp) > ac_plen) as (use_lcp, do_cyc):
+                    with use_lcp:
+                        b.set_var(ac_ins, join(ac_dir, ac_lcp))
+                        b.call(splice_proc, ac_s, sh_cursor + 1, ac_ins, ac_s + str_length(ac_ins))
+                    with do_cyc:
+                        b.set_var(ac_cycle, 1)
+                        b.set_var(ac_ins, join(ac_dir, sh_ac[1]))
+                        b.set_var(ac_end, ac_s + str_length(ac_ins))
+                        b.call(splice_proc, ac_s, sh_cursor + 1, ac_ins, ac_end)
 
     with b.def_proc("sh_tick", [], warp=True) as (tick_proc, _):
         b.set_var(ev_n, state.kb_evt_type.length())
@@ -279,6 +414,8 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         b.set_var(ev_i, 1)
         with b.repeat_until(ev_i > ev_n):
             b.set_vars([(ev_t, state.kb_evt_type[ev_i]), (ev_v, state.kb_evt_val[ev_i])])
+            with b.if_(not_((ev_t.eq(KB_CHAR)).and_(state.kb_ctrl.eq(1)).and_(ev_v.eq(" ")))):
+                b.set_var(ac_cycle, 0)
 
             with b.if_(ev_t.eq(KB_CHAR)):
                 with b.if_else(state.kb_ctrl.eq(1)) as (ctrl_ch, norm_ch):
@@ -288,6 +425,15 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
                             b.set_vars([(state.tty_scroll, 0), (tty_scroll_tgt, 0), (tty_scroll_prev, 0), (state.os_dirty, DIRTY_FULL)])
                         with b.if_((ev_v.eq("c")).and_(sh_input.ne(""))):
                             b.set_vars([(state.sys_clipboard, sh_input), (state.os_clipboard, sh_input)])
+                        with b.if_(ev_v.eq("l")):
+                            b.call(sh_procs.execute, "clear")
+                            b.set_vars([(tty_scroll_tgt, 0), (tty_scroll_prev, 0), (state.os_dirty, DIRTY_FULL)])
+                            b.call(mark_in_proc)
+                        with b.if_(ev_v.eq("u")):
+                            b.set_vars([(sh_input, ""), (sh_cursor, 0)])
+                            b.call(mark_in_proc)
+                        with b.if_(ev_v.eq(" ")):
+                            b.call(ac_proc)
                     with norm_ch:
                         b.call(ins_proc, ev_v)
 
@@ -303,17 +449,39 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
 
             with b.if_(ev_t.eq(KB_LEFT)):
                 with b.if_(sh_cursor > 0):
-                    b.change_var(sh_cursor, -1)
-                    b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
-                    with b.if_(state.os_dirty.eq(0)):
-                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+                    with b.if_else(state.kb_ctrl.eq(1)) as (cl_w, cl_1):
+                        with cl_w:
+                            with b.repeat_until((sh_cursor <= 0).or_(letter_of(sh_cursor, sh_input).ne(" "))):
+                                b.change_var(sh_cursor, -1)
+                            with b.repeat_until((sh_cursor <= 0).or_(letter_of(sh_cursor, sh_input).eq(" "))):
+                                b.change_var(sh_cursor, -1)
+                        with cl_1:
+                            b.change_var(sh_cursor, -1)
+                    b.call(mark_in_proc)
 
             with b.if_(ev_t.eq(KB_RIGHT)):
-                with b.if_(sh_cursor < str_length(sh_input)):
-                    b.change_var(sh_cursor, 1)
-                    b.set_vars([(tty_dirty_input, 1), (cursor_on, 1), (cur_t, 0), (state.app_dirty_term, DIRTY_FULL)])
-                    with b.if_(state.os_dirty.eq(0)):
-                        b.set_var(state.os_dirty, DIRTY_PARTIAL)
+                b.set_var(bs_len, str_length(sh_input))
+                with b.if_(sh_cursor < bs_len):
+                    with b.if_else(state.kb_ctrl.eq(1)) as (cr_w, cr_1):
+                        with cr_w:
+                            with b.repeat_until((sh_cursor >= bs_len).or_(letter_of(sh_cursor + 1, sh_input).ne(" "))):
+                                b.change_var(sh_cursor, 1)
+                            with b.repeat_until((sh_cursor >= bs_len).or_(letter_of(sh_cursor + 1, sh_input).eq(" "))):
+                                b.change_var(sh_cursor, 1)
+                        with cr_1:
+                            b.change_var(sh_cursor, 1)
+                    b.call(mark_in_proc)
+
+            with b.if_(ev_t.eq(KB_HOME)):
+                with b.if_(sh_cursor.ne(0)):
+                    b.set_var(sh_cursor, 0)
+                    b.call(mark_in_proc)
+
+            with b.if_(ev_t.eq(KB_END)):
+                b.set_var(bs_len, str_length(sh_input))
+                with b.if_(sh_cursor.ne(bs_len)):
+                    b.set_var(sh_cursor, bs_len)
+                    b.call(mark_in_proc)
 
             with b.if_(ev_t.eq(KB_UP)):
                 with b.if_(sh_hist.length() > 0):
@@ -395,12 +563,14 @@ def build_shell_sprite(project: Project, state: OSState) -> Sprite:
         b.delete_all(state.tty_lines)
         b.delete_all(state.tty_colors)
         b.delete_all(sh_hist)
+        b.delete_all(sh_ac)
         b.set_vars(
             [
                 (sh_input, ""),
                 (sh_cursor, 0),
                 (sh_draft, ""),
                 (sh_hist_pos, 0),
+                (ac_cycle, 0),
                 (cursor_on, 1),
                 (cur_t, 0),
                 (tty_dirty_input, 0),
