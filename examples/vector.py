@@ -157,6 +157,10 @@ drag_cy: float = 0.0
 drag_moved: int = 0
 
 # Saved bbox & per-object start values for move/resize
+sel_bx: float = 0.0
+sel_by: float = 0.0
+sel_bw: float = 1.0
+sel_bh: float = 1.0
 drag_bx0: float = 0.0
 drag_by0: float = 0.0
 drag_bw0: float = 1.0
@@ -750,7 +754,7 @@ def obj_bbox_y1(i: int) -> float:
 
 
 def get_sel_bbox() -> int:
-    global drag_bx0, drag_by0, drag_bw0, drag_bh0
+    global sel_bx, sel_by, sel_bw, sel_bh
     found = 0
     x0 = 0.0
     y0 = 0.0
@@ -781,10 +785,10 @@ def get_sel_bbox() -> int:
         i += 1
     if found == 0:
         return 0
-    drag_bx0 = x0
-    drag_by0 = y0
-    drag_bw0 = max(1.0, x1 - x0)
-    drag_bh0 = max(1.0, y1 - y0)
+    sel_bx = x0
+    sel_by = y0
+    sel_bw = max(1.0, x1 - x0)
+    sel_bh = max(1.0, y1 - y0)
     return 1
 
 
@@ -850,10 +854,10 @@ def hit_test_obj(dx: float, dy: float, allow_locked: int) -> int:
 def hit_test_handle(sx: float, sy: float) -> int:
     if get_sel_bbox() == 0:
         return -1
-    x0 = doc_to_scr_x(drag_bx0)
-    y0 = doc_to_scr_y(drag_by0)
-    x1 = doc_to_scr_x(drag_bx0 + drag_bw0)
-    y1 = doc_to_scr_y(drag_by0 + drag_bh0)
+    x0 = doc_to_scr_x(sel_bx)
+    y0 = doc_to_scr_y(sel_by)
+    x1 = doc_to_scr_x(sel_bx + sel_bw)
+    y1 = doc_to_scr_y(sel_by + sel_bh)
     xm = (x0 + x1) * 0.5
     ym = (y0 + y1) * 0.5
     # 0:NW, 1:N, 2:NE, 3:E, 4:SE, 5:S, 6:SW, 7:W
@@ -1248,8 +1252,8 @@ def flip_selected(horiz: int) -> None:
     global need_redraw
     if get_sel_bbox() == 0:
         return
-    cx = drag_bx0 + drag_bw0 * 0.5
-    cy = drag_by0 + drag_bh0 * 0.5
+    cx = sel_bx + sel_bw * 0.5
+    cy = sel_by + sel_bh * 0.5
     changed = 0
     i = 0
     while i < obj_cnt:
@@ -1463,6 +1467,12 @@ def init() -> None:
 
 
 def save_drag_origins() -> None:
+    global drag_bx0, drag_by0, drag_bw0, drag_bh0
+    get_sel_bbox()
+    drag_bx0 = sel_bx
+    drag_by0 = sel_by
+    drag_bw0 = sel_bw
+    drag_bh0 = sel_bh
     i = 0
     while i < obj_cnt:
         orig_x[i] = obj_x[i]
@@ -2182,7 +2192,6 @@ def draw_poly_vec(
 
 
 def draw_line_arrow(sx0: float, sy0: float, sx1: float, sy1: float, arrow: int, col: int, st_w: float) -> None:
-    gfx.line(sx0, sy0, sx1, sy1, st_w, col)
     if arrow == 1:
         dx = sx1 - sx0
         dy = sy1 - sy0
@@ -2191,7 +2200,10 @@ def draw_line_arrow(sx0: float, sy0: float, sx1: float, sy1: float, arrow: int, 
             ux = dx / ln
             uy = dy / ln
             hl = clamp_f(st_w * 3.2, 6.0, ln * 0.5)
-            hw = hl * 0.5
+            hw = hl * 0.55
+            ex = sx1 - ux * (hl * 0.85)
+            ey = sy1 - uy * (hl * 0.85)
+            gfx.line(sx0, sy0, ex, ey, st_w, col)
             bx = sx1 - ux * hl
             by = sy1 - uy * hl
             wx0 = bx - uy * hw
@@ -2199,6 +2211,8 @@ def draw_line_arrow(sx0: float, sy0: float, sx1: float, sy1: float, arrow: int, 
             wx1 = bx + uy * hw
             wy1 = by - ux * hw
             gfx.tri(sx1, sy1, wx0, wy0, wx1, wy1, col)
+            return
+    gfx.line(sx0, sy0, sx1, sy1, st_w, col)
 
 
 def draw_quad_bez(x0: float, y0: float, cx: float, cy: float, x1: float, y1: float, sw: float, col: int) -> None:
@@ -2450,10 +2464,10 @@ def draw() -> None:
 
     # Selection frame + 8 resize handles + Curve control handles
     if get_sel_bbox() == 1:
-        sx0 = doc_to_scr_x(drag_bx0)
-        sy0 = doc_to_scr_y(drag_by0)
-        sx1 = doc_to_scr_x(drag_bx0 + drag_bw0)
-        sy1 = doc_to_scr_y(drag_by0 + drag_bh0)
+        sx0 = doc_to_scr_x(sel_bx)
+        sy0 = doc_to_scr_y(sel_by)
+        sx1 = doc_to_scr_x(sel_bx + sel_bw)
+        sy1 = doc_to_scr_y(sel_by + sel_bh)
         xm = (sx0 + sx1) * 0.5
         ym = (sy0 + sy1) * 0.5
         gfx.box(sx0, sy0, max(2.0, sx1 - sx0), max(2.0, sy1 - sy0), 1.0, col_acc)

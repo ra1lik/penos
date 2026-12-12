@@ -24,11 +24,11 @@ set b d
 ret
 end
 sub j
-set do o
-set cv k
+set ds o
+set cx k
 set af 1
 end
-sub ad
+sub ae
 if f == ""
 set b "Untitled"
 ret
@@ -73,8 +73,8 @@ str_sub f g s b
 ret
 end
 sub z
-set f b3
-call ad
+set f b1
+call ae
 set a b
 if cg == 1
 set a "Vector - *" .. a
@@ -85,7 +85,7 @@ win_title a
 end
 end
 sub ax
-set v ""
+set x ""
 set s 0
 str_len j p
 set ac s < p
@@ -97,18 +97,18 @@ set ac ab + ac
 end
 str_sub j ac 1 ac
 if ac == "|"
-set v v .. "/"
+set x x .. "/"
 else
 if ac == "\n"
-set v v .. " "
+set x x .. " "
 else
-set v v .. ac
+set x x .. ac
 end
 end
 set s s + 1
 set ac s < p
 end
-set b v
+set b x
 ret
 end
 sub bq
@@ -144,14 +144,14 @@ set b n .. "..."
 ret
 end
 sub o
-set p round v
-set ad v - p
+set p round x
+set ad x - p
 set ad abs ad
 if ad < 0.02
 set b p
 ret
 end
-set ad v * 10
+set ad x * 10
 set ad round ad
 set b ad / 10
 ret
@@ -287,7 +287,7 @@ set b 18.0
 ret
 end
 sub ar
-set s dl == 0
+set s dp == 0
 if s == 0
 set s w < 300.0
 end
@@ -302,11 +302,11 @@ end
 set b 136.0
 ret
 end
-sub ah
+sub ai
 set b 28.0
 ret
 end
-sub ai
+sub aj
 set b 24.0
 ret
 end
@@ -333,13 +333,13 @@ set b f
 ret
 end
 sub h
-call ah
+call ai
 set y b
 call ac
 set s b
 set s s * 0.5
 set d y + s
-set d d + cs
+set d d + cu
 set y bb * 0.5
 set s f - y
 set s s * a1
@@ -347,13 +347,13 @@ set b d + s
 ret
 end
 sub i
-call ai
+call aj
 set y b
 call ab
 set f b
 set f f * 0.5
 set d y + f
-set d d + ct
+set d d + cv
 set y ba * 0.5
 set f s - y
 set f f * a1
@@ -361,13 +361,13 @@ set b d + f
 ret
 end
 sub a0
-call ah
+call ai
 set n b
 call ac
 set i b
 set q i * 0.5
 set n n + q
-set n n + cs
+set n n + cu
 set n l - n
 set i n / a1
 set q bb * 0.5
@@ -375,13 +375,13 @@ set b i + q
 ret
 end
 sub a1
-call ai
+call aj
 set i b
 call ab
 set q b
 set r q * 0.5
 set i i + r
-set i i + ct
+set i i + cv
 set i l - i
 set q i / a1
 set r ba * 0.5
@@ -389,45 +389,45 @@ set b q + r
 ret
 end
 sub l
-if dn == 1
-set u u / dp
+if dr == 1
+set u u / du
 set u round u
-set b u * dp
+set b u * du
 ret
 end
 set b u
 ret
 end
-sub ag
+sub ah
 call ac
 set m b
 call ab
-set x b
+set v b
 set k m - 24.0
 set o 40.0
 if bb > o
 set o bb
 end
 set m k / o
-set k x - 24.0
+set k v - 24.0
 set o 40.0
 if ba > o
 set o ba
 end
-set x k / o
+set v k / o
 set k m
-if x < k
-set k x
+if v < k
+set k v
 end
 set d k
 set a 0.25
 set f 4.0
 call e
-set x b
-set bg x
-set a1 x
-set cs 0.0
-set ct 0.0
+set v b
+set bg v
+set a1 v
+set cu 0.0
+set cv 0.0
 set af 1
 end
 sub bg
@@ -463,7 +463,7 @@ set c az
 set e s
 call a
 set s b
-set c eg
+set c ek
 set e a
 set t s
 call b
@@ -473,7 +473,7 @@ set c a0
 set e s
 call a
 set s b
-set c eh
+set c el
 set e a
 set t s
 call b
@@ -502,7 +502,7 @@ end
 set o 0
 set a o < k
 while a != 0
-set c eg
+set c ek
 set e o
 call a
 set a b
@@ -510,7 +510,7 @@ set c az
 set e o
 set t a
 call b
-set c eh
+set c el
 set e o
 call a
 set a b
@@ -622,7 +622,7 @@ set c aq
 set e j
 set t a
 call b
-set c by
+set c bw
 set e j
 call a
 set d b
@@ -653,17 +653,17 @@ set t d
 call b
 end
 sub al
-set v bb
+set x bb
 call o
-set v b
-set y "VEC1|" .. v
+set x b
+set y "VEC1|" .. x
 set ag y .. "|"
-set v ba
+set x ba
 call o
 set ah b
 set p ag .. ah
 set y p .. "|"
-set f y .. b9
+set f y .. b5
 if a == 1
 set f "VEC1_CLIP"
 end
@@ -671,33 +671,33 @@ set g f
 set f 0
 set s f < ai
 while s != 0
-set v a == 0
-if v == 0
+set x a == 0
+if x == 0
 set c ar
 set e f
 call a
 set ag b
-set v ag == 1
+set x ag == 1
 end
-if v != 0
+if x != 0
 set c as
 set e f
 call a
 set y b
 set s ""
 if y == bs
-set c by
+set c bw
 set e f
 call a
 set j b
 call ax
 set s b
 else
-set v y == bf
-if v == 0
-set v y == br
+set x y == bf
+if x == 0
+set x y == br
 end
-if v != 0
+if x != 0
 set c ak
 set e f
 call a
@@ -709,11 +709,11 @@ set j b
 set ac 0
 set p ac < j
 while p != 0
-set v ab + ac
+set x ab + ac
 set c az
-set e v
+set e x
 call a
-set v b
+set x b
 call o
 set ag b
 set ah ag .. ","
@@ -721,27 +721,27 @@ set p ab + ac
 set c a0
 set e p
 call a
-set v b
+set x b
 call o
 set p b
 set p ah .. p
 if ac == 0
 set s p
 else
-set v s .. ";"
-set s v .. p
+set x s .. ";"
+set s x .. p
 end
 set ac ac + 1
 set p ac < j
 end
 end
 end
-set v "\nO|" .. y
-set y v .. "|"
+set x "\nO|" .. y
+set y x .. "|"
 set c al
 set e f
 call a
-set v b
+set x b
 call o
 set ah b
 set p y .. ah
@@ -749,7 +749,7 @@ set y p .. "|"
 set c am
 set e f
 call a
-set v b
+set x b
 call o
 set p b
 set y y .. p
@@ -757,7 +757,7 @@ set y y .. "|"
 set c at
 set e f
 call a
-set v b
+set x b
 call o
 set p b
 set y y .. p
@@ -765,7 +765,7 @@ set y y .. "|"
 set c ap
 set e f
 call a
-set v b
+set x b
 call o
 set p b
 set y y .. p
@@ -776,7 +776,7 @@ call a
 set p b
 set y y .. p
 set y y .. "|"
-set c bx
+set c bv
 set e f
 call a
 set p b
@@ -785,7 +785,7 @@ set y y .. "|"
 set c bq
 set e f
 call a
-set v b
+set x b
 call o
 set p b
 set y y .. p
@@ -793,7 +793,7 @@ set y y .. "|"
 set c aq
 set e f
 call a
-set v b
+set x b
 call o
 set p b
 set y y .. p
@@ -832,43 +832,43 @@ set b g
 ret
 end
 sub ap
-str_len x f
+str_len v f
 set a f < 5
 if a == 0
-str_len x a
+str_len v a
 set m 0
 set k 5
 if k < 0
 set k a + k
 end
 set k k - m
-str_sub x m k m
+str_sub v m k m
 set a m != "VEC1|"
 end
 if a != 0
 set b 0
 ret
 end
-str_len x k
+str_len v k
 set d 0
 set m 0
 set g 0
 set s 0
 set y bb
 set p ba
-set o b9
-str_find x "\n" 0 v
-if v < 0
-set v k
+set o b5
+str_find v "\n" 0 x
+if x < 0
+set x k
 end
-str_len x a
+str_len v a
 set f 0
-set d v
+set d x
 if d < 0
 set d a + d
 end
 set a d - f
-str_sub x f a ag
+str_sub v f a ag
 set d ag
 set j 1
 call g
@@ -912,15 +912,15 @@ set f 16777215
 call p
 set o b
 end
-set d v + 1
+set d x + 1
 set a d <= k
 while a != 0
-str_find x "\n" d v
-if v < 0
-set v k
+str_find v "\n" d x
+if x < 0
+set x k
 end
-if v > d
-str_len x a
+if x > d
+str_len v a
 set f d
 if f < 0
 set f a + f
@@ -928,19 +928,19 @@ end
 if f < 0
 set f 0
 end
-set d v
+set d x
 if d < 0
 set d a + d
 end
 set a d - f
-str_sub x f a bd
+str_sub v f a bd
 set d bd
 set j 0
 call g
 set a b
 set a a == "O"
 if a != 0
-set a g < cl
+set a g < cn
 end
 if a != 0
 set d bd
@@ -962,19 +962,19 @@ set j 2
 call g
 set j b
 call k
-set eo b
+set es b
 set d bd
 set j 3
 call g
 set j b
 call k
-set ep b
+set et b
 set d bd
 set j 4
 call g
 set j b
 call k
-set du b
+set dy b
 set d bd
 set j 5
 call g
@@ -1032,7 +1032,7 @@ set a 1
 else
 set a 0
 end
-set en a
+set er a
 set d bd
 set j 13
 call g
@@ -1055,18 +1055,18 @@ set t a2
 call b
 set c al
 set e g
-set t eo
+set t es
 call b
 set c am
 set e g
-set t ep
+set t et
 call b
 if a2 == bi
-set a du
+set a dy
 else
 set f 1.0
-if du > f
-set f du
+if dy > f
+set f dy
 end
 set a f
 end
@@ -1109,7 +1109,7 @@ set f 16777215
 call p
 set a b
 end
-set c bx
+set c bv
 set e g
 set t a
 call b
@@ -1131,7 +1131,7 @@ set t bp
 call b
 set c bn
 set e g
-set t en
+set t er
 call b
 set c av
 set e g
@@ -1141,11 +1141,11 @@ set c ar
 set e g
 set t 0
 call b
-set c by
+set c bw
 set e g
 set t ""
 call b
-if a2 == cn
+if a2 == cp
 set d bl
 set a 3
 set f 12
@@ -1177,7 +1177,7 @@ set t a
 call b
 else
 if a2 == bs
-set c by
+set c bw
 set e g
 set t bd
 call b
@@ -1280,12 +1280,12 @@ end
 end
 set m m + 1
 end
-set d v + 1
+set d x + 1
 set a d <= k
 end
 set bb y
 set ba p
-set b9 o
+set b5 o
 set ai g
 set a_ s
 set b 1
@@ -1294,19 +1294,19 @@ end
 sub bc
 set a 0
 call al
-set x b
+set v b
 set c cf
 set e 0
-set t x
+set t v
 call b
 set bh 0
-set c4 1
+set c6 1
 end
 sub d
 set a 0
 call al
 set a b
-set g bh < c4
+set g bh < c6
 if g != 0
 set c cf
 set e bh
@@ -1319,16 +1319,16 @@ set b 0
 ret
 end
 set g bh + 1
-if g < ck
+if g < cm
 set bh bh + 1
 set c cf
 set e bh
 set t a
 call b
-set c4 bh + 1
+set c6 bh + 1
 else
 set f 0
-set g ck - 1
+set g cm - 1
 set g f < g
 while g != 0
 set g f + 1
@@ -1341,16 +1341,16 @@ set e f
 set t g
 call b
 set f f + 1
-set g ck - 1
+set g cm - 1
 set g f < g
 end
-set g ck - 1
+set g cm - 1
 set c cf
 set e g
 set t a
 call b
-set bh ck - 1
-set c4 ck
+set bh cm - 1
+set c6 cm
 end
 set cg 1
 call z
@@ -1367,14 +1367,14 @@ set bh bh - 1
 set c cf
 set e bh
 call a
-set x b
+set v b
 call ap
 if bh > 0
-set x 1
+set v 1
 else
-set x 0
+set v 0
 end
-set cg x
+set cg v
 call z
 set o "Undo"
 set k 1.2
@@ -1382,8 +1382,8 @@ call j
 set af 1
 end
 sub a4
-set x bh + 1
-if x >= c4
+set v bh + 1
+if v >= c6
 set o "Nothing to redo"
 set k 1.5
 call j
@@ -1394,7 +1394,7 @@ set bh bh + 1
 set c cf
 set e bh
 call a
-set x b
+set v b
 call ap
 set cg 1
 call z
@@ -1405,18 +1405,18 @@ set af 1
 end
 sub _
 set aa 0
-set x 0
-set m x < ai
+set v 0
+set m v < ai
 while m != 0
 set c ar
-set e x
+set e v
 call a
 set m b
 if m == 1
 set aa aa + 1
 end
-set x x + 1
-set m x < ai
+set v v + 1
+set m v < ai
 end
 set b aa
 ret
@@ -1534,7 +1534,7 @@ set c bm
 set e d
 call a
 set a b
-set c bx
+set c bv
 set e d
 call a
 set f b
@@ -1547,18 +1547,18 @@ end
 end
 if s != 0
 if a >= 0
-set b0 a
-set b6 1
+set by a
+set b2 1
 else
-set b6 0
+set b2 0
 end
 end
 if g != bs
 if f >= 0
-set b2 f
-set bz 1
+set b0 f
+set bx 1
 else
-set bz 0
+set bx 0
 end
 set c bq
 set e d
@@ -1572,23 +1572,23 @@ end
 end
 sub at
 set c as
-set e v
+set e x
 call a
 set y b
 if y == bi
 set c al
-set e v
+set e x
 call a
 set y b
 set c al
-set e v
+set e x
 call a
 set p b
 set c at
-set e v
+set e x
 call a
-set v b
-set p p + v
+set x b
+set p p + x
 set y y
 if p < y
 set y p
@@ -1597,7 +1597,7 @@ set b y
 ret
 end
 set c al
-set e v
+set e x
 call a
 ret
 end
@@ -1706,7 +1706,7 @@ set p b
 set b y + p
 ret
 end
-sub aj
+sub ad
 set d 0
 set g 0.0
 set o 0.0
@@ -1720,9 +1720,9 @@ set e f
 call a
 set y b
 if y == 1
-set v f
+set x f
 call at
-set v b
+set x b
 set j f
 call av
 set ac b
@@ -1733,14 +1733,14 @@ set j f
 call aw
 set y b
 if d == 0
-set g v
+set g x
 set o ac
 set s ab
 set a y
 set d 1
 else
-if v < g
-set g v
+if x < g
+set g x
 end
 if ac < o
 set o ac
@@ -1760,20 +1760,20 @@ if d == 0
 set b 0
 ret
 end
-set bv g
-set bw o
+set ci g
+set cj o
 set y s - g
 set d 1.0
 if y > d
 set d y
 end
-set b5 d
+set dc d
 set y a - o
 set d 1.0
 if y > d
 set d y
 end
-set b4 d
+set db d
 set b 1
 ret
 end
@@ -1787,9 +1787,9 @@ if d <= 0.0001
 set a k - g
 set f k - g
 set a a * f
-set v o - s
+set x o - s
 set f o - s
-set k v * f
+set k x * f
 set k a + k
 set b sqrt k
 ret
@@ -1797,8 +1797,8 @@ end
 set a k - g
 set f a * y
 set a o - s
-set v a * p
-set f f + v
+set x a * p
+set f f + x
 set d f / d
 set a 0.0
 set f 1.0
@@ -1811,9 +1811,9 @@ set d s + a
 set a k - f
 set f k - f
 set a a * f
-set v o - d
+set x o - d
 set f o - d
-set k v * f
+set k x * f
 set k a + k
 set b sqrt k
 ret
@@ -1870,13 +1870,13 @@ set c ap
 set e u
 call a
 set y b
-set v k + y
+set x k + y
 set k q
 set o r
 set g a
 set s d
 set d p
-set a v
+set a x
 call a3
 set _ b
 set c bq
@@ -1894,7 +1894,7 @@ set b u
 ret
 end
 else
-if m == de
+if m == di
 set c at
 set e u
 call a
@@ -1904,7 +1904,7 @@ set k 2.0
 if d > k
 set k d
 end
-set x k + ae
+set v k + ae
 set c ap
 set e u
 call a
@@ -1936,7 +1936,7 @@ set d b
 set k d * 0.5
 set m a + k
 set a q - aa
-set aa a / x
+set aa a / v
 set a r - m
 set _ a / _
 set a aa * aa
@@ -1970,9 +1970,9 @@ set e u
 call a
 set k b
 set y p + k
-set v y + ae
+set x y + ae
 if f != 0
-set f q <= v
+set f q <= x
 end
 set a f
 if a != 0
@@ -2004,7 +2004,7 @@ if a != 0
 set c ak
 set e u
 call a
-set x b
+set v b
 set c ax
 set e u
 call a
@@ -2017,24 +2017,24 @@ set aa 0
 set a aa + 1
 set k a < _
 while k != 0
-set a x + aa
+set a v + aa
 set c az
 set e a
 call a
 set d b
-set k x + aa
+set k v + aa
 set c a0
 set e k
 call a
 set f b
-set p x + aa
+set p v + aa
 set k p + 1
 set c az
 set e k
 call a
 set y b
-set v x + aa
-set k v + 1
+set x v + aa
+set k x + 1
 set c a0
 set e k
 call a
@@ -2097,9 +2097,9 @@ set e u
 call a
 set k b
 set y p + k
-set v y + ae
+set x y + ae
 if f != 0
-set f q <= v
+set f q <= x
 end
 set a f
 if a != 0
@@ -2142,28 +2142,28 @@ set b neg 1
 ret
 end
 sub bm
-call aj
+call ad
 set m b
 if m == 0
 set b neg 1
 ret
 end
-set f bv
+set f ci
 call h
 set r b
-set s bw
+set s cj
 call i
 set u b
-set f bv + b5
+set f ci + dc
 call h
 set ae b
-set s bw + b4
+set s cj + db
 call i
 set aa b
 set m r + ae
 set _ m * 0.5
 set m u + aa
-set x m * 0.5
+set v m * 0.5
 set m i - r
 set m abs m
 set m m <= 5.0
@@ -2204,7 +2204,7 @@ set m i - ae
 set m abs m
 set m m <= 5.0
 if m != 0
-set m q - x
+set m q - v
 set m abs m
 set m m <= 5.0
 end
@@ -2252,7 +2252,7 @@ set m i - r
 set m abs m
 set m m <= 5.0
 if m != 0
-set m q - x
+set m q - v
 set m abs m
 set m m <= 5.0
 end
@@ -2265,29 +2265,29 @@ ret
 end
 sub bl
 call _
-set x b
-if x != 1
+set v b
+if v != 1
 set b neg 1
 ret
 end
 call aa
 set u b
-set x u < 0
-if x == 0
+set v u < 0
+if v == 0
 set c as
 set e u
 call a
 set _ b
-set x _ != bf
-if x == 0
+set v _ != bf
+if v == 0
 set c av
 set e u
 call a
 set _ b
-set x _ == 1
+set v _ == 1
 end
 end
-if x != 0
+if v != 0
 set b neg 1
 ret
 end
@@ -2302,29 +2302,29 @@ set u b
 set ae 0
 set _ ae < u
 while _ != 0
-set x r + ae
+set v r + ae
 set c az
-set e x
+set e v
 call a
 set f b
 call h
 set _ b
-set x r + ae
+set v r + ae
 set c a0
-set e x
+set e v
 call a
 set s b
 call i
 set aa b
 set _ i - _
 set _ abs _
-set x _ <= 5.5
-if x != 0
+set v _ <= 5.5
+if v != 0
 set _ q - aa
 set _ abs _
-set x _ <= 5.5
+set v _ <= 5.5
 end
-if x != 0
+if v != 0
 set b r + ae
 ret
 end
@@ -2335,7 +2335,7 @@ set b neg 1
 ret
 end
 sub q
-if ai >= cl
+if ai >= cn
 set o "Max 48 objects"
 set k 2.0
 call j
@@ -2367,7 +2367,7 @@ set c bm
 set e j
 set t s
 call b
-set c bx
+set c bv
 set e j
 set t y
 call b
@@ -2377,7 +2377,7 @@ set t p
 call b
 set c aq
 set e j
-set t v
+set t x
 call b
 set c ak
 set e j
@@ -2399,7 +2399,7 @@ set c ar
 set e j
 set t 0
 call b
-set c by
+set c bw
 set e j
 set t ab
 call b
@@ -2412,25 +2412,25 @@ set c al
 set e g
 call a
 set p b
-set v p + d
+set x p + d
 set c al
 set e g
-set t v
+set t x
 call b
 set c am
 set e g
 call a
 set p b
-set v p + f
+set x p + f
 set c am
 set e g
-set t v
+set t x
 call b
 set c as
 set e g
 call a
-set v b
-set p v == bf
+set x b
+set p x == bf
 if p == 0
 set c as
 set e g
@@ -2454,21 +2454,21 @@ set p s + y
 set c az
 set e p
 call a
-set v b
-set v v + d
+set x b
+set x x + d
 set c az
 set e p
-set t v
+set t x
 call b
 set p s + y
 set c a0
 set e p
 call a
-set v b
-set v v + f
+set x b
+set x x + f
 set c a0
 set e p
-set t v
+set t x
 call b
 set y y + 1
 set p y < g
@@ -2577,11 +2577,11 @@ set c bm
 set e o
 set t a
 call b
-set c bx
+set c bv
 set e k
 call a
 set a b
-set c bx
+set c bv
 set e o
 set t a
 call b
@@ -2641,11 +2641,11 @@ set c ar
 set e o
 set t a
 call b
-set c by
+set c bw
 set e k
 call a
 set a b
-set c by
+set c bw
 set e o
 set t a
 call b
@@ -2766,19 +2766,19 @@ set c bm
 set e a
 set t f
 call b
-set c bx
+set c bv
 set e o
 call a
 set f b
-set c bx
+set c bv
 set e a
 call a
 set d b
-set c bx
+set c bv
 set e o
 set t d
 call b
-set c bx
+set c bv
 set e a
 set t f
 call b
@@ -2894,19 +2894,19 @@ set c ar
 set e a
 set t f
 call b
-set c by
+set c bw
 set e o
 call a
 set f b
-set c by
+set c bw
 set e a
 call a
 set d b
-set c by
+set c bw
 set e o
 set t d
 call b
-set c by
+set c bw
 set e a
 set t f
 call b
@@ -2993,7 +2993,7 @@ set z ai
 set n 0
 set m n < z
 if m != 0
-set m ai < cl
+set m ai < cn
 end
 set i m
 while i != 0
@@ -3038,22 +3038,22 @@ set aa _ + u
 set c az
 set e aa
 call a
-set x b
-set x x + 12.0
+set v b
+set v v + 12.0
 set c az
 set e m
-set t x
+set t v
 call b
 set m a_ + u
 set aa _ + u
 set c a0
 set e aa
 call a
-set x b
-set x x + 12.0
+set v b
+set v v + 12.0
 set c a0
 set e m
-set t x
+set t v
 call b
 set u u + 1
 set aa u < r
@@ -3073,8 +3073,8 @@ set aa m + 12.0
 set c am
 set e n
 call a
-set x b
-set x x + 12.0
+set v b
+set v v + 12.0
 set c at
 set e n
 call a
@@ -3087,7 +3087,7 @@ set c bm
 set e n
 call a
 set g b
-set c bx
+set c bv
 set e n
 call a
 set m b
@@ -3099,19 +3099,19 @@ set c aq
 set e n
 call a
 set u b
-set c by
+set c bw
 set e n
 call a
 set r b
 set k ae
 set o aa
-set a x
+set a v
 set d d
 set f f
 set s g
 set y m
 set p _
-set v u
+set x u
 set g q
 set ac i
 set ab r
@@ -3132,7 +3132,7 @@ end
 set n n + 1
 set m n < z
 if m != 0
-set m ai < cl
+set m ai < cn
 end
 set i m
 end
@@ -3157,7 +3157,7 @@ end
 set a 1
 call al
 set l b
-set d3 l
+set d7 l
 clip_set l
 set o "Copied"
 set k 1.5
@@ -3179,7 +3179,7 @@ str_sub n l a l
 set j l != "VEC1_CLIP"
 end
 if j != 0
-set n d3
+set n d7
 end
 str_len n a
 set j a < 9
@@ -3209,7 +3209,7 @@ set q q + 1
 set l 0
 set j q <= z
 if j != 0
-set j ai < cl
+set j ai < cn
 end
 set i j
 while i != 0
@@ -3270,7 +3270,7 @@ set j 4
 call g
 set j b
 call k
-set x b
+set v b
 set d k
 set j 5
 call g
@@ -3355,11 +3355,11 @@ set f j + f
 end
 set d f - a
 str_sub k a d au
-str_find au "," 0 v
-if v > 0
+str_find au "," 0 x
+if x > 0
 str_len au j
 set a 0
-set f v
+set f x
 if f < 0
 set f j + f
 end
@@ -3373,7 +3373,7 @@ set e a_
 set t a
 call b
 str_len au j
-set f v + 1
+set f x + 1
 if f < 0
 set f j + f
 end
@@ -3411,12 +3411,12 @@ end
 set k q
 set o o
 set a m
-set d x
+set d v
 set f _
 set s u
 set y r
 set p aa
-set v ae
+set x ae
 set g g
 set ac ag
 set ab j
@@ -3448,7 +3448,7 @@ end
 set q i + 1
 set j q <= z
 if j != 0
-set j ai < cl
+set j ai < cn
 end
 set i j
 end
@@ -3469,16 +3469,16 @@ set c ar
 set e o
 call a
 set s b
-set v s == 1
-if v != 0
+set x s == 1
+if x != 0
 set c av
 set e o
 call a
 set f b
-set v f == 0
+set x f == 0
 end
-if v != 0
-set v o
+if x != 0
+set x o
 call at
 set f b
 set j o
@@ -3486,37 +3486,37 @@ call av
 set g b
 set j o
 call au
-set v b
-set s v - f
+set x b
+set s x - f
 set j o
 call aw
-set v b
-set v v - g
+set x b
+set x x - g
 set p 0.0
 set y 0.0
 if a == 0
 set p neg f
 else
 if a == 1
-set v bb - s
-set s v * 0.5
+set x bb - s
+set s x * 0.5
 set p s - f
 else
 if a == 2
-set v bb - s
-set p v - f
+set x bb - s
+set p x - f
 else
 if a == 3
 set y neg g
 else
 if a == 4
-set v ba - v
-set s v * 0.5
+set x ba - x
+set s x * 0.5
 set y s - g
 else
 if a == 5
-set v ba - v
-set y v - g
+set x ba - x
+set y x - g
 end
 end
 end
@@ -3524,12 +3524,12 @@ end
 end
 end
 set s abs p
-set v s > 0.01
-if v == 0
+set x s > 0.01
+if x == 0
 set f abs y
-set v f > 0.01
+set x f > 0.01
 end
-if v != 0
+if x != 0
 set g o
 set d p
 set f y
@@ -3546,16 +3546,16 @@ set af 1
 end
 end
 sub a_
-call aj
+call ad
 set f b
 if f == 0
 set b 0
 ret
 end
-set f b5 * 0.5
-set o bv + f
-set f b4 * 0.5
-set a bw + f
+set f dc * 0.5
+set o ci + f
+set f db * 0.5
+set a cj + f
 set g 0
 set d 0
 set f d < ai
@@ -3569,8 +3569,8 @@ if f != 0
 set c av
 set e d
 call a
-set v b
-set f v == 0
+set x b
+set f x == 0
 end
 if f != 0
 set c as
@@ -3635,9 +3635,9 @@ set p b
 set c at
 set e d
 call a
-set v b
-set v p + v
-set p f - v
+set x b
+set x p + x
+set p f - x
 set c al
 set e d
 set t p
@@ -3651,15 +3651,15 @@ set p b
 set c ap
 set e d
 call a
-set v b
-set v p + v
-set p f - v
+set x b
+set x p + x
+set p f - x
 set c am
 set e d
 set t p
 call b
 end
-if g == cn
+if g == cp
 set c aq
 set e d
 call a
@@ -3689,12 +3689,12 @@ while f != 0
 if k == 1
 set f y + s
 set p 2.0 * o
-set v y + s
+set x y + s
 set c az
-set e v
+set e x
 call a
-set v b
-set p p - v
+set x b
+set p p - x
 set c az
 set e f
 set t p
@@ -3702,12 +3702,12 @@ call b
 else
 set f y + s
 set p 2.0 * a
-set v y + s
+set x y + s
 set c a0
-set e v
+set e x
 call a
-set v b
-set p p - v
+set x b
+set p p - x
 set c a0
 set e f
 set t p
@@ -3754,7 +3754,7 @@ set t g
 call b
 else
 if k == 1
-set c bx
+set c bv
 set e f
 set t g
 call b
@@ -3777,7 +3777,7 @@ call d
 set af 1
 end
 end
-sub af
+sub ag
 set s ay >= 3
 if s != 0
 set k a_ + ay
@@ -3789,7 +3789,7 @@ set k 0
 set o k < ay
 while o != 0
 set s a_ + k
-set c b7
+set c b3
 set e k
 call a
 set y b
@@ -3798,7 +3798,7 @@ set e s
 set t y
 call b
 set s a_ + k
-set c b8
+set c b4
 set e k
 call a
 set y b
@@ -3811,10 +3811,10 @@ set o k < ay
 end
 set a_ a_ + ay
 set s neg 1
-if bz == 1
-set y b2
-else
+if bx == 1
 set y b0
+else
+set y by
 end
 set k bf
 set o 0.0
@@ -3824,7 +3824,7 @@ set f 1.0
 set s s
 set y y
 set p bu
-set v 0.0
+set x 0.0
 set g g
 set ac ay
 set ab ""
@@ -3849,15 +3849,15 @@ sub az
 set a 0
 call al
 set m b
-vfs_write x m 0
+vfs_write v m 0
 if err == 0
-set b3 x
+set b1 v
 set cg 0
 call z
-set f x
-call ad
-set x b
-set o "Saved " .. x
+set f v
+call ae
+set v b
+set o "Saved " .. v
 set k 2.0
 call j
 else
@@ -3876,7 +3876,7 @@ set z n == ""
 end
 if z != 0
 set f l
-call ad
+call ae
 set z b
 set o "Cannot open " .. z
 set k 2.5
@@ -3884,7 +3884,7 @@ call j
 set b 0
 ret
 end
-set x n
+set v n
 call ap
 set z b
 if z == 0
@@ -3894,13 +3894,13 @@ call j
 set b 0
 ret
 end
-set b3 l
+set b1 l
 set cg 0
 call bc
-call ag
+call ah
 call z
 set f l
-call ad
+call ae
 set z b
 set o "Opened " .. z
 set k 2.0
@@ -3908,17 +3908,17 @@ call j
 set af 1
 end
 sub as
-set b3 ""
+set b1 ""
 set ai 0
 set a_ 0
 set ay 0
 set be 0
 set bb 320.0
 set ba 200.0
-set b9 16777215
+set b5 16777215
 set cg 0
 call bc
-call ag
+call ah
 call z
 set o "New canvas"
 set k 1.5
@@ -3926,21 +3926,21 @@ call j
 set af 1
 end
 sub x
-set cb k
+set b_ k
 set a6 o
 str_len o a7
 set af 1
 end
 sub bf
-set cb 0
+set b_ 0
 set l ""
 set l 0
 set af 1
 end
 sub bh
-set n cb
+set n b_
 set l a6
-set cb 0
+set b_ 0
 if n == 1
 if l != ""
 set l l
@@ -3949,7 +3949,7 @@ end
 else
 if n == 2
 if l != ""
-set x l
+set v l
 call az
 end
 else
@@ -3958,22 +3958,22 @@ set j l
 call ax
 set l b
 if l != ""
-if b6 == 1
-set n b0
+if b2 == 1
+set n by
 else
-set n b2
+set n b0
 end
 set z n
 set n neg 1
 set k bs
-set o ee
-set a ef
+set o ei
+set a ej
 set d 20.0
 set f 14.0
 set s z
 set y n
 set p 1.0
-set v dw
+set x d0
 set g 0
 set ac 0
 set ab l
@@ -3999,26 +3999,26 @@ set n l != ""
 if n != 0
 set n 1
 if n != 0
-set n 0 <= cu
+set n 0 <= cw
 end
 if n != 0
-set n cu < ai
+set n cw < ai
 end
 set n n
 if n != 0
 set c as
-set e cu
+set e cw
 call a
 set n b
 set n n == bs
 end
 end
 if n != 0
-set c by
-set e cu
+set c bw
+set e cw
 set t l
 call b
-set j cu
+set j cw
 call s
 call d
 set o "Text updated"
@@ -4032,6 +4032,11 @@ end
 set af 1
 end
 sub ay
+call ad
+set b6 ci
+set b7 cj
+set cc dc
+set cb db
 set z 0
 set i z < ai
 while i != 0
@@ -4039,7 +4044,7 @@ set c al
 set e z
 call a
 set i b
-set c c6
+set c c8
 set e z
 set t i
 call b
@@ -4047,7 +4052,7 @@ set c am
 set e z
 call a
 set i b
-set c c7
+set c c9
 set e z
 set t i
 call b
@@ -4055,7 +4060,7 @@ set c at
 set e z
 call a
 set i b
-set c d1
+set c d5
 set e z
 set t i
 call b
@@ -4063,7 +4068,7 @@ set c ap
 set e z
 call a
 set i b
-set c dm
+set c dq
 set e z
 set t i
 call b
@@ -4077,7 +4082,7 @@ set c az
 set e z
 call a
 set i b
-set c dz
+set c d3
 set e z
 set t i
 call b
@@ -4085,7 +4090,7 @@ set c a0
 set e z
 call a
 set i b
-set c d0
+set c d4
 set e z
 set t i
 call b
@@ -4094,11 +4099,11 @@ set i z < a_
 end
 end
 sub be
-set l bv
-set n bw
-set x bv + b5
-set _ bw + b4
-set z d7
+set l b6
+set n b7
+set v b6 + cc
+set _ b7 + cb
+set z ea
 set r z == 0
 if r == 0
 set r z == 6
@@ -4107,7 +4112,7 @@ set r z == 7
 end
 end
 if r != 0
-set r x - 4.0
+set r v - 4.0
 set u q
 call l
 set u b
@@ -4133,7 +4138,7 @@ set ae r
 if u > ae
 set ae u
 end
-set x ae
+set v ae
 end
 set r z == 0
 if r == 0
@@ -4171,7 +4176,7 @@ set ae u
 end
 set _ ae
 end
-set r x - l
+set r v - l
 set u 4.0
 if r > u
 set u r
@@ -4199,13 +4204,13 @@ set r ae
 end
 if r != 0
 set r 1.0
-if b5 > r
-set r b5
+if cc > r
+set r cc
 end
 set i q / r
 set r 1.0
-if b4 > r
-set r b4
+if cb > r
+set r cb
 end
 set q u / r
 set r i
@@ -4213,13 +4218,13 @@ if q > r
 set r q
 end
 set i r
-set r b5 * i
+set r cc * i
 set u 4.0
 if r > u
 set u r
 end
 set q u
-set r b4 * i
+set r cb * i
 set u 4.0
 if r > u
 set u r
@@ -4230,7 +4235,7 @@ if r == 0
 set r z == 6
 end
 if r != 0
-set r bv + b5
+set r b6 + cc
 set l r - q
 end
 set r z == 0
@@ -4238,18 +4243,18 @@ if r == 0
 set r z == 2
 end
 if r != 0
-set r bw + b4
+set r b7 + cb
 set n r - u
 end
 end
 set r 1.0
-if b5 > r
-set r b5
+if cc > r
+set r cc
 end
 set z q / r
 set r 1.0
-if b4 > r
-set r b4
+if cb > r
+set r cb
 end
 set i u / r
 set q 0
@@ -4273,34 +4278,34 @@ set e q
 call a
 set u b
 if u == bi
-set c c6
+set c c8
 set e q
 call a
 set u b
-set c c7
+set c c9
 set e q
 call a
-set x b
-set c d1
+set v b
+set c d5
 set e q
 call a
 set r b
 set aa u + r
-set c dm
+set c dq
 set e q
 call a
 set r b
-set ae x + r
-set r u - bv
+set ae v + r
+set r u - b6
 set u r * z
 set _ l + u
-set r x - bw
+set r v - b7
 set u r * i
-set x n + u
-set r aa - bv
+set v n + u
+set r aa - b6
 set u r * z
 set aa l + u
-set r ae - bw
+set r ae - b7
 set u r * i
 set u n + u
 set c al
@@ -4309,14 +4314,14 @@ set t _
 call b
 set c am
 set e q
-set t x
+set t v
 call b
 set r aa - _
 set c at
 set e q
 set t r
 call b
-set r u - x
+set r u - v
 set c ap
 set e q
 set t r
@@ -4330,7 +4335,7 @@ if r != 0
 set c ak
 set e q
 call a
-set x b
+set v b
 set c ax
 set e q
 call a
@@ -4338,26 +4343,26 @@ set _ b
 set aa 0
 set r aa < _
 while r != 0
-set r x + aa
-set u x + aa
-set c dz
+set r v + aa
+set u v + aa
+set c d3
 set e u
 call a
 set ae b
-set u ae - bv
+set u ae - b6
 set u u * z
 set u l + u
 set c az
 set e r
 set t u
 call b
-set r x + aa
-set u x + aa
-set c d0
+set r v + aa
+set u v + aa
+set c d4
 set e u
 call a
 set ae b
-set u ae - bw
+set u ae - b7
 set u u * i
 set u n + u
 set c a0
@@ -4371,29 +4376,29 @@ set a q
 call w
 else
 if u == bs
-set c c6
+set c c8
 set e q
 call a
 set r b
-set u r - bv
+set u r - b6
 set ae u * z
 set u l + ae
 set c al
 set e q
 set t u
 call b
-set c c7
+set c c9
 set e q
 call a
 set r b
-set u r - bw
+set u r - b7
 set ae u * i
 set u n + ae
 set c am
 set e q
 set t u
 call b
-set c dm
+set c dq
 set e q
 call a
 set r b
@@ -4410,29 +4415,29 @@ call b
 set j q
 call s
 else
-set c c6
+set c c8
 set e q
 call a
 set r b
-set u r - bv
+set u r - b6
 set ae u * z
 set u l + ae
 set c al
 set e q
 set t u
 call b
-set c c7
+set c c9
 set e q
 call a
 set r b
-set u r - bw
+set u r - b7
 set ae u * i
 set u n + ae
 set c am
 set e q
 set t u
 call b
-set c d1
+set c d5
 set e q
 call a
 set r b
@@ -4445,7 +4450,7 @@ set c at
 set e q
 set t ae
 call b
-set c dm
+set c dq
 set e q
 call a
 set r b
@@ -4467,17 +4472,17 @@ set r q < ai
 end
 end
 sub n
-set k ao == b1
+set k ao == bz
 if k != 0
-set k m != b1
+set k m != bz
 if k != 0
 set k ay > 0
 end
 end
 if k != 0
-call af
+call ag
 end
-set k dq - 1
+set k dv - 1
 set d m
 set a 0
 set f k
@@ -4532,30 +4537,30 @@ set ab ah - a
 circle f ab a ac
 end
 end
-if v >= 0
+if x >= 0
 if a <= 1.0
-box g s y p j v
+box g s y p j x
 else
 set ad g + a
 set f g + y
 set ah f - a
-line ad s ah s j v
+line ad s ah s j x
 set ad g + y
 set f s + a
 set ah g + y
 set ab s + p
 set d ab - a
-line ad f ah d j v
+line ad f ah d j x
 set ad g + y
 set f ad - a
 set ah s + p
 set ab g + a
 set d s + p
-line f ah ab d j v
+line f ah ab d j x
 set ad s + p
 set f ad - a
 set ah s + a
-line g f g ah j v
+line g f g ah j x
 set ad g + y
 set f ad - a
 set ah s + a
@@ -4565,8 +4570,8 @@ set f ah
 set ac a
 set ab ab
 set au j
-set ad v
-call ae
+set ad x
+call af
 set ad g + y
 set f ad - a
 set ah s + p
@@ -4576,8 +4581,8 @@ set f ab
 set ac a
 set ab 0.0
 set au j
-set ad v
-call ae
+set ad x
+call af
 set ad g + a
 set f s + p
 set ah f - a
@@ -4586,8 +4591,8 @@ set f ah
 set ac a
 set ab 90.0
 set au j
-set ad v
-call ae
+set ad x
+call af
 set ad g + a
 set f s + a
 set d ad
@@ -4595,12 +4600,12 @@ set f f
 set ac a
 set ab 180.0
 set au j
-set ad v
-call ae
+set ad x
+call af
 end
 end
 end
-sub ae
+sub af
 set aw cos ab
 set aw ac * aw
 set ag d + aw
@@ -4627,12 +4632,12 @@ end
 end
 sub a6
 set p ac * 0.5
-set v ab * 0.5
+set x ab * 0.5
 set j d + p
-set ac f + v
+set ac f + x
 set aj p
-if v > aj
-set aj v
+if x > aj
+set aj x
 end
 set aj aj * 0.65
 set d round aj
@@ -4651,7 +4656,7 @@ set aj cos ag
 set aj p * aj
 set ah j + aj
 set aj sin ag
-set aj v * aj
+set aj x * aj
 set ag ac + aj
 if g >= 0
 tri j ac ab ad ah ag g
@@ -4703,7 +4708,7 @@ set d ac * bk
 set ag cos a2
 set aj d * ag
 set au f + aj
-set c c8
+set c c_
 set e ab
 set t au
 call b
@@ -4711,7 +4716,7 @@ set d ad * bk
 set ag sin a2
 set aj d * ag
 set au y + aj
-set c c9
+set c da
 set e ab
 set t au
 call b
@@ -4729,82 +4734,91 @@ set d ab + 1
 end
 set g d
 if p >= 0
-set c c8
+set c c_
 set e ab
 call a
 set d b
-set c c9
+set c da
 set e ab
 call a
 set ag b
-set c c8
+set c c_
 set e g
 call a
 set aj b
-set c c9
+set c da
 set e g
 call a
 set au b
 tri f y d ag aj au p
 end
-if v >= 0
-set c c8
+if x >= 0
+set c c_
 set e ab
 call a
 set d b
-set c c9
+set c da
 set e ab
 call a
 set ag b
-set c c8
+set c c_
 set e g
 call a
 set aj b
-set c c9
+set c da
 set e g
 call a
 set au b
-line d ag aj au j v
+line d ag aj au j x
 end
 set ab ab + 1
 set d ab < a
 end
 end
 sub a7
-line f v g s d y
-if p == 1
-set p g - f
-set v s - v
-set a p * p
-set f v * v
+if j == 1
+set j g - s
+set d y - x
+set a j * j
+set f d * d
 set a a + f
 set f sqrt a
 if f > 4.0
-set p p / f
-set v v / f
-set a d * 3.2
+set j j / f
+set ab d / f
+set a ac * 3.2
 set f f * 0.5
 set d a
 set a 6.0
 set f f
 call e
-set f b
-set d f * 0.5
-set a p * f
-set ac g - a
-set a v * f
-set ab s - a
-set a v * d
-set f ac - a
-set a p * d
-set j ab + a
-set a v * d
-set v ac + a
-set a p * d
-set a ab - a
-tri g s f j v a y
+set ad b
+set d ad * 0.55
+set a ad * 0.85
+set f j * a
+set ah g - f
+set a ad * 0.85
+set f ab * a
+set a y - f
+line s x ah a ac p
+set a j * ad
+set x g - a
+set a ab * ad
+set ac y - a
+set a ab * d
+set f x - a
+set a j * d
+set s ac + a
+set a ab * d
+set x x + a
+set a j * d
+set a ac - a
+tri g y f s x a p
+set b 0
+ret
 end
 end
+line s x g y ac p
 end
 sub a8
 set au d
@@ -4880,10 +4894,10 @@ set c bm
 set e ab
 call a
 set j b
-set c bx
+set c bv
 set e ab
 call a
-set v b
+set x b
 set c bq
 set e ab
 call a
@@ -4893,7 +4907,7 @@ set a 1.0
 set f 24.0
 call e
 set a b
-if ad == dr
+if ad == dw
 set c aq
 set e ab
 call a
@@ -4905,17 +4919,17 @@ set y ag
 set p ah
 set d f
 set ac j
-set v v
+set x x
 set j a
 call a9
 else
-if ad == de
+if ad == di
 set d g
 set f p
 set ac ag
 set ab ah
 set g j
-set s v
+set s x
 set y a
 call a6
 else
@@ -4941,29 +4955,29 @@ call a
 set f b
 set s d + f
 call i
-set s b
-if v >= 0
-set d v
+set y b
+if x >= 0
+set d x
 else
 set d j
 end
-set y d
-if y >= 0
+set f d
+if f >= 0
 set c ak
 set e ab
 call a
 set d b
-set f g
-set v p
+set s g
+set x p
 set g ac
-set s s
-set p d
 set y y
-set d a
+set j d
+set p f
+set ac a
 call a7
 end
 else
-if ad == cn
+if ad == cp
 set c ak
 set e ab
 call a
@@ -4984,7 +4998,7 @@ set d d
 set g f
 set s ac
 set p j
-set v v
+set x x
 set j a
 call aq
 else
@@ -4997,8 +5011,8 @@ set c ax
 set e ab
 call a
 set p b
-if v >= 0
-set d v
+if x >= 0
+set d x
 else
 set d j
 end
@@ -5008,25 +5022,25 @@ if d != 0
 set d p >= 3
 end
 if d != 0
-set v 0
-set d v + 2
+set x 0
+set d x + 2
 set d d < p
 while d != 0
-set d g + v
+set d g + x
 set c az
 set e d
 call a
 set f b
 call h
 set ah b
-set d g + v
+set d g + x
 set c a0
 set e d
 call a
 set s b
 call i
 set ad b
-set d g + v
+set d g + x
 set f d + 1
 set c az
 set e f
@@ -5034,7 +5048,7 @@ call a
 set f b
 call h
 set ab b
-set d g + v
+set d g + x
 set f d + 1
 set c a0
 set e f
@@ -5042,7 +5056,7 @@ call a
 set s b
 call i
 set ac b
-set d g + v
+set d g + x
 set f d + 2
 set c az
 set e f
@@ -5050,7 +5064,7 @@ call a
 set f b
 call h
 set ag b
-set d g + v
+set d g + x
 set f d + 2
 set c a0
 set e f
@@ -5067,8 +5081,8 @@ set ah aj
 set bk a
 set ag j
 call a8
-set v v + 2
-set d v + 2
+set x x + 2
+set d x + 2
 set d d < p
 end
 end
@@ -5082,8 +5096,8 @@ set c ax
 set e ab
 call a
 set p b
-if v >= 0
-set d v
+if x >= 0
+set d x
 else
 set d j
 end
@@ -5093,25 +5107,25 @@ if d != 0
 set d p >= 2
 end
 if d != 0
-set v 0
-set d v + 1
+set x 0
+set d x + 1
 set d d < p
 while d != 0
-set d g + v
+set d g + x
 set c az
 set e d
 call a
 set f b
 call h
 set ac b
-set d g + v
+set d g + x
 set c a0
 set e d
 call a
 set s b
 call i
 set ab b
-set d g + v
+set d g + x
 set d d + 1
 set c az
 set e d
@@ -5119,7 +5133,7 @@ call a
 set f b
 call h
 set ad b
-set d g + v
+set d g + x
 set d d + 1
 set c a0
 set e d
@@ -5128,8 +5142,8 @@ set s b
 call i
 set d b
 line ac ab ad d a j
-set v v + 1
-set d v + 1
+set x x + 1
+set d x + 1
 set d d < p
 end
 end
@@ -5138,7 +5152,7 @@ if ad == bs
 if j >= 0
 set d j
 else
-set d v
+set d x
 end
 set s d
 if s >= 0
@@ -5151,7 +5165,7 @@ set a 6.0
 set f 64.0
 call e
 set ac b
-set c by
+set c bw
 set e ab
 call a
 set d b
@@ -5166,48 +5180,48 @@ end
 end
 end
 sub bj
-if m == cz
+if m == c1
 set d k + 5.0
 set a o + 3.0
 set m k + 5.0
 set f o + 14.0
 set g k + 12.0
 set s o + 10.0
-tri d a m f g s x
+tri d a m f g s v
 set d k + 9.0
 set a o + 11.0
 set m k + 12.0
 set f o + 16.0
-line d a m f 1.4 x
+line d a m f 1.4 v
 else
-if m == dc
+if m == dg
 set d k + 4.0
 set a o + 5.0
-box d a 14.0 10.0 1.3 x
+box d a 14.0 10.0 1.3 v
 else
-if m == cx
+if m == cz
 set d k + 11.0
 set a o + 10.0
-ring d a 5.5 1.3 x
+ring d a 5.5 1.3 v
 else
-if m == cm
+if m == co
 set d k + 5.0
 set a o + 14.0
 set m k + 16.0
 set f o + 5.0
-line d a m f 1.4 x
+line d a m f 1.4 v
 set d k + 12.0
 set a o + 5.0
 set m k + 16.0
 set f o + 5.0
-line d a m f 1.3 x
+line d a m f 1.3 v
 set d k + 16.0
 set a o + 5.0
 set m k + 16.0
 set f o + 9.0
-line d a m f 1.3 x
+line d a m f 1.3 v
 else
-if m == cy
+if m == c0
 set d k + 5.0
 set a o + 4.0
 set m neg 1
@@ -5219,76 +5233,76 @@ set d 5
 set g 1
 set s 0.0
 set p m
-set v x
+set x v
 set j 1.2
 call aq
 else
-if m == b1
+if m == bz
 set d k + 5.0
 set a o + 14.0
 set m k + 11.0
 set f o + 4.0
-line d a m f 1.3 x
+line d a m f 1.3 v
 set d k + 11.0
 set a o + 4.0
 set m k + 17.0
 set f o + 14.0
-line d a m f 1.3 x
+line d a m f 1.3 v
 set d k + 11.0
 set a o + 4.0
-circle d a 1.8 x
+circle d a 1.8 v
 else
-if m == da
+if m == de
 set d k + 4.0
 set a o + 13.0
 set m k + 9.0
 set f o + 6.0
-line d a m f 1.4 x
+line d a m f 1.4 v
 set d k + 9.0
 set a o + 6.0
 set m k + 13.0
 set f o + 13.0
-line d a m f 1.4 x
+line d a m f 1.4 v
 set d k + 13.0
 set a o + 13.0
 set m k + 17.0
 set f o + 7.0
-line d a m f 1.4 x
+line d a m f 1.4 v
 else
-if m == dd
+if m == dh
 set d k + 7.0
 set a o + 5.0
-text d a 11.0 x "T" 0
+text d a 11.0 v "T" 0
 else
-if m == c_
+if m == dd
 set d k + 6.0
 set a o + 14.0
 set m k + 14.0
 set f o + 6.0
-line d a m f 1.5 x
+line d a m f 1.5 v
 set d k + 15.0
 set a o + 5.0
-circle d a 2.2 x
+circle d a 2.2 v
 else
-if m == db
+if m == df
 set d k + 6.0
 set a o + 8.0
-box d a 10.0 7.0 1.2 x
+box d a 10.0 7.0 1.2 v
 set d k + 8.0
 set a o + 4.0
 set m k + 8.0
 set f o + 8.0
-line d a m f 1.2 x
+line d a m f 1.2 v
 set d k + 11.0
 set a o + 3.0
 set m k + 11.0
 set f o + 8.0
-line d a m f 1.2 x
+line d a m f 1.2 v
 set d k + 14.0
 set a o + 5.0
 set m k + 14.0
 set f o + 8.0
-line d a m f 1.2 x
+line d a m f 1.2 v
 end
 end
 end
@@ -5301,28 +5315,28 @@ end
 end
 end
 sub init
-set cz 0
-set dc 1
-set cx 2
-set cm 3
-set cy 4
-set b1 5
-set da 6
-set dd 7
-set c_ 8
-set db 9
-set dq 10
-set dr 1
-set de 2
+set c1 0
+set dg 1
+set cz 2
+set co 3
+set c0 4
+set bz 5
+set de 6
+set dh 7
+set dd 8
+set df 9
+set dv 10
+set dw 1
+set di 2
 set bi 3
-set cn 4
+set cp 4
 set bf 5
 set br 6
 set bs 7
-set cl 48
+set cn 48
 set ce 512
-set ck 28
-set dp 10.0
+set cm 28
+set du 10.0
 set an 48
 call f
 set l b
@@ -5399,7 +5413,7 @@ set t 0
 call c
 set n n + 1
 end
-set bx l
+set bv l
 set an 48
 call f
 set l b
@@ -5487,7 +5501,7 @@ set t ""
 call c
 set n n + 1
 end
-set by l
+set bw l
 set ai 0
 set an 512
 call f
@@ -5521,7 +5535,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set eg l
+set ek l
 set an 512
 call f
 set l b
@@ -5532,7 +5546,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set eh l
+set el l
 set a_ 0
 set an 64
 call f
@@ -5544,7 +5558,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set b7 l
+set b3 l
 set an 64
 call f
 set l b
@@ -5555,12 +5569,12 @@ set t 0.0
 call c
 set n n + 1
 end
-set b8 l
+set b4 l
 set ay 0
 set cd 0
-set d2 neg 10.0
-set d8 neg 999.0
-set d9 neg 999.0
+set d6 neg 10.0
+set eb neg 999.0
+set ec neg 999.0
 set an 256
 call f
 set l b
@@ -5571,7 +5585,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set co l
+set cq l
 set an 256
 call f
 set l b
@@ -5582,7 +5596,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set cp l
+set cr l
 set be 0
 set an 24
 call f
@@ -5594,7 +5608,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set c8 l
+set c_ l
 set an 24
 call f
 set l b
@@ -5605,7 +5619,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set c9 l
+set da l
 set an 28
 call f
 set l b
@@ -5618,7 +5632,7 @@ set n n + 1
 end
 set cf l
 set bh 0
-set c4 0
+set c6 0
 set an 12
 call f
 set l b
@@ -5658,59 +5672,63 @@ call c
 set c l
 set t 9741240
 call c
-set ei l
-set b3 ""
+set em l
+set b1 ""
 set cg 0
 set bb 320.0
 set ba 200.0
-set b9 16777215
+set b5 16777215
 set ao 0
-set cj 26.0
-set b0 3900150
-set b2 1120295
-set b6 1
-set bz 1
+set cl 26.0
+set by 3900150
+set b0 1120295
+set b2 1
+set bx 1
 set bu 2.0
-set dg 6.0
-set dh 5
-set dy 1
-set dx 0.0
-set dv 1
-set dw 14.0
-set cw 0
+set dk 6.0
+set dl 5
+set d2 1
+set d1 0.0
+set dz 1
+set d0 14.0
+set cy 0
 set a1 1.0
 set bg 1.0
-set cs 0.0
-set ct 0.0
-set cq 1
-set dn 0
-set dl 1
-set cr 0
-set ci 0.0
-set c5 0.0
-set cb 0
+set cu 0.0
+set cv 0.0
+set cs 1
+set dr 0
+set dp 1
+set ct 0
+set ck 0.0
+set c7 0.0
+set b_ 0
 set a6 ""
 set a7 0
-set ee 40.0
-set ef 40.0
-set cu neg 1
-set ca 0.0
-set do "Ready"
-set cv 0.0
+set ei 40.0
+set ej 40.0
+set cw neg 1
+set b9 0.0
+set ds "Ready"
+set cx 0.0
 set af 1
-set d6 0.35
+set d_ 0.35
 set a3 0
-set d7 neg 1
-set di neg 1
+set ea neg 1
+set dm neg 1
 set a4 0.0
 set a5 0.0
 set a8 0.0
 set a9 0.0
-set b_ 0
-set bv 0.0
-set bw 0.0
-set b5 1.0
-set b4 1.0
+set b8 0
+set ci 0.0
+set cj 0.0
+set dc 1.0
+set db 1.0
+set b6 0.0
+set b7 0.0
+set cc 1.0
+set cb 1.0
 set an 48
 call f
 set l b
@@ -5721,7 +5739,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set c6 l
+set c8 l
 set an 48
 call f
 set l b
@@ -5732,7 +5750,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set c7 l
+set c9 l
 set an 48
 call f
 set l b
@@ -5743,7 +5761,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set d1 l
+set d5 l
 set an 48
 call f
 set l b
@@ -5754,7 +5772,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set dm l
+set dq l
 set an 512
 call f
 set l b
@@ -5765,7 +5783,7 @@ set t 0.0
 call c
 set n n + 1
 end
-set dz l
+set d3 l
 set an 512
 call f
 set l b
@@ -5776,17 +5794,17 @@ set t 0.0
 call c
 set n n + 1
 end
-set d0 l
-set dj 0
-set dk 0
-set ed 0.0
-set ea 0.0
-set d_ 1
-set eb neg 1.0
-set ec neg 1.0
-set d4 0.0
-set d5 0.0
-set d3 ""
+set d4 l
+set dn 0
+set do 0
+set eh 0.0
+set ee 0.0
+set ed 1
+set ef neg 1.0
+set eg neg 1.0
+set d8 0.0
+set d9 0.0
+set d7 ""
 cfg_get "dblclick_ms" l
 if l != ""
 set a l
@@ -5800,12 +5818,12 @@ if l != 0
 set l n <= 1000
 end
 if l != 0
-set d6 n / 1000.0
+set d_ n / 1000.0
 end
 end
 set l ao * 22.0
-set cj 26.0 + l
-set ci 0.0
+set cl 26.0 + l
+set ck 0.0
 set l arg != ""
 if l != 0
 vfs_stat arg l
@@ -5827,18 +5845,18 @@ set a 0.0
 set f 0.1
 call e
 set l b
-if cv > 0.0
-set cv cv - l
-if cv <= 0.0
-set cv 0.0
-set do ""
+if cx > 0.0
+set cx cx - l
+if cx <= 0.0
+set cx 0.0
+set ds ""
 set af 1
 end
 end
-if ca > 0.0
-set ca ca - l
-if ca <= 0.0
-set ca 0.0
+if b9 > 0.0
+set b9 b9 - l
+if b9 <= 0.0
+set b9 0.0
 set af 1
 end
 end
@@ -5860,58 +5878,58 @@ set a1 bg
 end
 set i ao * 22.0
 set n 26.0 + i
-set i n - cj
+set i n - cl
 set q abs i
 if q > 0.25
-set i n - cj
+set i n - cl
 set q i * l
-set cj cj + q
+set cl cl + q
 set af 1
 else
-set cj n
+set cl n
 end
-if cr == 1
+if ct == 1
 set i 1.0
 else
 set i 0.0
 end
 set n i
-set i n - ci
+set i n - ck
 set q abs i
 if q > 0.01
-set i n - ci
+set i n - ck
 set q i * l
-set ci ci + q
+set ck ck + q
 set af 1
 else
-set ci n
+set ck n
 end
-set i w != ed
+set i w != eh
 if i == 0
-set i h != ea
+set i h != ee
 if i == 0
-set i focused != d_
+set i focused != ed
 end
 end
 if i != 0
-set ed w
-set ea h
-set d_ focused
+set eh w
+set ee h
+set ed focused
 set af 1
 end
-set i mx != eb
+set i mx != ef
 if i == 0
-set i my != ec
+set i my != eg
 end
 if i != 0
-set eb mx
-set ec my
+set ef mx
+set eg my
 set l mx
 call a0
-set d4 b
+set d8 b
 set l my
 call a1
-set d5 b
+set d9 b
 set i my < 24.0
 if i == 0
 set i mx < 28.0
@@ -5923,7 +5941,7 @@ set i mx >= z
 if i == 0
 set i a3 != 0
 if i == 0
-set i ao == b1
+set i ao == bz
 end
 end
 end
@@ -5932,9 +5950,9 @@ if i != 0
 set af 1
 end
 end
-call ah
-set n b
 call ai
+set n b
+call aj
 set l b
 call ac
 set z b
@@ -5990,7 +6008,7 @@ set af 1
 end
 set i focused == 1
 if i != 0
-set i cb == 0
+set i b_ == 0
 end
 if i != 0
 set q mshift == 1
@@ -6025,17 +6043,17 @@ set l b
 kdown "space" q
 set i q == 1
 if i == 0
-set i ao == db
+set i ao == df
 end
 if i != 0
 set a3 1
 set a4 mx
 set a5 my
-set a8 cs
-set a9 ct
-set b_ 0
+set a8 cu
+set a9 cv
+set b8 0
 else
-if ao == c_
+if ao == dd
 set q n
 set r l
 set i 1
@@ -6063,8 +6081,8 @@ set _ b
 set i _ == 0
 end
 if i != 0
-if b6 == 1
-set i b0
+if b2 == 1
+set i by
 else
 set i neg 1
 end
@@ -6072,12 +6090,12 @@ set c bm
 set e l
 set t i
 call b
-if bz == 1
-set i b2
+if bx == 1
+set i b0
 else
 set i neg 1
 end
-set c bx
+set c bv
 set e l
 set t i
 call b
@@ -6097,41 +6115,41 @@ call j
 set af 1
 end
 else
-if ao == dd
+if ao == dh
 set u n
 call l
-set ee b
+set ei b
 set u l
 call l
-set ef b
+set ej b
 set k 3
 set o ""
 call x
 else
-if ao == b1
+if ao == bz
 set q time
 set i ay >= 3
 if i != 0
-set r q - d2
-set i r <= d6
+set r q - d6
+set i r <= d_
 if i != 0
-set z mx - d8
+set z mx - eb
 set i abs z
 set i i <= 4.0
 if i != 0
-set r my - d9
+set r my - ec
 set u abs r
 set i u <= 4.0
 end
 end
 end
 if i != 0
-call af
-set d2 neg 10.0
+call ag
+set d6 neg 10.0
 else
-set d2 q
-set d8 mx
-set d9 my
+set d6 q
+set eb mx
+set ec my
 set u n
 call l
 set n b
@@ -6139,11 +6157,11 @@ set u l
 call l
 set z b
 if ay == 0
-set c b7
+set c b3
 set e 0
 set t n
 call b
-set c b8
+set c b4
 set e 0
 set t z
 call b
@@ -6153,34 +6171,34 @@ else
 set i ay + 2
 if i <= 64
 set i ay - 1
-set c b7
+set c b3
 set e i
 call a
 set q b
 set i ay - 1
-set c b8
+set c b4
 set e i
 call a
 set l b
 set i q + n
 set q i * 0.5
-set c b7
+set c b3
 set e ay
 set t q
 call b
 set i l + z
 set q i * 0.5
-set c b8
+set c b4
 set e ay
 set t q
 call b
 set i ay + 1
-set c b7
+set c b3
 set e i
 set t n
 call b
 set i ay + 1
-set c b8
+set c b4
 set e i
 set t z
 call b
@@ -6194,12 +6212,12 @@ set a5 z
 set af 1
 end
 else
-if ao == da
-set c co
+if ao == de
+set c cq
 set e 0
 set t n
 call b
-set c cp
+set c cr
 set e 0
 set t l
 call b
@@ -6207,15 +6225,15 @@ set be 1
 set a3 6
 set af 1
 else
-if ao == cz
+if ao == c1
 set i mx
 set q my
 call bl
 set i b
 if i >= 0
 set a3 7
-set di i
-set b_ 0
+set dm i
+set b8 0
 call ay
 else
 set i mx
@@ -6228,8 +6246,8 @@ set i z == 0
 end
 if i != 0
 set a3 3
-set d7 q
-set b_ 0
+set ea q
+set b8 0
 call ay
 else
 set q n
@@ -6262,14 +6280,14 @@ if i == 0
 set d r
 call r
 end
-call aj
+call ad
 call ay
 set a3 2
 set a4 n
 set a5 l
 set a8 n
 set a9 l
-set b_ 0
+set b8 0
 end
 else
 set r 1
@@ -6313,8 +6331,8 @@ else
 set a3 1
 set a4 mx
 set a5 my
-set a8 cs
-set a9 ct
+set a8 cu
+set a9 cv
 end
 end
 set af 1
@@ -6330,7 +6348,7 @@ call l
 set a5 b
 set a8 a4
 set a9 a5
-set b_ 0
+set b8 0
 set af 1
 end
 end
@@ -6352,9 +6370,9 @@ call a1
 set l b
 if a3 == 1
 set i mx - a4
-set cs a8 + i
+set cu a8 + i
 set i my - a5
-set ct a9 + i
+set cv a9 + i
 set af 1
 else
 if a3 == 2
@@ -6364,13 +6382,13 @@ set z b
 set u l - a5
 call l
 set u b
-set dj 0
-set dk 0
-set i b5 * 0.5
-set q bv + i
+set dn 0
+set do 0
+set i cc * 0.5
+set q b6 + i
 set l q + z
-set i b4 * 0.5
-set q bw + i
+set i cb * 0.5
+set q b7 + i
 set n q + u
 set i bb * 0.5
 set q l - i
@@ -6379,7 +6397,7 @@ if r <= 4.0
 set i bb * 0.5
 set q i - l
 set z z + q
-set dj 1
+set dn 1
 end
 set i ba * 0.5
 set q n - i
@@ -6388,7 +6406,7 @@ if r <= 4.0
 set i ba * 0.5
 set q i - n
 set u u + q
-set dk 1
+set do 1
 end
 set q abs z
 set i q > 0.1
@@ -6397,7 +6415,7 @@ set _ abs u
 set i _ > 0.1
 end
 if i != 0
-set b_ 1
+set b8 1
 end
 set l 0
 set n l < ai
@@ -6415,7 +6433,7 @@ set _ b
 set i _ == 0
 end
 if i != 0
-set c c6
+set c c8
 set e l
 call a
 set i b
@@ -6424,7 +6442,7 @@ set c al
 set e l
 set t q
 call b
-set c c7
+set c c9
 set e l
 call a
 set i b
@@ -6459,7 +6477,7 @@ set i ae < aa
 while i != 0
 set i n + ae
 set q n + ae
-set c dz
+set c d3
 set e q
 call a
 set r b
@@ -6470,7 +6488,7 @@ set t _
 call b
 set i n + ae
 set q n + ae
-set c d0
+set c d4
 set e q
 call a
 set r b
@@ -6490,7 +6508,7 @@ end
 set af 1
 else
 if a3 == 3
-set b_ 1
+set b8 1
 set q n
 set aa l
 set i shift
@@ -6503,7 +6521,7 @@ set a9 l
 set af 1
 else
 if a3 == 5
-if ao == b1
+if ao == bz
 set i cd > 0
 if i != 0
 set r cd + 1
@@ -6511,12 +6529,12 @@ set i r < ay
 end
 if i != 0
 set i cd + 1
-set c b7
+set c b3
 set e i
 call a
 set u b
 set i cd + 1
-set c b8
+set c b4
 set e i
 call a
 set ae b
@@ -6531,13 +6549,13 @@ end
 if i != 0
 set i 2.0 * u
 set q i - n
-set c b7
+set c b3
 set e cd
 set t q
 call b
 set i 2.0 * ae
 set q i - l
-set c b8
+set c b4
 set e cd
 set t q
 call b
@@ -6552,7 +6570,7 @@ set u l
 call l
 set u b
 if shift == 1
-if ao == cm
+if ao == co
 set l n - a4
 set z u - a5
 set i abs l
@@ -6614,19 +6632,19 @@ end
 end
 set a8 n
 set a9 u
-set b_ 1
+set b8 1
 set af 1
 end
 else
 if a3 == 6
 if be < 256
 set i be - 1
-set c co
+set c cq
 set e i
 call a
 set q b
 set i be - 1
-set c cp
+set c cr
 set e i
 call a
 set z b
@@ -6638,11 +6656,11 @@ set z l - z
 set i _ * z
 set z r + i
 if z >= 9.0
-set c co
+set c cq
 set e be
 set t n
 call b
-set c cp
+set c cr
 set e be
 set t l
 call b
@@ -6653,21 +6671,21 @@ end
 else
 set i a3 == 7
 if i != 0
-set i di >= 0
+set i dm >= 0
 end
 if i != 0
 set u n
 call l
 set i b
 set c az
-set e di
+set e dm
 set t i
 call b
 set u l
 call l
 set i b
 set c a0
-set e di
+set e dm
 set t i
 call b
 call aa
@@ -6676,7 +6694,7 @@ if l >= 0
 set a l
 call w
 end
-set b_ 1
+set b8 1
 set af 1
 end
 end
@@ -6694,8 +6712,8 @@ end
 if i != 0
 set l a3
 set a3 0
-set dj 0
-set dk 0
+set dn 0
+set do 0
 set i l == 2
 if i == 0
 set i l == 3
@@ -6704,7 +6722,7 @@ set i l == 7
 end
 end
 if i != 0
-if b_ == 1
+if b8 == 1
 call d
 end
 else
@@ -6753,7 +6771,7 @@ set _ b
 set i _ == 0
 end
 if i != 0
-set v l
+set x l
 call at
 set q b
 set j l
@@ -6795,22 +6813,22 @@ end
 else
 set i l == 5
 if i != 0
-set i ao != b1
+set i ao != bz
 end
 if i != 0
-if b6 == 1
-set i b0
+if b2 == 1
+set i by
 else
 set i neg 1
 end
 set q i
-if bz == 1
-set i b2
+if bx == 1
+set i b0
 else
 set i neg 1
 end
 set n i
-if ao == cm
+if ao == co
 set q a8 - a4
 set r abs q
 set i r >= 3.0
@@ -6823,7 +6841,7 @@ if i != 0
 if n >= 0
 set i n
 else
-set i b0
+set i by
 end
 set l i
 set i a8 - a4
@@ -6837,8 +6855,8 @@ set f q
 set s r
 set y l
 set p bu
-set v 0.0
-set g dv
+set x 0.0
+set g dz
 set ac 0
 set ab ""
 call q
@@ -6872,19 +6890,19 @@ if i != 0
 set u 48.0
 set r 48.0
 end
-set aa dr
-set i dg
+set aa dw
+set i dk
 set z 0
 set l 0
-if ao == cx
-set aa de
+if ao == cz
+set aa di
 set i 0.0
 else
-if ao == cy
-set aa cn
-set i dx
-set z dh
-set l dy
+if ao == c0
+set aa cp
+set i d1
+set z dl
+set l d2
 end
 end
 set k aa
@@ -6895,7 +6913,7 @@ set f r
 set s q
 set y n
 set p bu
-set v i
+set x i
 set g z
 set ac l
 set ab ""
@@ -6911,16 +6929,16 @@ else
 if l == 6
 set i be >= 2
 if i != 0
-set r c3 + be
+set r c5 + be
 set i r <= ce
 end
 if i != 0
-set l c3
+set l c5
 set ae 0
 set n ae < be
 while n != 0
-set i c3 + ae
-set c co
+set i c5 + ae
+set c cq
 set e ae
 call a
 set q b
@@ -6928,8 +6946,8 @@ set c az
 set e i
 set t q
 call b
-set i c3 + ae
-set c cp
+set i c5 + ae
+set c cr
 set e ae
 call a
 set q b
@@ -6940,11 +6958,11 @@ call b
 set ae ae + 1
 set n ae < be
 end
-set c3 c3 + be
-if bz == 1
-set i b2
-else
+set c5 c5 + be
+if bx == 1
 set i b0
+else
+set i by
 end
 set n i
 set i neg 1
@@ -6956,7 +6974,7 @@ set f 1.0
 set s i
 set y n
 set p bu
-set v 0.0
+set x 0.0
 set g l
 set ac be
 set ab ""
@@ -6984,7 +7002,7 @@ if i != 0
 set i l != ""
 end
 if i != 0
-if cb != 0
+if b_ != 0
 set i ctrl == 1
 if i != 0
 set i l == "v"
@@ -7157,8 +7175,8 @@ if l == "a"
 call bp
 else
 if l == "s"
-if b3 != ""
-set x b3
+if b1 != ""
+set v b1
 call az
 else
 set k 2
@@ -7167,8 +7185,8 @@ call x
 end
 else
 if l == "o"
-if b3 != ""
-set i b3
+if b1 != ""
+set i b1
 else
 set i "/home/user/poster.vec"
 end
@@ -7190,52 +7208,52 @@ end
 end
 else
 if l == "v"
-set m cz
+set m c1
 call n
 else
 if l == "r"
-set m dc
+set m dg
 call n
 else
 if l == "o"
-set m cx
+set m cz
 call n
 else
 if l == "l"
-set m cm
+set m co
 call n
 else
 if l == "p"
-set m cy
+set m c0
 call n
 else
 if l == "b"
-set m b1
+set m bz
 call n
 else
 if l == "f"
-set m da
+set m de
 call n
 else
 if l == "t"
-set m dd
+set m dh
 call n
 else
 if l == "i"
-set m c_
+set m dd
 call n
 else
 if l == "h"
-set m db
+set m df
 call n
 else
 if l == "g"
-if cq == 1
+if cs == 1
 set i 0
 else
 set i 1
 end
-set cq i
+set cs i
 set af 1
 else
 set i l == "="
@@ -7259,7 +7277,7 @@ set bg b
 set af 1
 else
 if l == "0"
-call ag
+call ah
 else
 if l == "["
 set a 1
@@ -7317,24 +7335,24 @@ set n i
 call ak
 else
 if l == "enter"
-set i ao == b1
+set i ao == bz
 if i != 0
 set i ay >= 3
 end
 if i != 0
-call af
+call ag
 end
 else
 if l == "escape"
-set i ao == b1
+set i ao == bz
 if i != 0
 set i ay > 0
 end
 if i != 0
-call af
+call ag
 else
-if ao != cz
-set m cz
+if ao != c1
+set m c1
 call n
 else
 call an
@@ -7390,9 +7408,9 @@ ui_color "accent" i
 ui_color "accent_text" _
 ui_color "border" q
 clear aa
-call ah
-set x b
 call ai
+set v b
+call aj
 set k b
 call ac
 set aa b
@@ -7400,24 +7418,24 @@ call ab
 set m b
 set f 0.0
 call h
-set v b
+set x b
 set s 0.0
 call i
 set j b
 set p bb * a1
 set o ba * a1
-set a v + 3.0
+set a x + 3.0
 set g j + 3.0
 rect a g p o 592656
-rect v j p o b9
-if cq == 1
+rect x j p o b5
+if cs == 1
 if a1 < 0.6
 set a 2.0
 else
 set a 1.0
 end
-set ab dp * a
-if b9 < 8421504
+set ab du * a
+if b5 < 8421504
 set a 3359061
 else
 set a 14870768
@@ -7431,9 +7449,9 @@ call h
 set d b
 set a 1
 if a != 0
-set a x <= d
+set a v <= d
 end
-set g x + aa
+set g v + aa
 if a != 0
 set a d <= g
 end
@@ -7459,14 +7477,14 @@ if a != 0
 set a d <= g
 end
 if a != 0
-set a v + p
-line v d a d 1.0 ac
+set a x + p
+line x d a d 1.0 ac
 end
 set ad ad + ab
 set a ad < ba
 end
 end
-box v j p o 1.0 q
+box x j p o 1.0 q
 set o 0
 set a o < ai
 while a != 0
@@ -7483,7 +7501,7 @@ set a o < ai
 end
 set a a3 == 5
 if a != 0
-set a ao != b1
+set a ao != bz
 end
 if a != 0
 set a a4
@@ -7516,46 +7534,46 @@ if j > p
 set p j
 end
 set p p
-if b6 == 1
-set a b0
+if b2 == 1
+set a by
 else
 set a neg 1
 end
 set j a
-if bz == 1
-set a b2
+if bx == 1
+set a b0
 else
 set a neg 1
 end
-set v a
+set x a
 set d bu * a1
 set a 1.0
 set f 24.0
 call e
 set o b
-if ao == dc
-set a dg * a1
+if ao == dg
+set a dk * a1
 set g ab
 set s ac
 set y ad
 set p p
 set d a
 set ac j
-set v v
+set x x
 set j o
 call a9
 else
-if ao == cx
+if ao == cz
 set d ab
 set f ac
 set ac ad
 set ab p
 set g j
-set s v
+set s x
 set y o
 call a6
 else
-if ao == cm
+if ao == co
 set f a4
 call h
 set a b
@@ -7568,30 +7586,30 @@ set j b
 set s a9
 call i
 set p b
-if v >= 0
-set d v
+if x >= 0
+set d x
 else
-set d b0
+set d by
 end
-set f a
-set v g
+set s a
+set x g
 set g j
-set s p
-set p dv
-set y d
-set d o
+set y p
+set j dz
+set p d
+set ac o
 call a7
 else
-if ao == cy
+if ao == c0
 set y ab
 set ab ac
 set ad ad
 set ah p
-set d dh
-set g dy
-set s dx
+set d dl
+set g d2
+set s d1
 set p j
-set v v
+set x x
 set j o
 call aq
 end
@@ -7604,37 +7622,37 @@ if a != 0
 set a be >= 2
 end
 if a != 0
-if bz == 1
-set a b2
-else
+if bx == 1
 set a b0
+else
+set a by
 end
-set v a
+set x a
 set o 0
 set a o + 1
 set a a < be
 while a != 0
-set c co
+set c cq
 set e o
 call a
 set f b
 call h
 set g b
-set c cp
+set c cr
 set e o
 call a
 set s b
 call i
 set p b
 set d o + 1
-set c co
+set c cq
 set e d
 call a
 set f b
 call h
 set j b
 set a o + 1
-set c cp
+set c cr
 set e a
 call a
 set s b
@@ -7645,63 +7663,63 @@ set a 1.0
 set f 24.0
 call e
 set a b
-line g p j s a v
+line g p j s a x
 set o o + 1
 set a o + 1
 set a a < be
 end
 end
 end
-set a ao == b1
+set a ao == bz
 if a != 0
 set a ay > 0
 end
 if a != 0
-if bz == 1
-set a b2
-else
+if bx == 1
 set a b0
+else
+set a by
 end
 set ab a
 set o 0
 set a o + 2
 set a a < ay
 while a != 0
-set c b7
+set c b3
 set e o
 call a
 set f b
 call h
 set p b
-set c b8
+set c b4
 set e o
 call a
 set s b
 call i
-set v b
+set x b
 set a o + 1
-set c b7
+set c b3
 set e a
 call a
 set f b
 call h
 set j b
 set a o + 1
-set c b8
+set c b4
 set e a
 call a
 set s b
 call i
 set ac b
 set a o + 2
-set c b7
+set c b3
 set e a
 call a
 set f b
 call h
 set ad b
 set a o + 2
-set c b8
+set c b4
 set e a
 call a
 set s b
@@ -7713,7 +7731,7 @@ set f 24.0
 call e
 set g b
 set d p
-set f v
+set f x
 set s j
 set y ac
 set ad ad
@@ -7721,7 +7739,7 @@ set ah ah
 set bk g
 set ag ab
 call a8
-line p v j ac 1.0 i
+line p x j ac 1.0 i
 circle j ac 2.5 i
 set o o + 2
 set a o + 2
@@ -7729,14 +7747,14 @@ set a a < ay
 end
 if ay >= 1
 set a ay - 1
-set c b7
+set c b3
 set e a
 call a
 set f b
 call h
 set o b
 set a ay - 1
-set c b8
+set c b4
 set e a
 call a
 set s b
@@ -7745,9 +7763,9 @@ set f b
 set g 1
 set j mx
 if g != 0
-set g x <= j
+set g v <= j
 end
-set p x + aa
+set p v + aa
 if g != 0
 set g j < p
 end
@@ -7773,14 +7791,14 @@ set a o < ay
 while a != 0
 set a o % 2
 if a == 0
-set c b7
+set c b3
 set e o
 call a
 set f b
 call h
 set g b
 set j g - 3.0
-set c b8
+set c b4
 set e o
 call a
 set s b
@@ -7794,19 +7812,19 @@ set a o < ay
 end
 end
 if a3 == 2
-if dj == 1
+if dn == 1
 set f bb * 0.5
 call h
 set o b
 set a k + m
 line o k o a 1.0 i
 end
-if dk == 1
+if do == 1
 set s ba * 0.5
 call i
 set m b
-set a x + aa
-line x m a m 1.0 i
+set a v + aa
+line v m a m 1.0 i
 end
 end
 if a3 == 4
@@ -7831,7 +7849,7 @@ set p 2.0
 if j > p
 set p j
 end
-set x p
+set v p
 set a a9 - a5
 set g abs a
 set j g * a1
@@ -7840,33 +7858,33 @@ if j > p
 set p j
 end
 set k p
-box aa m x k 1.0 i
+box aa m v k 1.0 i
 end
-call aj
+call ad
 set a b
 if a == 1
-set f bv
+set f ci
 call h
 set ab b
-set s bw
+set s cj
 call i
 set ac b
-set f bv + b5
+set f ci + dc
 call h
 set aa b
-set s bw + b4
+set s cj + db
 call i
-set x b
+set v b
 set a ab + aa
 set m a * 0.5
-set a ac + x
+set a ac + v
 set k a * 0.5
 set a aa - ab
 set g 2.0
 if a > g
 set g a
 end
-set j x - ac
+set j v - ac
 set p 2.0
 if j > p
 set p j
@@ -7897,22 +7915,22 @@ set a aa - 2.5
 set g k - 2.5
 box a g 5.0 5.0 1.0 i
 set a aa - 3.0
-set g x - 3.0
+set g v - 3.0
 rect a g 6.0 6.0 16777215
 set a aa - 3.0
-set g x - 3.0
+set g v - 3.0
 box a g 6.0 6.0 1.0 i
 set a m - 2.5
-set g x - 2.5
+set g v - 2.5
 rect a g 5.0 5.0 16777215
 set a m - 2.5
-set g x - 2.5
+set g v - 2.5
 box a g 5.0 5.0 1.0 i
 set a ab - 3.0
-set g x - 3.0
+set g v - 3.0
 rect a g 6.0 6.0 16777215
 set a ab - 3.0
-set g x - 3.0
+set g v - 3.0
 box a g 6.0 6.0 1.0 i
 set a ab - 2.5
 set g k - 2.5
@@ -7948,10 +7966,10 @@ set aa b
 set c ax
 set e k
 call a
-set x b
+set v b
 set o 0
 set a o + 2
-set m a < x
+set m a < v
 while m != 0
 set a aa + o
 set c az
@@ -7966,7 +7984,7 @@ set e a
 call a
 set s b
 call i
-set v b
+set x b
 set a aa + o
 set g a + 1
 set c az
@@ -7999,21 +8017,21 @@ call a
 set s b
 call i
 set ah b
-line p v j ac 1.0 i
+line p x j ac 1.0 i
 line j ac ad ah 1.0 i
 circle j ac 3.0 i
 set a p - 2.5
-set g v - 2.5
+set g x - 2.5
 rect a g 5.0 5.0 16777215
 set a p - 2.5
-set g v - 2.5
+set g x - 2.5
 box a g 5.0 5.0 1.0 i
 set o o + 2
 set a o + 2
-set m a < x
+set m a < v
 end
-if x >= 1
-set a aa + x
+if v >= 1
+set a aa + v
 set g a - 1
 set c az
 set e g
@@ -8021,7 +8039,7 @@ call a
 set f b
 call h
 set o b
-set a aa + x
+set a aa + v
 set g a - 1
 set c a0
 set e g
@@ -8047,23 +8065,23 @@ end
 rect 0.0 24.0 28.0 g r
 set a n - 18.0
 line 28.0 24.0 28.0 a 1.0 q
-rect 3.0 cj 22.0 20.0 i
+rect 3.0 cl 22.0 20.0 i
 set aa 0
-set x aa < dq
-while x != 0
+set v aa < dv
+while v != 0
 set a aa * 22.0
-set x 26.0 + a
-set a x + 20.0
+set v 26.0 + a
+set a v + 20.0
 set g n - 18.0
 if a <= g
-ui_hit 3.0 x 22.0 20.0 a
+ui_hit 3.0 v 22.0 20.0 a
 if a == 1
 if mclick == 1
 set m aa
 call n
 else
 if aa != ao
-box 3.0 x 22.0 20.0 1.0 q
+box 3.0 v 22.0 20.0 1.0 q
 end
 end
 end
@@ -8075,45 +8093,45 @@ end
 set a a
 set m aa
 set k 3.0
-set o x
-set x a
+set o v
+set v a
 call bj
 end
 set aa aa + 1
-set x aa < dq
+set v aa < dv
 end
 call ar
 set aa b
 if aa > 0.0
-set x z - aa
+set v z - aa
 set a n - 42.0
 set g 1.0
 if a > g
 set g a
 end
-rect x 24.0 aa g r
+rect v 24.0 aa g r
 set a n - 18.0
-line x 24.0 x a 1.0 q
+line v 24.0 v a 1.0 q
 set a aa - 10.0
 set m a * 0.5
-set a x + 4.0
+set a v + 4.0
 set g aa - 8.0
 rect a 27.0 g 17.0 ae
-set a x + 5.0
-set g ci * m
+set a v + 5.0
+set g ck * m
 set j a + g
 rect j 28.0 m 15.0 i
-set g x + 4.0
+set g v + 4.0
 ui_hit g 27.0 m 17.0 j
 set a j == 1
 if a != 0
 set a mclick == 1
 end
 if a != 0
-set cr 0
+set ct 0
 set af 1
 end
-set g x + 5.0
+set g v + 5.0
 set j g + m
 ui_hit j 27.0 m 17.0 p
 set a p == 1
@@ -8121,45 +8139,45 @@ if a != 0
 set a mclick == 1
 end
 if a != 0
-set cr 1
+set ct 1
 set af 1
 end
-set a x + 10.0
-if cr == 0
+set a v + 10.0
+if ct == 0
 set g _
 else
 set g u
 end
 text a 31.0 9.0 g "Props" 1
-set a x + 10.0
+set a v + 10.0
 set g a + m
-if cr == 1
+if ct == 1
 set j _
 else
 set j u
 end
 text g 31.0 9.0 j "Layers" 1
-if cr == 0
+if ct == 0
 set a aa - 12.0
 set g a * 0.5
 set _ floor g
 set m 49.0
-set a x + 4.0
-if b6 == 1
+set a v + 4.0
+if b2 == 1
 set g "Fill"
 else
 set g "NoFill"
 end
-ui_button a m _ 16.0 g b6 j
+ui_button a m _ 16.0 g b2 j
 if j == 1
-if b6 == 1
+if b2 == 1
 set a 0
 else
 set a 1
 end
-set b6 a
-if b6 == 1
-set a b0
+set b2 a
+if b2 == 1
+set a by
 else
 set a neg 1
 end
@@ -8167,23 +8185,23 @@ set k 0
 set g a
 call u
 end
-set a x + 8.0
+set a v + 8.0
 set g a + _
-if bz == 1
+if bx == 1
 set j "Strk"
 else
 set j "NoStrk"
 end
-ui_button g m _ 16.0 j bz p
+ui_button g m _ 16.0 j bx p
 if p == 1
-if bz == 1
+if bx == 1
 set a 0
 else
 set a 1
 end
-set bz a
-if bz == 1
-set a b2
+set bx a
+if bx == 1
+set a b0
 else
 set a neg 1
 end
@@ -8192,27 +8210,27 @@ set g a
 call u
 end
 set m m + 20.0
-set a x + 4.0
-if cw == 0
+set a v + 4.0
+if cy == 0
 set g 1
 else
 set g 0
 end
 ui_button a m _ 15.0 "Set:Fill" g j
 if j == 1
-set cw 0
+set cy 0
 set af 1
 end
-set a x + 8.0
+set a v + 8.0
 set g a + _
-if cw == 1
+if cy == 1
 set j 1
 else
 set j 0
 end
 ui_button g m _ 15.0 "Set:Strk" j p
 if p == 1
-set cw 1
+set cy 1
 set af 1
 end
 set m m + 19.0
@@ -8224,21 +8242,21 @@ set k o < 12
 while k != 0
 set f o % 6
 set k o // 6
-set a x + 4.0
+set a v + 4.0
 set g d + 1.0
 set j f * g
 set g a + j
 set a k * 15.0
 set k m + a
-set c ei
+set c em
 set e o
 call a
 set f b
 rect g k d 13.0 f
-if cw == 0
-set a b0
+if cy == 0
+set a by
 else
-set a b2
+set a b0
 end
 set a a
 if f == a
@@ -8252,15 +8270,15 @@ if a != 0
 set a mclick == 1
 end
 if a != 0
-if cw == 0
-set b0 f
-set b6 1
+if cy == 0
+set by f
+set b2 1
 set k 0
 set g f
 call u
 else
-set b2 f
-set bz 1
+set b0 f
+set bx 1
 set k 1
 set g f
 call u
@@ -8270,12 +8288,12 @@ set o o + 1
 set k o < 12
 end
 set m m + 34.0
-set a x + 5.0
+set a v + 5.0
 set g m + 3.0
 set j round bu
 set p "SW:" .. j
 text a g 9.0 l p 1
-set a x + aa
+set a v + aa
 set g a - 46.0
 ui_button g m 20.0 15.0 "-" 0 j
 if j == 1
@@ -8288,7 +8306,7 @@ set k 2
 set g 0
 call u
 end
-set a x + aa
+set a v + aa
 set g a - 24.0
 ui_button g m 20.0 15.0 "+" 0 j
 if j == 1
@@ -8305,12 +8323,12 @@ set m m + 19.0
 call aa
 set k b
 if k >= 0
-set a x + 4.0
-set g x + aa
+set a v + 4.0
+set g v + aa
 set j g - 4.0
 line a m j m 1.0 q
 set m m + 4.0
-set a x + 5.0
+set a v + 5.0
 set g m + 2.0
 set c al
 set e k
@@ -8319,7 +8337,7 @@ set j b
 set p round j
 set d "X:" .. p
 text a g 9.0 u d 1
-set g x + aa
+set g v + aa
 set j g - 40.0
 ui_button j m 16.0 13.0 "-" 0 p
 set a p == 1
@@ -8339,7 +8357,7 @@ call y
 call d
 set af 1
 end
-set g x + aa
+set g v + aa
 set j g - 22.0
 ui_button j m 16.0 13.0 "+" 0 p
 set a p == 1
@@ -8359,7 +8377,7 @@ call d
 set af 1
 end
 set m m + 14.0
-set a x + 5.0
+set a v + 5.0
 set g m + 2.0
 set c am
 set e k
@@ -8368,7 +8386,7 @@ set j b
 set p round j
 set d "Y:" .. p
 text a g 9.0 u d 1
-set g x + aa
+set g v + aa
 set j g - 40.0
 ui_button j m 16.0 13.0 "-" 0 p
 set a p == 1
@@ -8388,7 +8406,7 @@ call y
 call d
 set af 1
 end
-set g x + aa
+set g v + aa
 set j g - 22.0
 ui_button j m 16.0 13.0 "+" 0 p
 set a p == 1
@@ -8408,7 +8426,7 @@ call d
 set af 1
 end
 set m m + 14.0
-set a x + 5.0
+set a v + 5.0
 set g m + 2.0
 set c at
 set e k
@@ -8417,7 +8435,7 @@ set j b
 set p round j
 set d "W:" .. p
 text a g 9.0 u d 1
-set g x + aa
+set g v + aa
 set j g - 40.0
 ui_button j m 16.0 13.0 "-" 0 p
 set a p == 1
@@ -8465,7 +8483,7 @@ call b
 call d
 set af 1
 end
-set g x + aa
+set g v + aa
 set j g - 22.0
 ui_button j m 16.0 13.0 "+" 0 p
 set a p == 1
@@ -8497,7 +8515,7 @@ call d
 set af 1
 end
 set m m + 14.0
-set a x + 5.0
+set a v + 5.0
 set g m + 2.0
 set c ap
 set e k
@@ -8506,7 +8524,7 @@ set j b
 set p round j
 set d "H:" .. p
 text a g 9.0 u d 1
-set g x + aa
+set g v + aa
 set j g - 40.0
 ui_button j m 16.0 13.0 "-" 0 p
 set a p == 1
@@ -8554,7 +8572,7 @@ call b
 call d
 set af 1
 end
-set g x + aa
+set g v + aa
 set j g - 22.0
 ui_button j m 16.0 13.0 "+" 0 p
 set a p == 1
@@ -8590,8 +8608,8 @@ set c as
 set e k
 call a
 set o b
-if o == dr
-set a x + 5.0
+if o == dw
+set a v + 5.0
 set g m + 3.0
 set c aq
 set e k
@@ -8600,7 +8618,7 @@ set j b
 set p round j
 set d "Rad:" .. p
 text a g 9.0 l d 1
-set a x + aa
+set a v + aa
 set g a - 46.0
 ui_button g m 20.0 15.0 "-" 0 j
 if j == 1
@@ -8620,11 +8638,11 @@ call b
 set c aq
 set e k
 call a
-set dg b
+set dk b
 call d
 set af 1
 end
-set a x + aa
+set a v + aa
 set g a - 24.0
 ui_button g m 20.0 15.0 "+" 0 j
 if j == 1
@@ -8644,14 +8662,14 @@ call b
 set c aq
 set e k
 call a
-set dg b
+set dk b
 call d
 set af 1
 end
 set m m + 18.0
 else
-if o == cn
-set a x + 5.0
+if o == cp
+set a v + 5.0
 set g m + 3.0
 set c ak
 set e k
@@ -8659,7 +8677,7 @@ call a
 set j b
 set p "Pts:" .. j
 text a g 9.0 l p 1
-set a x + aa
+set a v + aa
 set g a - 46.0
 ui_button g m 20.0 15.0 "-" 0 j
 if j == 1
@@ -8679,11 +8697,11 @@ call b
 set c ak
 set e k
 call a
-set dh b
+set dl b
 call d
 set af 1
 end
-set a x + aa
+set a v + aa
 set g a - 24.0
 ui_button g m 20.0 15.0 "+" 0 j
 if j == 1
@@ -8703,12 +8721,12 @@ call b
 set c ak
 set e k
 call a
-set dh b
+set dl b
 call d
 set af 1
 end
 set m m + 17.0
-set a x + 4.0
+set a v + 4.0
 set c ax
 set e k
 call a
@@ -8740,11 +8758,11 @@ call b
 set c ax
 set e k
 call a
-set dy b
+set d2 b
 call d
 set af 1
 end
-set a x + 8.0
+set a v + 8.0
 set g a + _
 ui_button g m _ 15.0 "R+15" 0 j
 if j == 1
@@ -8761,14 +8779,14 @@ call b
 set c aq
 set e k
 call a
-set dx b
+set d1 b
 call d
 set af 1
 end
 set m m + 18.0
 else
 if o == bi
-set a x + 4.0
+set a v + 4.0
 set c ak
 set e k
 call a
@@ -8800,14 +8818,14 @@ call b
 set c ak
 set e k
 call a
-set dv b
+set dz b
 call d
 set af 1
 end
 set m m + 18.0
 else
 if o == bs
-set a x + 5.0
+set a v + 5.0
 set g m + 3.0
 set c aq
 set e k
@@ -8816,7 +8834,7 @@ set j b
 set p round j
 set d "Sz:" .. p
 text a g 9.0 l d 1
-set a x + aa
+set a v + aa
 set g a - 46.0
 ui_button g m 20.0 15.0 "-" 0 j
 if j == 1
@@ -8836,13 +8854,13 @@ call b
 set c aq
 set e k
 call a
-set dw b
+set d0 b
 set j k
 call s
 call d
 set af 1
 end
-set a x + aa
+set a v + aa
 set g a - 24.0
 ui_button g m 20.0 15.0 "+" 0 j
 if j == 1
@@ -8862,7 +8880,7 @@ call b
 set c aq
 set e k
 call a
-set dw b
+set d0 b
 set j k
 call s
 call d
@@ -8873,13 +8891,13 @@ set g m + 16.0
 set j n - 18.0
 set a g <= j
 if a != 0
-set d x + 4.0
+set d v + 4.0
 ui_button d m _ 16.0 "EditTxt" 0 a
 set a a == 1
 end
 if a != 0
-set cu k
-set c by
+set cw k
+set c bw
 set e k
 call a
 set a b
@@ -8898,13 +8916,13 @@ if a <= g
 set a aa - 13.0
 set g a / 6.0
 set k floor g
-set a x + 4.0
+set a v + 4.0
 ui_button a m k 15.0 "L" 0 g
 if g == 1
 set a 0
 call t
 end
-set a x + 4.0
+set a v + 4.0
 set g k + 1.0
 set j a + g
 ui_button j m k 15.0 "C" 0 p
@@ -8912,7 +8930,7 @@ if p == 1
 set a 1
 call t
 end
-set a x + 4.0
+set a v + 4.0
 set g k + 1.0
 set j g * 2.0
 set p a + j
@@ -8921,7 +8939,7 @@ if d == 1
 set a 2
 call t
 end
-set a x + 4.0
+set a v + 4.0
 set g k + 1.0
 set j g * 3.0
 set p a + j
@@ -8930,7 +8948,7 @@ if d == 1
 set a 3
 call t
 end
-set a x + 4.0
+set a v + 4.0
 set g k + 1.0
 set j g * 4.0
 set p a + j
@@ -8939,7 +8957,7 @@ if d == 1
 set a 4
 call t
 end
-set a x + 4.0
+set a v + 4.0
 set g k + 1.0
 set j g * 5.0
 set p a + j
@@ -8949,13 +8967,13 @@ set a 5
 call t
 end
 set m m + 18.0
-set a x + 4.0
+set a v + 4.0
 ui_button a m _ 15.0 "Flip H" 0 g
 if g == 1
 set k 1
 call a_
 end
-set a x + 8.0
+set a v + 8.0
 set g a + _
 ui_button g m _ 15.0 "Flip V" 0 j
 if j == 1
@@ -8964,20 +8982,20 @@ call a_
 end
 end
 else
-set a x + 4.0
-set g x + aa
+set a v + 4.0
+set g v + aa
 set j g - 4.0
 line a m j m 1.0 q
 set m m + 5.0
-set a x + 5.0
+set a v + 5.0
 text a m 9.0 u "Artboard" 1
 set m m + 13.0
-set a x + 5.0
+set a v + 5.0
 set g m + 3.0
 set j round bb
 set p "W:" .. j
 text a g 9.0 l p 1
-set a x + aa
+set a v + aa
 set g a - 46.0
 ui_button g m 20.0 15.0 "-" 0 j
 if j == 1
@@ -8989,7 +9007,7 @@ set bb b
 call d
 set af 1
 end
-set a x + aa
+set a v + aa
 set g a - 24.0
 ui_button g m 20.0 15.0 "+" 0 j
 if j == 1
@@ -9002,12 +9020,12 @@ call d
 set af 1
 end
 set m m + 18.0
-set a x + 5.0
+set a v + 5.0
 set g m + 3.0
 set j round ba
 set p "H:" .. j
 text a g 9.0 l p 1
-set a x + aa
+set a v + aa
 set g a - 46.0
 ui_button g m 20.0 15.0 "-" 0 j
 if j == 1
@@ -9019,7 +9037,7 @@ set ba b
 call d
 set af 1
 end
-set a x + aa
+set a v + aa
 set g a - 24.0
 ui_button g m 20.0 15.0 "+" 0 j
 if j == 1
@@ -9036,18 +9054,18 @@ set g m + 16.0
 set j n - 18.0
 set a g <= j
 if a != 0
-set d x + 4.0
+set d v + 4.0
 ui_button d m _ 16.0 "Art BG" 0 a
 set a a == 1
 end
 if a != 0
-if b9 == 16777215
-set b9 1976635
+if b5 == 16777215
+set b5 1976635
 else
-if b9 == 1976635
-set b9 988970
+if b5 == 1976635
+set b5 988970
 else
-set b9 16777215
+set b5 16777215
 end
 end
 call d
@@ -9058,20 +9076,20 @@ else
 set a aa - 12.0
 set g a / 5.0
 set m floor g
-set a x + 4.0
+set a v + 4.0
 ui_button a 48.0 m 15.0 "Up" 0 g
 if g == 1
 set a 0
 call v
 end
-set a x + 5.0
+set a v + 5.0
 set g a + m
 ui_button g 48.0 m 15.0 "Dn" 0 j
 if j == 1
 set a 1
 call v
 end
-set a x + 6.0
+set a v + 6.0
 set g m * 2.0
 set j a + g
 ui_button j 48.0 m 15.0 "Top" 0 p
@@ -9079,7 +9097,7 @@ if p == 1
 set a 2
 call v
 end
-set a x + 7.0
+set a v + 7.0
 set g m * 3.0
 set j a + g
 ui_button j 48.0 m 15.0 "Bot" 0 p
@@ -9087,7 +9105,7 @@ if p == 1
 set a 3
 call v
 end
-set a x + 8.0
+set a v + 8.0
 set g m * 4.0
 set j a + g
 ui_button j 48.0 m 15.0 "Del" 0 p
@@ -9111,7 +9129,7 @@ end
 set k j
 set a mwheel != 0
 if a != 0
-set a mx >= x
+set a mx >= v
 if a != 0
 set a my >= m
 if a != 0
@@ -9122,24 +9140,24 @@ end
 end
 if a != 0
 set a mwheel * 18.0
-set d c5 - a
+set d c7 - a
 set a 0.0
 set f k
 call e
-set c5 b
+set c7 b
 end
-set d c5
+set d c7
 set a 0.0
 set f k
 call e
-set c5 b
+set c7 b
 set k 0
 set o ai - 1
 set a o >= 0
 while a != 0
 set a k * 18.0
 set g m + a
-set f g - c5
+set f g - c7
 set g m - 2.0
 set a f >= g
 if a != 0
@@ -9152,7 +9170,7 @@ set c ar
 set e o
 call a
 set d b
-set a x + 4.0
+set a v + 4.0
 set g aa - 8.0
 if d == 1
 set j i
@@ -9170,7 +9188,7 @@ set e o
 call a
 set a b
 else
-set c bx
+set c bv
 set e o
 call a
 set a b
@@ -9179,7 +9197,7 @@ set s a
 if s < 0
 set s l
 end
-set a x + 7.0
+set a v + 7.0
 set g f + 4.0
 rect a g 8.0 8.0 s
 set c as
@@ -9187,13 +9205,13 @@ set e o
 call a
 set a b
 set y "Rect"
-if a == de
+if a == di
 set y "Ellip"
 else
 if a == bi
 set y "Line"
 else
-if a == cn
+if a == cp
 set c ax
 set e o
 call a
@@ -9225,15 +9243,15 @@ else
 set a u
 end
 set s a
-set a x + 18.0
+set a v + 18.0
 set g f + 4.0
 set j y .. "#"
 set p o + 1
 set d j .. p
 text a g 9.0 s d 1
-set a x + aa
+set a v + aa
 set s a - 36.0
-set a x + aa
+set a v + aa
 set d a - 20.0
 set a f + 1.0
 set c bn
@@ -9299,7 +9317,7 @@ call b
 call d
 set af 1
 else
-set g x + 4.0
+set g v + 4.0
 set j aa - 42.0
 ui_hit g f j 16.0 p
 set a p == 1
@@ -9347,38 +9365,38 @@ end
 rect 0.0 0.0 z 24.0 r
 line 0.0 24.0 z 24.0 1.0 q
 set _ 4.0
-if ca > 0.0
+if b9 > 0.0
 set a "Sure?"
 else
 set a "New"
 end
-set x a
-if ca > 0.0
+set v a
+if b9 > 0.0
 set a 1
 else
 set a 0
 end
-ui_button _ 3.0 32.0 18.0 x a g
+ui_button _ 3.0 32.0 18.0 v a g
 if g == 1
 set a cg == 1
 if a != 0
-set a ca <= 0.0
+set a b9 <= 0.0
 end
 if a != 0
-set ca 3.0
+set b9 3.0
 set o "Click New again to discard"
 set k 3.0
 call j
 else
-set ca 0.0
+set b9 0.0
 call as
 end
 end
 set _ _ + 35.0
 ui_button _ 3.0 34.0 18.0 "Open" 0 a
 if a == 1
-if b3 != ""
-set a b3
+if b1 != ""
+set a b1
 else
 set a "/home/user/poster.vec"
 end
@@ -9389,8 +9407,8 @@ end
 set _ _ + 37.0
 ui_button _ 3.0 34.0 18.0 "Save" 0 a
 if a == 1
-if b3 != ""
-set x b3
+if b1 != ""
+set v b1
 call az
 else
 set k 2
@@ -9409,25 +9427,25 @@ if a == 1
 call a4
 end
 set _ _ + 37.0
-ui_button _ 3.0 32.0 18.0 "Grid" cq a
+ui_button _ 3.0 32.0 18.0 "Grid" cs a
 if a == 1
-if cq == 1
+if cs == 1
 set a 0
 else
 set a 1
 end
-set cq a
+set cs a
 set af 1
 end
 set _ _ + 35.0
-ui_button _ 3.0 34.0 18.0 "Snap" dn a
+ui_button _ 3.0 34.0 18.0 "Snap" dr a
 if a == 1
-if dn == 1
+if dr == 1
 set a 0
 else
 set a 1
 end
-set dn a
+set dr a
 set af 1
 end
 set _ _ + 37.0
@@ -9445,8 +9463,8 @@ set af 1
 end
 set _ _ + 20.0
 set a bg * 100.0
-set x round a
-set a x .. "%"
+set v round a
+set a v .. "%"
 ui_button _ 3.0 36.0 18.0 a 0 g
 if g == 1
 set bg 1.0
@@ -9465,26 +9483,26 @@ end
 set _ _ + 20.0
 ui_button _ 3.0 26.0 18.0 "Fit" 0 a
 if a == 1
-call ag
+call ah
 end
 end
 set a z - 26.0
-if dl == 1
+if dp == 1
 set g ">>"
 else
 set g "<<"
 end
 ui_button a 3.0 22.0 18.0 g 0 j
 if j == 1
-if dl == 1
+if dp == 1
 set a 0
 else
 set a 1
 end
-set dl a
+set dp a
 set af 1
 end
-if cb != 0
+if b_ != 0
 set a z - 28.0
 set g a - aa
 set j 60.0
@@ -9500,12 +9518,12 @@ set j g
 end
 box 28.0 25.0 j 20.0 1.0 i
 set ae "Open:"
-if cb == 2
+if b_ == 2
 set ae "Save:"
 else
-set a cb == 3
+set a b_ == 3
 if a == 0
-set a cb == 4
+set a b_ == 4
 end
 if a != 0
 set ae "Text:"
@@ -9523,31 +9541,31 @@ set a n - 18.0
 set g n - 18.0
 line 0.0 a z g 1.0 q
 set q "Select(V)"
-if ao == dc
+if ao == dg
 set q "Rect(R)"
 else
-if ao == cx
+if ao == cz
 set q "Ellipse(O)"
 else
-if ao == cm
+if ao == co
 set q "Line(L)"
 else
-if ao == cy
+if ao == c0
 set q "Poly/Star(P)"
 else
-if ao == b1
+if ao == bz
 set q "Pen(B)"
 else
-if ao == da
+if ao == de
 set q "Free(F)"
 else
-if ao == dd
+if ao == dh
 set q "Text(T)"
 else
-if ao == c_
+if ao == dd
 set q "Drop(I)"
 else
-if ao == db
+if ao == df
 set q "Hand(H)"
 end
 end
@@ -9561,17 +9579,17 @@ end
 call _
 set i b
 set a q .. " | "
-set g round d4
+set g round d8
 set j a .. g
 set p j .. ","
-set d round d5
+set d round d9
 set a p .. d
 set j a .. " | Obj:"
 set a j .. ai
 set q a .. " Sel:"
 set i q .. i
-if do != ""
-set a do .. " | "
+if ds != ""
+set a ds .. " | "
 set i a .. i
 end
 set a z - 12.0
@@ -9590,17 +9608,17 @@ set g b
 text 6.0 a 9.0 l g 1
 end
 sub f
-arr_len c0
-set c c0 + 1
-set ej c + 3
-set c2 c0 + 3
-set c2 c2 + an
-arr_resize c2
+arr_len c2
+set c c2 + 1
+set en c + 3
+set c4 c2 + 3
+set c4 c4 + an
+arr_resize c4
 arr_set c 0
 set bj c + 1
 arr_set bj an
 set bj c + 2
-arr_set bj ej
+arr_set bj en
 set b c
 end
 sub c
@@ -9608,31 +9626,31 @@ arr_get c bo
 set bj c + 1
 arr_get bj an
 set bj c + 2
-arr_get bj cc
+arr_get bj ca
 if bo >= an
-set df an * 2
-if df < 4
-set df 4
+set dj an * 2
+if dj < 4
+set dj 4
 end
-arr_len c0
-set ds c0 + 1
-set c2 c0 + df
-arr_resize c2
-set c1 0
-while c1 < bo
-set el cc + c1
-set ek ds + c1
-arr_get el em
-arr_set ek em
-set c1 c1 + 1
+arr_len c2
+set dx c2 + 1
+set c4 c2 + dj
+arr_resize c4
+set c3 0
+while c3 < bo
+set ep ca + c3
+set eo dx + c3
+arr_get ep eq
+arr_set eo eq
+set c3 c3 + 1
 end
 set bj c + 1
-arr_set bj df
+arr_set bj dj
 set bj c + 2
-arr_set bj ds
-set cc ds
+arr_set bj dx
+set ca dx
 end
-set ch cc + bo
+set ch ca + bo
 arr_set ch t
 set bo bo + 1
 arr_set c bo
@@ -9643,8 +9661,8 @@ if e < 0
 set e bo + e
 end
 set bj c + 2
-arr_get bj cc
-set ch cc + e
+arr_get bj ca
+set ch ca + e
 arr_get ch b
 end
 sub b
@@ -9653,8 +9671,8 @@ if e < 0
 set e bo + e
 end
 set bj c + 2
-arr_get bj cc
-set ch cc + e
+arr_get bj ca
+set ch ca + e
 arr_set ch t
 end
 sub bu
@@ -9662,8 +9680,8 @@ arr_get c bo
 if bo > 0
 set bo bo - 1
 set bj c + 2
-arr_get bj cc
-set ch cc + bo
+arr_get bj ca
+set ch ca + bo
 arr_get ch b
 arr_set c bo
 else

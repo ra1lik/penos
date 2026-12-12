@@ -483,6 +483,73 @@ class V097ReleaseTests(unittest.TestCase):
         self.assertEqual(vm.stage_lists["WIN_TITLE"][vec_slot - 1], "Vector - poster.vec")
         self.assertEqual(vm.target_lists["Runtime"]["PROC_ARG"][2], "/home/user/poster.vec")
 
+    def test_7_arrow_tip_and_drag_resize_stability(self) -> None:
+        h = _VectorAppHarness(self.vector_ps)
+
+        # 1) Arrow shaft must stop strictly behind arrowhead tip at 400% zoom (no protruding cap)
+        h.key("l")
+        h.drag_doc(40.0, 50.0, 140.0, 70.0)
+        h.vm.vars["cam_zoom"] = 4.0
+        h.vm.vars["cam_zoom_tgt"] = 4.0
+        h.draw()
+        # tris[0] = arrowhead on canvas, tris[1] = Select cursor glyph on left rail
+        self.assertEqual(len(h.vm.tris), 2)
+        tip_x, tip_y = float(h.vm.tris[0][0]), float(h.vm.tris[0][1])
+        # Find the shaft line (drawn with st_w = 2 * 4 = 8.0)
+        shafts = [d for d in h.vm.draws if d[0] == "LINE" and float(d[5]) >= 7.5]
+        self.assertEqual(len(shafts), 1)
+        end_x, end_y = float(shafts[0][3]), float(shafts[0][4])
+        dist_to_tip = math.hypot(tip_x - end_x, tip_y - end_y)
+        self.assertGreater(dist_to_tip, 4.0)  # strictly behind tip by > st_w * 0.5
+
+        # Reset zoom for rect resize & center-snap tests
+        h.vm.vars["cam_zoom"] = 1.0
+        h.vm.vars["cam_zoom_tgt"] = 1.0
+        h.key("r")
+        h.drag_doc(20.0, 20.0, 80.0, 60.0)
+        h.key("v")
+        h.click_doc(50.0, 40.0)
+
+        # 2) Multi-frame handle resize stability (stationary held mouse must produce zero oscillation)
+        sx_se, sy_se = h.doc_to_scr(80.0, 60.0)
+        sx_dst, sy_dst = h.doc_to_scr(115.0, 95.0)
+        h.step(mx=sx_se, my=sy_se, mclick=1, mdown=1)
+        h.draw()
+        h.step(mx=sx_dst, my=sy_dst, mdown=1)
+        h.draw()
+        w0 = float(h.get_list("obj_w")[1])
+        h0 = float(h.get_list("obj_h")[1])
+        for _ in range(5):
+            h.step(mx=sx_dst, my=sy_dst, mdown=1)
+            h.draw()
+            self.assertAlmostEqual(float(h.get_list("obj_w")[1]), w0, places=4)
+            self.assertAlmostEqual(float(h.get_list("obj_h")[1]), h0, places=4)
+        h.step(mx=sx_dst, my=sy_dst, mdown=0, mrelease=1)
+        h.draw()
+
+        # 3) Multi-frame center-snap move stability (held near artboard center 160,100 must not jitter)
+        cx_obj = float(h.get_list("obj_x")[1]) + float(h.get_list("obj_w")[1]) * 0.5
+        cy_obj = float(h.get_list("obj_y")[1]) + float(h.get_list("obj_h")[1]) * 0.5
+        sx_pick, sy_pick = h.doc_to_scr(cx_obj, cy_obj)
+        sx_near_ctr, sy_near_ctr = h.doc_to_scr(162.0, 102.0)  # within 4px snap zone of (160, 100)
+        h.step(mx=sx_pick, my=sy_pick, mclick=1, mdown=1)
+        h.draw()
+        h.step(mx=sx_near_ctr, my=sy_near_ctr, mdown=1)
+        h.draw()
+        self.assertEqual(int(h.vm.vars["guide_cx"]), 1)
+        self.assertEqual(int(h.vm.vars["guide_cy"]), 1)
+        x_snap = float(h.get_list("obj_x")[1])
+        y_snap = float(h.get_list("obj_y")[1])
+        for _ in range(5):
+            h.step(mx=sx_near_ctr, my=sy_near_ctr, mdown=1)
+            h.draw()
+            self.assertEqual(int(h.vm.vars["guide_cx"]), 1)
+            self.assertEqual(int(h.vm.vars["guide_cy"]), 1)
+            self.assertAlmostEqual(float(h.get_list("obj_x")[1]), x_snap, places=4)
+            self.assertAlmostEqual(float(h.get_list("obj_y")[1]), y_snap, places=4)
+        h.step(mx=sx_near_ctr, my=sy_near_ctr, mdown=0, mrelease=1)
+        h.draw()
+
 
 if __name__ == "__main__":
     unittest.main()
