@@ -25,7 +25,7 @@ class V068OptimizationTests(unittest.TestCase):
         cls.report = validate_project(cls.proj_dict)
 
     def test_twconfig_preserved_comments_stripped_and_no_dangling_refs(self) -> None:
-        self.assertEqual(OS_VERSION, "0.9.3")
+        self.assertEqual(OS_VERSION, "0.9.4")
         targets = self.proj_dict["targets"]
         stage = targets[0]
 

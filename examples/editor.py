@@ -1,4 +1,4 @@
-"""PenOS v0.9.3 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
+"""PenOS v0.9.4 Text Editor built natively on PenPy (ui.*, gfx.*, inp.*, sys.*, vfs.*)."""
 # @pkg name=Editor icon=edit bin=/bin/editor.ps
 from penos import app, gfx, inp, sys, ui, vfs, abs, floor, min, max
 
@@ -24,6 +24,7 @@ ord_sc: int = 0
 ord_el: int = 0
 ord_ec: int = 0
 
+scroll_x: int = 0
 scroll_y: float = 0.0
 scroll_target: float = 0.0
 sb_drag: int = 0
@@ -36,11 +37,30 @@ WORD_CHARS: str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345678
 last_click_t: float = -10.0
 last_click_l: int = -1
 last_click_c: int = -1
+click_cnt: int = 0
 dbl_s: float = 0.35
+drag_al: int = 0
+drag_as: int = 0
+drag_ae: int = 0
+wb_s: int = 0
+wb_e: int = 0
+m_row: int = 0
+m_col: int = 0
 
-prompt_mode: int = 0  # 0=off, 1=open, 2=save_as
+MAX_HIST: int = 32
+undo_txt: list[str] = []
+undo_l: list[int] = []
+undo_c: list[int] = []
+redo_txt: list[str] = []
+redo_l: list[int] = []
+redo_c: list[int] = []
+saved_txt: str = ""
+
+prompt_mode: int = 0  # 0=off, 1=open, 2=save_as, 3=find
 prompt_buf: str = ""
 prompt_cur: int = 0
+search_last: str = ""
+open_confirm_t: float = 0.0
 
 prev_w: float = 0.0
 prev_h: float = 0.0
@@ -49,10 +69,10 @@ prev_mx: float = -1.0
 prev_my: float = -1.0
 
 
-def set_status(msg: str) -> None:
+def set_status(msg: str, dur: float = 2.0) -> None:
     global status_msg, status_t, need_redraw
     status_msg = msg
-    status_t = 2.0
+    status_t = dur
     need_redraw = 1
 
 
@@ -104,7 +124,7 @@ def clamp_float(val: float, lo: float, hi: float) -> float:
 
 
 def ensure_visible() -> None:
-    global scroll_target
+    global scroll_target, scroll_x
     view_h = max(15.0, sys.h - 42.0)
     max_scr = max(0.0, len(lines) * 15.0 - view_h)
     cy_top = cur_l * 15.0
@@ -115,9 +135,20 @@ def ensure_visible() -> None:
         scroll_target = cy_bot - view_h
     scroll_target = clamp_float(scroll_target, 0.0, max_scr)
 
+    max_cols = max(4, floor((sys.w - 44.0) / 8.0))
+    if cur_c < scroll_x:
+        scroll_x = cur_c
+    elif cur_c > scroll_x + max_cols:
+        scroll_x = cur_c - max_cols
+    if sel_active == 1 and sel_al == cur_l:
+        s_min = min(sel_ac, cur_c)
+        if cur_c - s_min <= max_cols and s_min < scroll_x:
+            scroll_x = s_min
+    if scroll_x < 0:
+        scroll_x = 0
 
-def load_text(raw: str) -> None:
-    global cur_l, cur_c, sel_active, scroll_y, scroll_target, sb_drag, modified
+
+def split_into_lines(raw: str) -> None:
     lines.clear()
     n = len(raw)
     if n == 0:
@@ -132,13 +163,104 @@ def load_text(raw: str) -> None:
             else:
                 lines.append(raw[pos:idx])
                 pos = idx + 1
+
+
+def clear_history() -> None:
+    undo_txt.clear()
+    undo_l.clear()
+    undo_c.clear()
+    redo_txt.clear()
+    redo_l.clear()
+    redo_c.clear()
+
+
+def push_hist(t_arr: list[str], l_arr: list[int], c_arr: list[int], snap: str, rl: int, rc: int) -> None:
+    if len(t_arr) >= MAX_HIST:
+        i = 0
+        while i + 1 < MAX_HIST:
+            t_arr[i] = t_arr[i + 1]
+            l_arr[i] = l_arr[i + 1]
+            c_arr[i] = c_arr[i + 1]
+            i += 1
+        t_arr[MAX_HIST - 1] = snap
+        l_arr[MAX_HIST - 1] = rl
+        c_arr[MAX_HIST - 1] = rc
+    else:
+        t_arr.append(snap)
+        l_arr.append(rl)
+        c_arr.append(rc)
+
+
+def push_undo() -> None:
+    redo_txt.clear()
+    redo_l.clear()
+    redo_c.clear()
+    push_hist(undo_txt, undo_l, undo_c, join_lines(), cur_l, cur_c)
+
+
+def restore_snapshot(snap: str, nl: int, nc: int) -> None:
+    global cur_l, cur_c, sel_active, dragging_sel, modified, open_confirm_t, need_redraw
+    split_into_lines(snap)
+    cur_l = nl
+    cur_c = nc
+    sel_active = 0
+    dragging_sel = 0
+    open_confirm_t = 0.0
+    clamp_cursor()
+    modified = 0 if snap == saved_txt else 1
+    ensure_visible()
+    update_title()
+    need_redraw = 1
+
+
+def do_undo() -> None:
+    if len(undo_txt) == 0:
+        set_status("Nothing to undo")
+        return
+    push_hist(redo_txt, redo_l, redo_c, join_lines(), cur_l, cur_c)
+    last_i = len(undo_txt) - 1
+    snap = undo_txt[last_i]
+    nl = undo_l[last_i]
+    nc = undo_c[last_i]
+    undo_txt.pop()
+    undo_l.pop()
+    undo_c.pop()
+    restore_snapshot(snap, nl, nc)
+    set_status("Undo")
+
+
+def do_redo() -> None:
+    if len(redo_txt) == 0:
+        set_status("Nothing to redo")
+        return
+    push_hist(undo_txt, undo_l, undo_c, join_lines(), cur_l, cur_c)
+    last_i = len(redo_txt) - 1
+    snap = redo_txt[last_i]
+    nl = redo_l[last_i]
+    nc = redo_c[last_i]
+    redo_txt.pop()
+    redo_l.pop()
+    redo_c.pop()
+    restore_snapshot(snap, nl, nc)
+    set_status("Redo")
+
+
+def load_text(raw: str) -> None:
+    global cur_l, cur_c, sel_active, dragging_sel, scroll_x, scroll_y, scroll_target, sb_drag, modified, saved_txt, open_confirm_t, click_cnt
+    split_into_lines(raw)
     cur_l = 0
     cur_c = 0
     sel_active = 0
+    dragging_sel = 0
+    scroll_x = 0
     scroll_y = 0.0
     scroll_target = 0.0
     sb_drag = 0
     modified = 0
+    saved_txt = raw
+    open_confirm_t = 0.0
+    click_cnt = 0
+    clear_history()
 
 
 def join_lines() -> str:
@@ -174,13 +296,16 @@ def open_file(path: str) -> None:
 
 
 def save_file(path: str) -> None:
-    global file_path, modified, need_redraw
+    global file_path, modified, saved_txt, open_confirm_t, need_redraw
     if path == "":
         return
     file_path = path
-    vfs.write(file_path, join_lines(), 0)
+    full_txt = join_lines()
+    vfs.write(file_path, full_txt, 0)
     if sys.err == 0:
         modified = 0
+        saved_txt = full_txt
+        open_confirm_t = 0.0
         update_title()
         set_status("Saved")
     else:
@@ -203,7 +328,7 @@ def get_sel_text() -> str:
     return out
 
 
-def delete_sel() -> None:
+def delete_sel_raw() -> None:
     global cur_l, cur_c, sel_active, modified
     if sel_active == 0:
         return
@@ -236,10 +361,11 @@ def delete_sel() -> None:
 
 def insert_text(txt: str) -> None:
     global cur_l, cur_c, modified
-    if sel_active == 1:
-        delete_sel()
     if txt == "":
         return
+    push_undo()
+    if sel_active == 1:
+        delete_sel_raw()
     ln = lines[cur_l]
     before = ln[:cur_c]
     after = ln[cur_c:]
@@ -311,20 +437,25 @@ def do_copy() -> None:
     set_status("Copied")
 
 
+def remove_line_at(row: int) -> None:
+    n = len(lines)
+    i = row
+    while i + 1 < n:
+        lines[i] = lines[i + 1]
+        i += 1
+    lines.pop()
+
+
 def do_cut() -> None:
     global modified, cur_c, cur_l
+    push_undo()
     if sel_active == 1:
         sys.clip_set(get_sel_text())
-        delete_sel()
+        delete_sel_raw()
     else:
         sys.clip_set(lines[cur_l])
-        n = len(lines)
-        if n > 1:
-            i = cur_l
-            while i + 1 < n:
-                lines[i] = lines[i + 1]
-                i += 1
-            lines.pop()
+        if len(lines) > 1:
+            remove_line_at(cur_l)
             if cur_l >= len(lines):
                 cur_l = len(lines) - 1
             cur_c = 0
@@ -332,6 +463,7 @@ def do_cut() -> None:
             lines[0] = ""
             cur_c = 0
         modified = 1
+        ensure_visible()
         update_title()
     set_status("Cut")
 
@@ -344,10 +476,16 @@ def do_paste() -> None:
 
 
 def start_prompt(mode: int) -> None:
-    global prompt_mode, prompt_buf, prompt_cur, need_redraw
+    global prompt_mode, prompt_buf, prompt_cur, status_msg, status_t, need_redraw
     prompt_mode = mode
-    prompt_buf = file_path if file_path != "" else "/home/user/"
-    prompt_cur = len(prompt_buf)
+    if mode == 3:
+        prompt_buf = ""
+        prompt_cur = 0
+        status_msg = ""
+        status_t = 0.0
+    else:
+        prompt_buf = file_path if file_path != "" else "/home/user/"
+        prompt_cur = len(prompt_buf)
     need_redraw = 1
 
 
@@ -365,9 +503,84 @@ def confirm_prompt() -> None:
 
 
 def cancel_prompt() -> None:
-    global prompt_mode, need_redraw
+    global prompt_mode, status_msg, status_t, need_redraw
+    if prompt_mode == 3 and status_msg == "Not found":
+        status_msg = ""
+        status_t = 0.0
     prompt_mode = 0
     need_redraw = 1
+
+
+def request_open() -> None:
+    global open_confirm_t, status_msg, status_t, need_redraw
+    if modified == 1 and open_confirm_t <= 0.0:
+        open_confirm_t = 3.0
+        set_status("Unsaved! Click Open again", 3.0)
+        return
+    open_confirm_t = 0.0
+    status_msg = ""
+    status_t = 0.0
+    start_prompt(1)
+
+
+def do_find(next_only: int) -> None:
+    global search_last, cur_l, cur_c, sel_active, sel_al, sel_ac, status_msg, status_t, need_redraw
+    q = prompt_buf
+    if q == "" and next_only == 1 and search_last != "":
+        q = search_last
+    if q == "":
+        sel_active = 0
+        status_msg = ""
+        status_t = 0.0
+        need_redraw = 1
+        return
+    search_last = q
+    if sel_active == 1:
+        norm_sel()
+        sl = ord_sl
+        sc = ord_sc + 1 if next_only == 1 else ord_sc
+    else:
+        sl = cur_l
+        sc = cur_c
+    qlen = len(q)
+    n = len(lines)
+    found = 0
+    fl = 0
+    fc = 0
+    li = sl
+    while li < n:
+        c0 = sc if li == sl else 0
+        idx = lines[li].find(q, c0)
+        if idx >= 0:
+            found = 1
+            fl = li
+            fc = idx
+            break
+        li += 1
+    if found == 0:
+        li = 0
+        while li <= sl:
+            idx = lines[li].find(q, 0)
+            if idx >= 0:
+                if li < sl or idx < sc:
+                    found = 1
+                    fl = li
+                    fc = idx
+                    break
+            li += 1
+    if found == 1:
+        sel_al = fl
+        sel_ac = fc
+        cur_l = fl
+        cur_c = fc + qlen
+        sel_active = 1
+        status_msg = ""
+        status_t = 0.0
+        ensure_visible()
+        need_redraw = 1
+    else:
+        sel_active = 0
+        set_status("Not found")
 
 
 def is_word_char(ch: str) -> int:
@@ -376,15 +589,13 @@ def is_word_char(ch: str) -> int:
     return 1 if WORD_CHARS.find(ch, 0) >= 0 else 0
 
 
-def select_word_at(row: int, col: int) -> None:
-    global cur_l, cur_c, sel_active, sel_al, sel_ac, need_redraw
+def word_bounds_at(row: int, col: int) -> None:
+    global wb_s, wb_e
     ln = lines[row]
     ln_len = len(ln)
     if ln_len <= 0:
-        cur_l = row
-        cur_c = 0
-        sel_active = 0
-        need_redraw = 1
+        wb_s = 0
+        wb_e = 0
         return
     idx = col
     if idx >= ln_len:
@@ -401,12 +612,169 @@ def select_word_at(row: int, col: int) -> None:
     else:
         s = idx
         e = idx + 1
+    wb_s = s
+    wb_e = e
+
+
+def select_word_at(row: int, col: int) -> None:
+    global cur_l, cur_c, sel_active, sel_al, sel_ac, drag_al, drag_as, drag_ae, need_redraw
+    word_bounds_at(row, col)
+    drag_al = row
+    drag_as = wb_s
+    drag_ae = wb_e
     sel_al = row
-    sel_ac = s
+    sel_ac = wb_s
     cur_l = row
-    cur_c = e
-    sel_active = 1 if e > s else 0
+    cur_c = wb_e
+    sel_active = 1 if wb_e > wb_s else 0
+    ensure_visible()
     need_redraw = 1
+
+
+def select_line_at(row: int) -> None:
+    global cur_l, cur_c, sel_active, sel_al, sel_ac, drag_al, drag_as, drag_ae, need_redraw
+    ln_len = len(lines[row])
+    drag_al = row
+    drag_as = 0
+    drag_ae = ln_len
+    sel_al = row
+    sel_ac = 0
+    cur_l = row
+    cur_c = ln_len
+    sel_active = 1 if ln_len > 0 else 0
+    ensure_visible()
+    need_redraw = 1
+
+
+def word_left_col(ln: str, col: int) -> int:
+    c = col
+    while c > 0 and is_word_char(ln[c - 1]) == 0:
+        c -= 1
+    while c > 0 and is_word_char(ln[c - 1]) == 1:
+        c -= 1
+    return c
+
+
+def word_right_col(ln: str, col: int) -> int:
+    ln_len = len(ln)
+    c = col
+    while c < ln_len and is_word_char(ln[c]) == 0:
+        c += 1
+    while c < ln_len and is_word_char(ln[c]) == 1:
+        c += 1
+    return c
+
+
+def move_word_left() -> None:
+    global cur_l, cur_c
+    if cur_c > 0:
+        cur_c = word_left_col(lines[cur_l], cur_c)
+    elif cur_l > 0:
+        cur_l -= 1
+        cur_c = len(lines[cur_l])
+
+
+def move_word_right() -> None:
+    global cur_l, cur_c
+    ln = lines[cur_l]
+    if cur_c < len(ln):
+        cur_c = word_right_col(ln, cur_c)
+    elif cur_l + 1 < len(lines):
+        cur_l += 1
+        cur_c = 0
+
+
+def do_backspace(by_word: int) -> None:
+    global cur_l, cur_c, modified, need_redraw
+    if sel_active == 1:
+        push_undo()
+        delete_sel_raw()
+    elif cur_c > 0:
+        push_undo()
+        ln = lines[cur_l]
+        nc = word_left_col(ln, cur_c) if by_word == 1 else cur_c - 1
+        lines[cur_l] = ln[:nc] + ln[cur_c:]
+        cur_c = nc
+        modified = 1
+        ensure_visible()
+        update_title()
+    elif cur_l > 0:
+        push_undo()
+        prev_len = len(lines[cur_l - 1])
+        lines[cur_l - 1] = lines[cur_l - 1] + lines[cur_l]
+        remove_line_at(cur_l)
+        cur_l -= 1
+        cur_c = prev_len
+        modified = 1
+        ensure_visible()
+        update_title()
+    need_redraw = 1
+
+
+def do_delete(by_word: int) -> None:
+    global modified, need_redraw
+    if sel_active == 1:
+        push_undo()
+        delete_sel_raw()
+    elif cur_c < len(lines[cur_l]):
+        push_undo()
+        ln = lines[cur_l]
+        nc = word_right_col(ln, cur_c) if by_word == 1 else cur_c + 1
+        lines[cur_l] = ln[:cur_c] + ln[nc:]
+        modified = 1
+        ensure_visible()
+        update_title()
+    elif cur_l + 1 < len(lines):
+        push_undo()
+        lines[cur_l] = lines[cur_l] + lines[cur_l + 1]
+        remove_line_at(cur_l + 1)
+        modified = 1
+        update_title()
+    need_redraw = 1
+
+
+def move_nav(k: str, by_word: int, with_shift: int) -> None:
+    global cur_l, cur_c, sel_active, sel_al, sel_ac, need_redraw
+    if with_shift == 1:
+        if sel_active == 0:
+            sel_al = cur_l
+            sel_ac = cur_c
+    else:
+        sel_active = 0
+    if k == "left":
+        if by_word == 1:
+            move_word_left()
+        elif cur_c > 0:
+            cur_c -= 1
+        elif cur_l > 0:
+            cur_l -= 1
+            cur_c = len(lines[cur_l])
+    elif k == "right":
+        if by_word == 1:
+            move_word_right()
+        elif cur_c < len(lines[cur_l]):
+            cur_c += 1
+        elif cur_l + 1 < len(lines):
+            cur_l += 1
+            cur_c = 0
+    elif k == "up":
+        if cur_l > 0:
+            cur_l -= 1
+            cur_c = min(cur_c, len(lines[cur_l]))
+    elif k == "down":
+        if cur_l + 1 < len(lines):
+            cur_l += 1
+            cur_c = min(cur_c, len(lines[cur_l]))
+    if with_shift == 1:
+        sel_active = 1 if (cur_l != sel_al or cur_c != sel_ac) else 0
+    ensure_visible()
+    need_redraw = 1
+
+
+def snap_mouse_pos() -> None:
+    global m_row, m_col
+    m_row = max(0, min(len(lines) - 1, floor((inp.my - 41.0 + scroll_y) / 15.0)))
+    m_col = max(0, min(len(lines[m_row]), scroll_x + floor((inp.mx - 32.0 + 4.0) / 8.0)))
 
 
 def do_save() -> None:
@@ -417,7 +785,12 @@ def do_save() -> None:
 
 
 def init() -> None:
-    global need_redraw
+    global dbl_s, need_redraw
+    d_cfg = sys.cfg_get("dblclick_ms")
+    if d_cfg != "":
+        v = int(d_cfg)
+        if 150 <= v <= 1000:
+            dbl_s = v / 1000.0
     if sys.arg != "":
         open_file(sys.arg)
     else:
@@ -427,9 +800,10 @@ def init() -> None:
 
 
 def tick() -> None:
-    global status_t, status_msg, need_redraw, pending_act
-    global cur_l, cur_c, sel_active, sel_al, sel_ac, dragging_sel, scroll_y, scroll_target, sb_drag, sb_hover, sb_off, modified
-    global last_click_t, last_click_l, last_click_c
+    global status_t, status_msg, open_confirm_t, need_redraw, pending_act
+    global cur_l, cur_c, sel_active, sel_al, sel_ac, dragging_sel, drag_al, drag_as, drag_ae
+    global scroll_x, scroll_y, scroll_target, sb_drag, sb_hover, sb_off, modified
+    global last_click_t, last_click_l, last_click_c, click_cnt
     global prompt_mode, prompt_buf, prompt_cur
     global prev_w, prev_h, prev_foc, prev_mx, prev_my
 
@@ -452,6 +826,12 @@ def tick() -> None:
         if status_t <= 0.0:
             status_t = 0.0
             status_msg = ""
+            need_redraw = 1
+
+    if open_confirm_t > 0.0:
+        open_confirm_t -= dt
+        if open_confirm_t <= 0.0:
+            open_confirm_t = 0.0
             need_redraw = 1
 
     view_h = max(15.0, sys.h - 42.0)
@@ -526,36 +906,87 @@ def tick() -> None:
             need_redraw = 1
 
     # Mouse click & drag in text area
-    if sb_consumed == 0 and inp.mclick == 1 and inp.my >= 40.0 and inp.my < sys.h and inp.mx < sys.w - 12.0:
-        row = floor((inp.my - 41.0 + scroll_y) / 15.0)
-        row = max(0, min(len(lines) - 1, row))
-        col = floor((inp.mx - 32.0 + 4.0) / 8.0)
-        col = max(0, min(len(lines[row]), col))
-        now = sys.time
-        if row == last_click_l and abs(col - last_click_c) <= 1 and (now - last_click_t) <= dbl_s:
-            select_word_at(row, col)
-            dragging_sel = 0
+    is_shift_click = 1 if (inp.mshift == 1 or (inp.mclick == 1 and inp.shift == 1)) else 0
+    if sb_consumed == 0 and (inp.mclick == 1 or inp.mshift == 1) and inp.my >= 40.0 and inp.my < sys.h and inp.mx < sys.w - 12.0:
+        if prompt_mode == 3:
+            cancel_prompt()
+        snap_mouse_pos()
+        if is_shift_click == 1:
+            if sel_active == 0:
+                sel_al = cur_l
+                sel_ac = cur_c
+            cur_l = m_row
+            cur_c = m_col
+            sel_active = 1 if (cur_l != sel_al or cur_c != sel_ac) else 0
+            dragging_sel = 1
+            click_cnt = 0
             last_click_l = -1
             last_click_t = -10.0
-        else:
-            cur_l = row
-            cur_c = col
-            sel_al = row
-            sel_ac = col
-            sel_active = 0
-            dragging_sel = 1
-            last_click_t = now
-            last_click_l = row
-            last_click_c = col
+            ensure_visible()
             need_redraw = 1
-    elif sb_drag == 0 and dragging_sel == 1 and inp.mdown == 1:
-        row = floor((inp.my - 41.0 + scroll_y) / 15.0)
-        row = max(0, min(len(lines) - 1, row))
-        col = floor((inp.mx - 32.0 + 4.0) / 8.0)
-        col = max(0, min(len(lines[row]), col))
-        if row != cur_l or col != cur_c:
-            cur_l = row
-            cur_c = col
+        else:
+            now = sys.time
+            if m_row == last_click_l and abs(m_col - last_click_c) <= 2 and (now - last_click_t) <= dbl_s:
+                click_cnt += 1
+                if click_cnt > 3:
+                    click_cnt = 1
+            else:
+                click_cnt = 1
+            last_click_t = now
+            last_click_l = m_row
+            last_click_c = m_col
+            if click_cnt == 2:
+                select_word_at(m_row, m_col)
+                dragging_sel = 2
+            elif click_cnt == 3:
+                select_line_at(m_row)
+                dragging_sel = 3
+            else:
+                cur_l = m_row
+                cur_c = m_col
+                sel_al = m_row
+                sel_ac = m_col
+                sel_active = 0
+                dragging_sel = 1
+                ensure_visible()
+                need_redraw = 1
+    elif sb_drag == 0 and dragging_sel != 0 and inp.mdown == 1:
+        snap_mouse_pos()
+        new_al = sel_al
+        new_ac = sel_ac
+        new_cl = cur_l
+        new_cc = cur_c
+        if dragging_sel == 1:
+            new_cl = m_row
+            new_cc = m_col
+        elif dragging_sel == 2:
+            word_bounds_at(m_row, m_col)
+            if m_row > drag_al or (m_row == drag_al and wb_e >= drag_ae):
+                new_al = drag_al
+                new_ac = drag_as
+                new_cl = m_row
+                new_cc = wb_e
+            else:
+                new_al = drag_al
+                new_ac = drag_ae
+                new_cl = m_row
+                new_cc = wb_s
+        elif dragging_sel == 3:
+            if m_row >= drag_al:
+                new_al = drag_al
+                new_ac = 0
+                new_cl = m_row
+                new_cc = len(lines[m_row])
+            else:
+                new_al = drag_al
+                new_ac = len(lines[drag_al])
+                new_cl = m_row
+                new_cc = 0
+        if new_al != sel_al or new_ac != sel_ac or new_cl != cur_l or new_cc != cur_c:
+            sel_al = new_al
+            sel_ac = new_ac
+            cur_l = new_cl
+            cur_c = new_cc
             sel_active = 1 if (cur_l != sel_al or cur_c != sel_ac) else 0
             ensure_visible()
             need_redraw = 1
@@ -566,12 +997,15 @@ def tick() -> None:
     k = inp.key
     if sys.focused == 1 and k != "":
         if prompt_mode != 0:
-            if inp.ctrl == 1 and (k == "v" or k == "V"):
+            p_chg = 0
+            if prompt_mode == 3 and inp.ctrl == 1 and (k == "f" or k == "F"):
+                cancel_prompt()
+            elif inp.ctrl == 1 and (k == "v" or k == "V"):
                 clip_s = sys.clip_get()
                 if clip_s != "":
                     prompt_buf = prompt_buf[:prompt_cur] + clip_s + prompt_buf[prompt_cur:]
                     prompt_cur += len(clip_s)
-                    need_redraw = 1
+                    p_chg = 1
             elif k == "left":
                 if prompt_cur > 0:
                     prompt_cur -= 1
@@ -584,16 +1018,23 @@ def tick() -> None:
                 if prompt_cur > 0:
                     prompt_buf = prompt_buf[: prompt_cur - 1] + prompt_buf[prompt_cur:]
                     prompt_cur -= 1
-                    need_redraw = 1
+                    p_chg = 1
             elif k == "delete":
                 if prompt_cur < len(prompt_buf):
                     prompt_buf = prompt_buf[:prompt_cur] + prompt_buf[prompt_cur + 1 :]
-                    need_redraw = 1
+                    p_chg = 1
             elif k == "enter":
-                confirm_prompt()
+                if prompt_mode == 3:
+                    do_find(1)
+                else:
+                    confirm_prompt()
             elif len(k) == 1 and inp.ctrl == 0:
                 prompt_buf = prompt_buf[:prompt_cur] + k + prompt_buf[prompt_cur:]
                 prompt_cur += 1
+                p_chg = 1
+            if p_chg == 1:
+                if prompt_mode == 3:
+                    do_find(0)
                 need_redraw = 1
         elif inp.ctrl == 1:
             if k == "a" or k == "A":
@@ -607,80 +1048,26 @@ def tick() -> None:
                 need_redraw = 1
             elif k == "s" or k == "S":
                 do_save()
+            elif k == "o" or k == "O":
+                request_open()
+            elif k == "z" or k == "Z":
+                do_undo()
+            elif k == "y" or k == "Y":
+                do_redo()
+            elif k == "f" or k == "F":
+                start_prompt(3)
+            elif k == "left" or k == "right":
+                move_nav(k, 1, inp.shift)
+            elif k == "backspace":
+                do_backspace(1)
+            elif k == "delete":
+                do_delete(1)
         elif k == "left" or k == "right" or k == "up" or k == "down":
-            if inp.shift == 1:
-                if sel_active == 0:
-                    sel_al = cur_l
-                    sel_ac = cur_c
-            else:
-                sel_active = 0
-            if k == "left":
-                if cur_c > 0:
-                    cur_c -= 1
-                elif cur_l > 0:
-                    cur_l -= 1
-                    cur_c = len(lines[cur_l])
-            elif k == "right":
-                if cur_c < len(lines[cur_l]):
-                    cur_c += 1
-                elif cur_l + 1 < len(lines):
-                    cur_l += 1
-                    cur_c = 0
-            elif k == "up":
-                if cur_l > 0:
-                    cur_l -= 1
-                    cur_c = min(cur_c, len(lines[cur_l]))
-            elif k == "down":
-                if cur_l + 1 < len(lines):
-                    cur_l += 1
-                    cur_c = min(cur_c, len(lines[cur_l]))
-            if inp.shift == 1:
-                sel_active = 1 if (cur_l != sel_al or cur_c != sel_ac) else 0
-            ensure_visible()
-            need_redraw = 1
+            move_nav(k, 0, inp.shift)
         elif k == "backspace":
-            if sel_active == 1:
-                delete_sel()
-            elif cur_c > 0:
-                ln = lines[cur_l]
-                lines[cur_l] = ln[: cur_c - 1] + ln[cur_c:]
-                cur_c -= 1
-                modified = 1
-                update_title()
-            elif cur_l > 0:
-                prev_len = len(lines[cur_l - 1])
-                lines[cur_l - 1] = lines[cur_l - 1] + lines[cur_l]
-                n = len(lines)
-                i = cur_l
-                while i + 1 < n:
-                    lines[i] = lines[i + 1]
-                    i += 1
-                lines.pop()
-                cur_l -= 1
-                cur_c = prev_len
-                modified = 1
-                ensure_visible()
-                update_title()
-            need_redraw = 1
+            do_backspace(0)
         elif k == "delete":
-            if sel_active == 1:
-                delete_sel()
-            elif cur_c < len(lines[cur_l]):
-                ln = lines[cur_l]
-                lines[cur_l] = ln[:cur_c] + ln[cur_c + 1 :]
-                modified = 1
-                update_title()
-            elif cur_l + 1 < len(lines):
-                lines[cur_l] = lines[cur_l] + lines[cur_l + 1]
-                n = len(lines)
-                i = cur_l + 1
-                while i + 1 < n:
-                    lines[i] = lines[i + 1]
-                    i += 1
-                lines.pop()
-                modified = 1
-                update_title()
-            need_redraw = 1
+            do_delete(0)
         elif k == "enter":
             insert_text("\n")
             need_redraw = 1
@@ -692,6 +1079,7 @@ def tick() -> None:
         need_redraw == 1
         or sb_drag == 1
         or inp.mclick == 1
+        or inp.mshift == 1
         or inp.mrelease == 1
         or inp.mx != prev_mx
         or inp.my != prev_my
@@ -750,32 +1138,31 @@ def draw() -> None:
 
         ln = lines[li]
         ln_len = len(ln)
-        disp = ln[:max_cols] if ln_len > max_cols else ln
+        disp_end = min(ln_len, scroll_x + max_cols)
+        disp = ln[scroll_x:disp_end] if scroll_x < ln_len else ""
 
         # Selection highlight on this line
         if sel_active == 1 and li >= ord_sl and li <= ord_el:
             sc = ord_sc if li == ord_sl else 0
             ec = ord_ec if li == ord_el else ln_len
-            if sc < max_cols:
-                ec_c = min(ec, max_cols)
-                if ec_c > sc:
-                    sx = 32.0 + sc * 8.0
-                    sw = (ec_c - sc) * 8.0
-                    gfx.rect(sx, ry, sw, 14, c_acc)
-                    gfx.text(32, ry + 2, 12, c_txt, disp, 1)
-                    gfx.text(sx, ry + 2, 12, c_acct, disp[sc:ec_c], 1)
-                else:
-                    if ec > ln_len or li < ord_el:
-                        gfx.rect(32.0 + sc * 8.0, ry, 6, 14, c_acc)
-                    gfx.text(32, ry + 2, 12, c_txt, disp, 1)
+            v_sc = max(sc, scroll_x)
+            v_ec = min(ec, scroll_x + max_cols)
+            if v_ec > v_sc:
+                sx = 32.0 + (v_sc - scroll_x) * 8.0
+                sw = (v_ec - v_sc) * 8.0
+                gfx.rect(sx, ry, sw, 14, c_acc)
+                gfx.text(32, ry + 2, 12, c_txt, disp, 1)
+                gfx.text(sx, ry + 2, 12, c_acct, ln[v_sc:v_ec], 1)
             else:
+                if li < ord_el and sc >= scroll_x and sc < scroll_x + max_cols:
+                    gfx.rect(32.0 + (sc - scroll_x) * 8.0, ry, 6, 14, c_acc)
                 gfx.text(32, ry + 2, 12, c_txt, disp, 1)
         else:
             gfx.text(32, ry + 2, 12, c_txt, disp, 1)
 
         # Cursor (static, non-blinking when focused)
-        if li == cur_l and cur_c <= max_cols:
-            cx = 32.0 + cur_c * 8.0
+        if li == cur_l and cur_c >= scroll_x and cur_c <= scroll_x + max_cols:
+            cx = 32.0 + (cur_c - scroll_x) * 8.0
             if sys.focused == 1 and prompt_mode == 0:
                 gfx.rect(cx, ry + 1, 2, 12, c_acc)
             else:
@@ -806,8 +1193,10 @@ def draw() -> None:
     step_x = bw + gap
     if ui.button(pad + 0.0 * step_x, 3, bw, 18, "Save", 1) == 1:
         do_save()
-    if ui.button(pad + 1.0 * step_x, 3, bw, 18, "Open", 0) == 1:
-        start_prompt(1)
+    olbl = "Open?" if open_confirm_t > 0.0 else "Open"
+    oprim = 1 if open_confirm_t > 0.0 else 0
+    if ui.button(pad + 1.0 * step_x, 3, bw, 18, olbl, oprim) == 1:
+        request_open()
     if ui.button(pad + 2.0 * step_x, 3, bw, 18, "All", 0) == 1:
         select_all()
     if ui.button(pad + 3.0 * step_x, 3, bw, 18, "Copy", 0) == 1:
@@ -825,10 +1214,11 @@ def draw() -> None:
     gfx.rect(0, 25, w, 14, c_card)
     gfx.line(0, 39, w, 39, 1, c_brd)
     if prompt_mode != 0:
-        plbl = "Open:" if prompt_mode == 1 else "Save:"
+        plbl = "Open:" if prompt_mode == 1 else ("Save:" if prompt_mode == 2 else "Find:")
         gfx.text(6, 28, 9, c_acc, plbl, 1)
         box_x = 40.0
-        box_w = max(40.0, w - 92.0)
+        has_st = 1 if (prompt_mode == 3 and status_msg != "") else 0
+        box_w = max(40.0, w - (150.0 if has_st == 1 else 94.0))
         gfx.rect(box_x, 26, box_w, 12, c_bg)
         gfx.box(box_x, 26, box_w, 12, 1, c_acc)
         max_ch = max(4, floor((box_w - 6.0) / 6.0))
@@ -843,19 +1233,27 @@ def draw() -> None:
         pcx = box_x + 3.0 + (prompt_cur - start_c) * 6.0
         if sys.focused == 1:
             gfx.rect(pcx, 27, 2, 10, c_acc)
-        if ui.button(w - 48.0, 26, 24.0, 12, "OK", 1) == 1:
-            confirm_prompt()
+        if has_st == 1:
+            gfx.text(box_x + box_w + 4.0, 28, 9, c_acc, status_msg, 1)
+        ok_lbl = "Next" if prompt_mode == 3 else "OK"
+        if ui.button(w - 50.0, 26, 26.0, 12, ok_lbl, 1) == 1:
+            if prompt_mode == 3:
+                do_find(1)
+            else:
+                confirm_prompt()
         if ui.button(w - 22.0, 26, 18.0, 12, "X", 0) == 1:
             cancel_prompt()
     else:
         path_lbl = file_path if file_path != "" else "Untitled"
         if modified == 1:
             path_lbl = "*" + path_lbl
-        max_pch = max(8, floor((w - 140.0) / 6.5))
+        st_w = len(status_msg) * 6.0 + 12.0 if status_msg != "" else 74.0
+        max_pch = max(6, floor((w - st_w - 14.0) / 6.5))
         if len(path_lbl) > max_pch:
             path_lbl = ".." + path_lbl[len(path_lbl) - max_pch + 2 :]
         gfx.text(6, 28, 9, c_txt, path_lbl, 1)
         if status_msg != "":
-            gfx.text(w - 64, 28, 9, c_acc, status_msg, 1)
+            sx_st = max(44.0, w - len(status_msg) * 6.0 - 6.0)
+            gfx.text(sx_st, 28, 9, c_acc, status_msg, 1)
         else:
             gfx.text(w - 70, 28, 9, c_mut, f"Ln {cur_l + 1}:{cur_c + 1}", 1)

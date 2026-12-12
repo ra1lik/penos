@@ -9,7 +9,7 @@ TARGET_FPS = 60
 
 # OS metadata & timing/input constants
 OS_NAME = "PenOS"
-OS_VERSION = "0.9.3"
+OS_VERSION = "0.9.4"
 DT_MAX = 0.1
 KB_REPEAT_DELAY = 0.40
 KB_REPEAT_RATE = 0.045
